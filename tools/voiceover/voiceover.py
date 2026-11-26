@@ -12,7 +12,7 @@ collection). Set PIPER_MODEL to its path.
 THE RULES (each one was learned the hard way, keep them):
   1. Pronunciation: AVA is "AY-vuh" like the name Ava. "live" (a live show, livestream) rhymes with
      "five" (the plain "live" of real time, not stretched), never "liv". "shake-to-win" is read as three
-     words. "fete" is "fet" (rhymes with bet), never "faith". "PIN" is the word "pin", not spelled out. VIP / NDI / QR / LED / EC$ are spelled out. "Event Pal" is two clear words, said as one name with no gap between them.
+     words. "fete" is "fet" (rhymes with bet), never "faith". "PIN" is the word "pin", not spelled out. "mas" (carnival) rhymes with "mast" with a silent t (mæs), never "moss". VIP / NDI / QR / LED / EC$ are spelled out. "Event Pal" is two clear words, said as one name with no gap between them.
   2. Record each passage as ONE take. Never split a sentence at commas: comma-ended pieces lift in
      pitch at the end, which sounds unnatural. Never pitch-shift words for expression.
   3. Steadier delivery: noise_scale 0.45, noise_w 0.5 (fewer rising phrase endings).
@@ -24,7 +24,9 @@ THE RULES (each one was learned the hard way, keep them):
   6. Sound: dead booth with a hint (~10% wet) of short reverb, like a Top 40 radio announcer.
      No bass boost (it went muddy). Rumble filtered, low-mid mud cut, light presence and air,
      dynamic de-esser at medium strength, room tail gated, gentle compression.
-  7. Always send a preview before re-recording a whole piece, and when revising keep the approved
+  7. A clear pause between full sentences (SENTENCE_GAP): each sentence is recorded as its own whole take
+     and joined with ~0.6 s of silence, so the next sentence doesn't crowd in.
+  8. Always send a preview before re-recording a whole piece, and when revising keep the approved
      take: only change what was asked.
 """
 import argparse, os, re, subprocess, sys, tempfile, wave
@@ -36,6 +38,7 @@ VOICES = {'B': '847', 'F': '784', 'AVA': '408', 'X': '408'}   # approved: B (mai
 PRON = [(r'\b[Ll]ivestream\b', '[[ lˈaɪvstɹiːm ]]'), (r'\b[Ll]ive\b', '[[ lˈaɪv ]]'),
         (r'\b([Ss]hake)-to-win\b', r'\1 to win'), (r'\b[Ff]etes\b', '[[ fˈɛts ]]'), (r'\b[Ff]ete\b', '[[ fˈɛt ]]'), (r'\bPINs\b', 'pins'), (r'\bPIN\b', 'pin'),
         (r"\bAVA's\b", '[[ ˈeɪvəz ]]'), (r'\bAVA\b', '[[ ˈeɪvə ]]'),
+        (r'\b[Mm]as\b', '[[ mˈæs ]]'), (r"\bJ'ouvert\b", '[[ ʒuːvˈeɪ ]]'),
         (r'\bVIP\b', 'V I P'), (r'\bN\.D\.I\.', 'N D I'), (r'\bNDI\b', 'N D I'),
         (r'\bQR\b', 'Q R'), (r'\bPDFs\b', 'P D Fs'), (r'\bPDF\b', 'P D F'), (r'\bLED\b', 'L E D'), (r'\bEC\$', 'E C dollars ')]
 
@@ -48,7 +51,14 @@ TREATMENT = ('aresample=44100,highpass=f=80,afftdn=nr=10:nf=-42,'
              'alimiter=limit=0.9,loudnorm=I=-16:TP=-1.5')
 
 
-def pron(text):
+# In AVA's own voice (speaker 408) the plain form blurred ("avon"); Rohan picked this one (Nov 2026).
+PRON_AVA_VOICE = [(r"\bAVA's\b", '[[ ˈeɪɪ vˌʌz ]]'), (r'\bAVA\b', '[[ ˈeɪɪ vˌʌ ]]')]
+
+
+def pron(text, voice='B'):
+    if voice in ('AVA', 'X', '408'):
+        for a, b in PRON_AVA_VOICE:
+            text = re.sub(a, b, text)
     for a, b in PRON:
         text = re.sub(a, b, text)
     return text
@@ -66,7 +76,7 @@ def take(text, voice='B'):
         out = f.name
     subprocess.run(['piper', '--model', MODEL, '--speaker', VOICES.get(voice, voice), '--length_scale', '1.03',
                     '--noise_scale', '0.45', '--noise_w', '0.5', '--sentence_silence', '0.35', '--output_file', out],
-                   input=pron(text).encode(), capture_output=True, check=True)
+                   input=pron(text, voice).encode(), capture_output=True, check=True)
     with wave.open(out) as w:
         sr = w.getframerate(); a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32)
     os.remove(out)
@@ -106,8 +116,24 @@ def pace(a, sr, snappy_opener=False, opener_gap=0.3):
     return np.concatenate([head, ff(np.concatenate(out), sr, 'atempo=0.92')])
 
 
+SENTENCE_GAP = 0.55   # seconds between full sentences (before the 8% slow-down); each sentence is still one whole take
+
+
+def takes(text, voice='B'):
+    """Record each full sentence as its own take and join them with a clear pause. Never splits at commas."""
+    parts = [p.strip() for p in re.split(r'(?<=[.!?])\s+(?=[A-Z0-9\[])', text.strip()) if p.strip()]
+    out = []; sr = 22050
+    for k, p in enumerate(parts):
+        a, sr = take(p, voice)
+        fr, on = voiced(a, sr)
+        s, e = int(np.argmax(on)), len(on) - int(np.argmax(on[::-1]))   # trim the take's own lead-in and tail
+        out.append(a[max(0, s - 3) * fr:min(len(on), e + 6) * fr])
+        if k < len(parts) - 1: out.append(np.zeros(int(sr * SENTENCE_GAP), np.float32))
+    return np.concatenate(out), sr
+
+
 def render(text, out_mp3, voice='B', snappy_opener=False):
-    a, sr = take(text, voice)
+    a, sr = takes(text, voice)
     a = pace(a, sr, snappy_opener)
     r = subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 's16le', '-ar', str(sr), '-ac', '1', '-i', '-', '-af', TREATMENT,
                         '-ac', '1', '-b:a', '96k', out_mp3], input=a.astype(np.int16).tobytes(), capture_output=True)
