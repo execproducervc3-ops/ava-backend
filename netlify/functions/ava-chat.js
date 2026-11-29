@@ -743,7 +743,7 @@ exports.handler = async (event) => {
             if(mData.results && mData.results.length){ menuHits = mData.results; directoryResults = [...mData.results]; }
             noteShown('directory', (mData.results || []).slice(0, 10).map(d => d.id));
             content = mData.results && mData.results.length
-              ? `Found ${mData.results.length} restaurant menu(s): ` + mData.results.map(d => `${d.name} (listing_id: ${d.id}, AVA page: https://askvincy.com/l/${d.id})${d.island ? ` (${d.island})` : ''}${d.phone ? `, ${d.phone}` : ''} lists ${d.items.map(i => `${i.name}${i.price ? ' EC$' + String(i.price).replace(/^EC\$?/i, '') : ''}`).join('; ')}`).join(' | ') + '\n\nIn your reply, link each restaurant you name to its AVA page as a markdown link, like [Name](the AVA page URL above), so the person can open the full menu and place an order. The restaurant is already shown as a card below your answer.'
+              ? `Found ${mData.results.length} restaurant menu(s): ` + mData.results.map(d => `${d.name} (listing_id: ${d.id}, AVA page: https://askvincy.com/l/${d.id})${d.island ? ` (${d.island})` : ''}${d.phone ? `, ${d.phone}` : ''} lists ${d.items.map(i => `${i.name}${i.price ? ' EC$' + String(i.price).replace(/^(EC)?\$/i, '') : ''}${i.section ? ` [section: ${i.section}]` : ''}${i.note ? ` (${i.note})` : ''}`).join('; ')}${d.more ? `; and ${d.more} more` : ''}`).join(' | ') + '\n\nThe text in brackets is the restaurant\'s own description of each dish: use it to describe dishes and answer questions about them (what it comes with, whether it has pasta, etc.) instead of saying you can\'t confirm. A menu card listing these dishes, prices and descriptions, with View menu and Place order buttons, is shown below your answer, so keep your reply short: name the restaurant(s) as a markdown link to the AVA page, like [Name](the AVA page URL above), and highlight a few dishes rather than repeating the whole list.'
               : (mData.note || 'No menu lists that item.');
           }
 
@@ -1088,7 +1088,8 @@ IMPORTANT — how to use this: report the most recently announced rate as a fact
         if(snap.length < 150000) share = { payload: snap, sig: shareCore.signPayload(snap) };
       }
     } catch(e){ console.error('share snapshot failed (non-fatal):', e.message); }
-    return { statusCode: 200, headers: CORS, body: JSON.stringify({ text: finalText, linkCard, retailResults: retailResults.length ? retailResults : null, newsResults, ferryResults, luckyNumbers, directoryResults, deepDives, placeCards, routeMap, signupCard: signupCard || undefined, share }) };
+    const menuResults = menuHits ? menuHits.slice(0, 4).map(m => ({ id: m.id, name: m.name, island: m.island, address: m.address, items: m.items, more: m.more || 0 })) : null;
+    return { statusCode: 200, headers: CORS, body: JSON.stringify({ text: finalText, linkCard, retailResults: retailResults.length ? retailResults : null, newsResults, ferryResults, luckyNumbers, directoryResults, menuResults, deepDives, placeCards, routeMap, signupCard: signupCard || undefined, share }) };
   } catch(err){
     console.error('ava-chat error:', err);
     await recordUsage(false, err && err.message, startTime, deviceId);

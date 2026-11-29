@@ -1098,7 +1098,8 @@ async function queryDirectory(category, island, businessName){
 }
 
 // Searches the saved text menus (directory_listings.menu_items) for a dish, e.g. "fried chicken".
-// Matches every word of the search (ignoring plural s), in the item name or its note.
+// Matches every word of the search (ignoring plural s) in the item name, its note, or the section
+// heading it sits under (so "pasta" finds the Alfredo and bolognese in a "Pasta" section).
 function menuStem(w){ return w.length > 3 ? w.replace(/(es|s)$/, '') : w; }
 function menuTokens(s){
   const stop = new Set(['and','the','with','of','a','an','in','on','for','some','any','where','can','get','buy','eat','find','i','to']);
@@ -1119,16 +1120,20 @@ async function queryMenuItems(dish, island){
     for(const l of (data || [])){
       const hits = [];
       for(const sec of (Array.isArray(l.menu_items) ? l.menu_items : [])){
+        const secToks = menuTokens(sec && sec.title);
+        const secHit = qt.every(t => secToks.includes(t));
         for(const it of (sec && Array.isArray(sec.items) ? sec.items : [])){
           const toks = menuTokens(`${it.name || ''} ${it.note || ''}`);
-          if(!qt.every(t => toks.includes(t))) continue;
+          if(!secHit && !qt.every(t => toks.includes(t))) continue;
           const exact = menuTokens(it.name).join(' ').includes(phrase);
-          hits.push({ name: it.name, price: it.price || null, note: it.note || null, section: sec.title || null, exact });
+          // Best first: the dish's own name, then everything in a matching section, then a mention in a note.
+          const rank = exact ? 2 : (secHit ? 1 : 0);
+          hits.push({ name: it.name, price: it.price || null, note: it.note || null, section: sec.title || null, exact, rank });
         }
       }
       if(hits.length){
-        hits.sort((a, b) => (b.exact ? 1 : 0) - (a.exact ? 1 : 0));
-        results.push({ id: l.id, name: l.name, address: l.address, island: l.island, phone: l.phone, category: l.category, photo_url: l.photo_url, menu_updated_at: l.menu_updated_at, items: hits.slice(0, 3), exact: hits.some(h => h.exact) });
+        hits.sort((a, b) => b.rank - a.rank);
+        results.push({ id: l.id, name: l.name, address: l.address, island: l.island, phone: l.phone, category: l.category, photo_url: l.photo_url, menu_updated_at: l.menu_updated_at, items: hits.slice(0, 8).map(({ rank, ...h }) => h), more: Math.max(0, hits.length - 8), exact: hits.some(h => h.rank > 0) });
       }
     }
     results.sort((a, b) => (b.exact ? 1 : 0) - (a.exact ? 1 : 0) || String(b.menu_updated_at || '').localeCompare(String(a.menu_updated_at || '')));
