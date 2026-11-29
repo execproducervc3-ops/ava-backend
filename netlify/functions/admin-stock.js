@@ -19,13 +19,15 @@ async function sourceOffers(src, cols) {
   const out = [];
   for (let from = 0; from < 60000; from += 1000) {
     const { data, error } = await supabase.from('retail_offers').select(cols)
-      .eq('listing_id', src.listing_id).contains('tags', [stock.keyTag(src)]).range(from, from + 999);
+      .eq('listing_id', src.listing_id).filter('tags', 'cs', pgArr([stock.keyTag(src)])).range(from, from + 999);
     if (error) throw error;
     out.push(...(data || []));
     if (!data || data.length < 1000) break;
   }
   return out;
 }
+// Tag lists sent as a quoted Postgres array, so names with commas, braces or quotes ("Jams, Syrups, Honey & Spreads") match whole.
+const pgArr = tags => '{' + tags.map(t => '"' + String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"').join(',') + '}';
 const deptOf = o => ((o.tags || []).find(t => t.startsWith('dept:')) || 'dept:Other').slice(5);
 
 async function getSource(id) {
@@ -179,7 +181,7 @@ exports.handler = async (event) => {
       const src = await getSource(p.id);
       if (!src || !p.dept) return json(400, { error: 'Source and department are required.' });
       let q = supabase.from('retail_offers').select('id, item_name, price, unit, review_status')
-        .eq('listing_id', src.listing_id).contains('tags', [stock.keyTag(src), `dept:${p.dept}`]);
+        .eq('listing_id', src.listing_id).filter('tags', 'cs', pgArr([stock.keyTag(src), `dept:${p.dept}`]));
       if (p.status) q = q.eq('review_status', p.status);
       const from = Math.max(0, +p.offset || 0);
       const { data, error } = await q.order('item_name').range(from, from + 99);
@@ -198,7 +200,7 @@ exports.handler = async (event) => {
       }
       const { data, error } = await supabase.from('retail_offers').update({ review_status: approve ? 'approved' : 'rejected' })
         .eq('listing_id', src.listing_id).eq('review_status', 'pending_review')
-        .contains('tags', [stock.keyTag(src), `dept:${body.dept}`]).select('id');
+        .filter('tags', 'cs', pgArr([stock.keyTag(src), `dept:${body.dept}`])).select('id');
       if (error) throw error;
       return json(200, { ok: true, items: (data || []).length });
     }
