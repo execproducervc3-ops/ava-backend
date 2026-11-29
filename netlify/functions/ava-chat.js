@@ -1103,7 +1103,15 @@ IMPORTANT — how to use this: report the most recently announced rate as a fact
         if(snap.length < 150000) share = { payload: snap, sig: shareCore.signPayload(snap) };
       }
     } catch(e){ console.error('share snapshot failed (non-fatal):', e.message); }
-    const menuResults = menuHits ? menuHits.slice(0, 4).map(m => ({ id: m.id, name: m.name, island: m.island, address: m.address, items: m.items, more: m.more || 0 })) : null;
+    // Each menu card carries the restaurant's whole menu, so "View menu" can open it right in the chat.
+    let menuResults = null;
+    if(menuHits && menuHits.length){
+      const top = menuHits.slice(0, 4);
+      let full = {};
+      try{ full = await avaCore.getMenus(top.map(m => m.id)); }catch(e){ /* the card still shows the matching dishes */ }
+      menuResults = top.map(m => ({ id: m.id, name: m.name, island: m.island, address: m.address, items: m.items, more: m.more || 0,
+        menu: full[m.id] ? full[m.id].menu_items.map(s => ({ title: s.title || 'Menu', items: (s.items || []).map(i => ({ name: i.name, price: i.price || null, note: i.note || null })) })) : null }));
+    }
     return { statusCode: 200, headers: CORS, body: JSON.stringify({ text: finalText, linkCard, retailResults: retailResults.length ? retailResults : null, newsResults, ferryResults, luckyNumbers, directoryResults, menuResults, deepDives, placeCards, routeMap, signupCard: signupCard || undefined, share }) };
   } catch(err){
     console.error('ava-chat error:', err);

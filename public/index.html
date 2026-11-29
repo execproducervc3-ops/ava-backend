@@ -679,10 +679,13 @@ function renderMenuResults(results){
         <div class="pricemain"><div class="pricename">${escapeHtml(i.name)}</div>${i.note ? `<div class="priceitem">${escapeHtml(i.note)}</div>` : ''}</div>
         <div class="priceval">${escapeHtml(money(i.price))}</div>
       </div>`).join('')}
-      ${m.more ? `<div class="pricenotfound" style="padding-top:6px;">+${m.more} more on the menu</div>` : ''}
+      ${m.menu ? `<div class="menufull" hidden>${m.menu.map(s => `<div class="pricegroupname" style="padding-top:10px;">${escapeHtml(s.title)}</div>${s.items.map(i => `<div class="pricerow">
+        <div class="pricemain"><div class="pricename">${escapeHtml(i.name)}</div>${i.note ? `<div class="priceitem">${escapeHtml(i.note)}</div>` : ''}</div>
+        <div class="priceval">${escapeHtml(money(i.price))}</div>
+      </div>`).join('')}`).join('')}</div>` : ''}
       <div style="display:flex;gap:8px;padding:8px 12px 12px;">
-        <a class="enquirybtn" style="text-decoration:none;background:transparent;color:var(--teal);border:1px solid var(--teal);" href="/l/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">View menu</a>
-        <a class="enquirybtn" style="text-decoration:none;" href="/?order=${encodeURIComponent(m.id)}">Place order</a>
+        ${m.menu ? `<button type="button" class="menutoggle enquirybtn" style="background:transparent;color:var(--teal);border:1px solid var(--teal);">View full menu</button>` : `<a class="enquirybtn" style="text-decoration:none;background:transparent;color:var(--teal);border:1px solid var(--teal);" href="/l/${encodeURIComponent(m.id)}" target="_blank" rel="noopener">View menu</a>`}
+        <button type="button" class="enquirybtn" data-order="1" data-listing-id="${escapeHtml(m.id)}" data-retailer="${escapeHtml(m.name)}" data-details="">Place order</button>
       </div>
     </div>`).join('');
   return `<div class="pricecard"><div class="pricecard-lbl">On restaurant menus</div>${blocks}</div>`;
@@ -1116,6 +1119,13 @@ initTheme();
 const AVA_CHAT_ENDPOINT = '/.netlify/functions/ava-chat';
 
 document.body.addEventListener('click', (e) => {
+  const tog = e.target.closest('.menutoggle');
+  if(tog){
+    const group = tog.closest('.pricegroup'), full = group && group.querySelector('.menufull');
+    if(full){ full.hidden = !full.hidden; tog.textContent = full.hidden ? 'View full menu' : 'Hide full menu';
+      group.querySelectorAll(':scope > .pricerow, :scope > .pricenotfound').forEach(el => el.style.display = full.hidden ? '' : 'none'); }
+    return;
+  }
   const btn = e.target.closest('.enquirybtn');
   if(btn){
     openEnquiryModal(btn.dataset.listingId, btn.dataset.offerId, btn.dataset.retailer, btn.dataset.details, btn.dataset.order === '1');
