@@ -91,23 +91,27 @@ async function step(supabase, src) {
   const st = src.state || (src.state = {});
   const runTag = `run:${String(st.started || src.created_at || '').slice(0, 16)}`;
   const c = st.counts || (st.counts = { pages: 0, found: 0, saved: 0, unchanged: 0, skipped: {} });
+  c.priceLive = c.priceLive || 0; c.priceHeld = c.priceHeld || 0;
   const tally = (items, r) => {
-    c.pages++; c.found += items.length; c.saved += r.saved; c.unchanged += r.unchanged;
+    c.pages++; c.found += items.length; c.saved += r.saved; c.unchanged += r.unchanged; c.priceLive += r.priceLive || 0; c.priceHeld += r.priceHeld || 0;
     for (const [k, v] of Object.entries(r.skipped)) c.skipped[k] = (c.skipped[k] || 0) + v;
   };
   const saveByDept = async (items) => {
-    const total = { saved: 0, unchanged: 0, skipped: {} };
+    const total = { saved: 0, unchanged: 0, priceLive: 0, priceHeld: 0, skipped: {} };
     const groups = new Map();
     for (const it of items) { const d = it.dept || 'Other'; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(it); }
     for (const [d, list] of groups) {
       const r = await ck.saveItems(supabase, src.listing_id, d, list, runTag, [keyTag(src)]);
-      total.saved += r.saved; total.unchanged += r.unchanged;
+      total.saved += r.saved; total.unchanged += r.unchanged; total.priceLive += r.priceLive || 0; total.priceHeld += r.priceHeld || 0;
       for (const [k, v] of Object.entries(r.skipped)) total.skipped[k] = (total.skipped[k] || 0) + v;
     }
     return total;
   };
 
   if (src.kind === 'restaurant_pal') return syncMenu(supabase, src);
+  if (st.sweep) return sweepGone(supabase, src, runTag, c);
+  // After the last page of a website, look for items that weren't on the site this time.
+  const finish = (r) => { if (!r.done) return r; st.sweep = true; return { done: false, where: 'Checking for items no longer on the site' }; };
 
   if (src.kind === 'ckgreaves') {
     const base = baseUrl(src.url);
@@ -124,7 +128,7 @@ async function step(supabase, src) {
     if (st.page === 1) st.last = ck.lastPage(html, dept.slug);
     tally(items, await ck.saveItems(supabase, src.listing_id, dept.name, items, runTag, [keyTag(src)]));
     if (!items.length || st.page >= (st.last || 1)) { st.d++; st.page = 1; st.last = null; } else st.page++;
-    return { done: st.d >= st.depts.length, where: st.depts[st.d] ? `${st.depts[st.d].name} (department ${st.d + 1} of ${st.depts.length})` : null };
+    return finish({ done: st.d >= st.depts.length, where: st.depts[st.d] ? `${st.depts[st.d].name} (department ${st.d + 1} of ${st.depts.length})` : null });
   }
 
   if (src.kind === 'woocommerce' || src.kind === 'shopify') {
@@ -138,9 +142,43 @@ async function step(supabase, src) {
     if (r.pages) st.last = r.pages;
     st.page = n + 1;
     const done = !r.items.length || (r.pages && n >= r.pages) || n >= MAX_PAGES;
-    return { done, where: st.last ? `page ${Math.min(st.page, st.last)} of ${st.last}` : `page ${st.page}` };
+    return finish({ done, where: st.last ? `page ${Math.min(st.page, st.last)} of ${st.last}` : `page ${st.page}` });
   }
   return { done: true };
+}
+
+// Tag lists as a quoted Postgres array, so values with commas match whole.
+const pgArr = tags => '{' + tags.map(t => '"' + String(t).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"').join(',') + '}';
+
+// ---- End of a run: items this source has that weren't on the site this time --------
+// Each gets a miss mark. Two re-checks in a row without it (out of stock or dropped) and a live
+// item is hidden from AVA; it comes back as it was if it reappears (saveItems).
+async function sweepGone(supabase, src, runTag, c) {
+  const stamp = `miss:${runTag.slice(4)}`;
+  const { data, error } = await supabase.from('retail_offers').select('*')
+    .eq('listing_id', src.listing_id)
+    .filter('tags', 'cs', pgArr([keyTag(src)]))
+    .not('tags', 'cs', pgArr([runTag]))
+    .not('tags', 'cs', pgArr([stamp]))
+    .neq('review_status', 'rejected')
+    .limit(300);
+  if (error) throw error;
+  const rows = (data || []).map(o => {
+    const tags = [...(o.tags || []), stamp];
+    const misses = tags.filter(t => t.startsWith('miss:')).length;
+    if (misses >= 2 && ['approved', 'auto_published'].includes(o.review_status)) {
+      c.gone = (c.gone || 0) + 1;
+      return { ...o, review_status: 'rejected', tags: [...tags, 'gone', `gone-was:${o.review_status}`] };
+    }
+    c.missing = (c.missing || 0) + 1;
+    return { ...o, tags };
+  });
+  if (rows.length) {
+    const { error: e2 } = await supabase.from('retail_offers').upsert(rows, { onConflict: 'listing_id,canonical_product_id' });
+    if (e2) throw e2;
+  }
+  if (rows.length < 300) { src.state.sweep = null; return { done: true }; }
+  return { done: false, where: 'Checking for items no longer on the site' };
 }
 
 // ---- Spreadsheets -------------------------------------------------------------------
@@ -223,4 +261,4 @@ async function syncMenu(supabase, src) {
   return { done: true };
 }
 
-module.exports = { baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify, rp, RP_FEED, syncMenu };
+module.exports = { pgArr, sweepGone, baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify, rp, RP_FEED, syncMenu };

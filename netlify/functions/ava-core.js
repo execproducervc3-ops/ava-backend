@@ -227,6 +227,17 @@ async function queryRetailPriceDB(productName){
       return { results: [], note: 'No subscribed retailer currently lists that product.' };
     }
 
+    // Recent price changes (price_changes; skipped quietly if that table isn't there yet).
+    const prev = new Map();
+    try {
+      const pids = [...new Set(visibleOffers.map(o => o.canonical_product_id).filter(Boolean))].slice(0, 150);
+      if (pids.length) {
+        const since = new Date(Date.now() - 90 * 86400e3).toISOString().slice(0, 10);
+        const { data: ch } = await supabase.from('price_changes').select('listing_id, canonical_product_id, old_price, new_price, changed_on')
+          .in('canonical_product_id', pids).gte('changed_on', since).order('changed_on', { ascending: false });
+        for (const r of ch || []) { const k = r.listing_id + '|' + r.canonical_product_id; if (!prev.has(k)) prev.set(k, r); }
+      }
+    } catch (_) {}
     const results = visibleOffers.map(o => ({
       offer_id: o.id,
       listing_id: o.listing_id,
@@ -247,6 +258,8 @@ async function queryRetailPriceDB(productName){
         const seen = (((o.tags || []).find(t => t.startsWith('seen:')) || '').slice(5)) || String(o.created_at).slice(0, 10);
         return site ? `From the store's website (${site}), as of ${seen}` : null;
       })(),
+      // Last price change in the past 90 days, so AVA can say whether it went up or down.
+      previous_price: (() => { const r = prev.get(o.listing_id + '|' + o.canonical_product_id); return r && Math.abs(Number(r.new_price) - Number(o.price)) < 0.005 ? { was: Number(r.old_price), changed_on: r.changed_on } : null; })(),
     }));
     return { results };
   } catch(err){

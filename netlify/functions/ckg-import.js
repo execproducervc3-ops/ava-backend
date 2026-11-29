@@ -96,8 +96,9 @@ async function findListing(supabase, forcedId) {
   return { listing: all.length && score(all[0]) > 0 ? all[0] : (all.length === 1 ? all[0] : null), candidates: all };
 }
 
-// Saves one page of products as held offers. Unchanged prices are left alone; a changed price
-// on an already-approved item is held again for review.
+// Saves one page of products. New items wait for review. On a re-check, every item seen gets its
+// "as of" date refreshed; a price change on a live item goes live at once unless it jumps more than
+// 30%, which is held for review; every change is logged to price_changes.
 async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [SOURCE_TAG]) {
   const keep = [], seen = new Set();
   const skipped = {};
@@ -119,34 +120,58 @@ async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [S
 
   const { computeNormalization } = module.exports;
   const now = new Date().toISOString().slice(0, 10);
-  let unchanged = 0;
-  const rows = [];
+  const LIVE = ['approved', 'auto_published'];
+  let unchanged = 0, priceLive = 0, priceHeld = 0;
+  const rows = [], changes = [];
   for (const it of keep) {
     const pid = canon.get(it.name.toLowerCase());
     if (!pid) continue;
     const old = have.get(pid);
+    const otags = (old && old.tags) || [];
     // The site lists some products twice at different prices: the first one seen in this run wins.
-    if (old && runTag && (old.tags || []).includes(runTag)) { skipped['listed twice'] = (skipped['listed twice'] || 0) + 1; continue; }
-    if (old && Math.abs(Number(old.price) - it.price) < 0.005) { unchanged++; continue; }
+    if (old && runTag && otags.includes(runTag)) { skipped['listed twice'] = (skipped['listed twice'] || 0) + 1; continue; }
+    // An item hidden because it vanished from the site comes back as it was when it reappears.
+    const goneWas = (otags.find(t => t.startsWith('gone-was:')) || '').slice(9);
+    const oldStatus = old ? (otags.includes('gone') && goneWas ? goneWas : old.review_status) : null;
+    let status = 'pending_review', extra = [];
+    if (old) {
+      const oldPrice = Number(old.price);
+      if (Math.abs(oldPrice - it.price) < 0.005) { unchanged++; status = oldStatus; }
+      else {
+        const jump = oldPrice > 0 ? Math.abs(it.price - oldPrice) / oldPrice : 1;
+        changes.push({ listing_id: listingId, canonical_product_id: pid, item_name: it.name, old_price: oldPrice, new_price: it.price,
+          changed_on: now, source_key: baseTags[0] || null, held: LIVE.includes(oldStatus) && jump > 0.30 });
+        if (LIVE.includes(oldStatus) && jump <= 0.30) { status = oldStatus; priceLive++; }        // ordinary change: goes live straight away
+        else if (LIVE.includes(oldStatus)) { status = 'pending_review'; extra = [`was:${oldPrice}`]; priceHeld++; } // big jump: held for a look
+        else status = oldStatus;                                                                    // still waiting, or rejected: stays so
+      }
+    }
     const n = computeNormalization(it.price, it.unit);
     rows.push({
       listing_id: listingId, canonical_product_id: pid, item_name: it.name, price: it.price, unit: it.unit,
       standard_unit_type: n.standard_unit_type, price_per_standard_unit: n.price_per_standard_unit,
-      review_status: 'pending_review', source_type: 'website_import',
-      tags: [...baseTags, 'stockimport', `dept:${dept}`, ...(it.site_id ? [`item:${it.site_id}`] : []), `seen:${now}`, ...(runTag ? [runTag] : [])],
+      review_status: status, source_type: 'website_import',
+      // seen: is the "as of" date AVA quotes, refreshed every check; the run tag marks it as still on the site.
+      tags: [...baseTags, 'stockimport', `dept:${dept}`, ...(it.site_id ? [`item:${it.site_id}`] : []), `seen:${now}`, ...(runTag ? [runTag] : []), ...extra],
     });
   }
-  if (rows.length) {
+  for (let i = 0; i < rows.length; i += 400) {
+    const chunk = rows.slice(i, i + 400);
     // source_type only allows the values the Telegram flow saves (a database check). The
-    // 'import:ckgreaves.com' tag is what marks these as from the website, whichever type sticks.
+    // 'import:<host>' tag is what marks these as from the website, whichever type sticks.
     let error;
     for (const type of ['website_import', 'xls_bulk', 'caption']) {
-      ({ error } = await supabase.from('retail_offers').upsert(rows.map(r => ({ ...r, source_type: type })), { onConflict: 'listing_id,canonical_product_id' }));
+      ({ error } = await supabase.from('retail_offers').upsert(chunk.map(r => ({ ...r, source_type: type })), { onConflict: 'listing_id,canonical_product_id' }));
       if (!error || !/source_type/i.test(error.message)) break;
     }
     if (error) throw error;
   }
-  return { saved: rows.length, unchanged, skipped };
+  if (changes.length) {
+    // Price history (the price_changes table). Missing table: the import carries on without it.
+    const { error } = await supabase.from('price_changes').insert(changes);
+    if (error && !/price_changes|does not exist|schema cache/i.test(error.message)) console.error('price_changes', error.message);
+  }
+  return { saved: rows.length - unchanged, unchanged, priceLive, priceHeld, skipped };
 }
 
 // Same conversion as admin-retail.js / telegram-webhook.js (kept self-contained, as there).

@@ -671,7 +671,7 @@ exports.handler = async (event) => {
               ? `Found ${priceData.results.length} offer(s), cheapest first (normalized by price per lb or per gallon where the unit could be parsed, so this correctly compares different package sizes — e.g. a 10kg bag vs a 5lb bag): ` + priceData.results.map(r => {
                   const loc = [r.parish, r.island].filter(Boolean).join(', ');
                   const normalized = r.price_per_standard_unit ? ` [≈ $${r.price_per_standard_unit}/${r.standard_unit_type === 'weight_lb' ? 'lb' : 'gallon'}]` : '';
-                  return `${r.retailer}: $${r.price}${r.unit ? '/' + r.unit : ''}${normalized}${loc ? ` (${loc})` : ''}${r.phone ? `, phone ${r.phone}` : ''}`;
+                  return `${r.retailer}: $${r.price}${r.unit ? '/' + r.unit : ''}${normalized}${loc ? ` (${loc})` : ''}${r.phone ? `, phone ${r.phone}` : ''}${r.previous_price ? ` (price changed on ${r.previous_price.changed_on}: was $${r.previous_price.was})` : ''}${r.source ? ` [${r.source}]` : ''}`;
                 }).join('; ')
               : (priceData.note || 'No results found in the database for that product.');
           }

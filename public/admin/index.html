@@ -2021,10 +2021,10 @@ async function loadStock(){
     const actions = s.kind === 'spreadsheet' ? '' : (s.status === 'running' ? '<button class="btn-danger" data-stock="pause">Pause</button>' : s.status === 'paused' ? '<button class="btn-publish" data-stock="resume">Resume</button>' : '<button data-stock="check_now">Check now</button>');
     return `<div class="reviewitem" data-src="${escapeHtml(s.id)}" data-name="${escapeHtml(l.name || '')}">
       <div class="reviewretailer">${escapeHtml(l.name || 'Unknown business')} · ${escapeHtml(STOCK_KIND[s.kind] || s.kind)} (${escapeHtml(s.label || '')}) · ${escapeHtml(STOCK_STATUS[s.status] || s.status)}</div>
-      <div class="reviewreason">${s.kind === 'restaurant_pal' ? `${c.menu_items || 0} menu items in ${c.sections || 0} sections live on AVA${s.state.published ? ', last updated ' + new Date(s.state.published).toLocaleString() : ''}${s.state.include_bar ? ' (food and drinks)' : ' (food only)'} · checks the till menu daily` : `${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected`}${s.kind === 'restaurant_pal' ? '' : (c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${skipped ? ', skipped ' + skipped : ''}` : '')}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' && s.kind !== 'restaurant_pal' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${s.kind === 'restaurant_pal' ? '' : (l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set')}</div>
+      <div class="reviewreason">${s.kind === 'restaurant_pal' ? `${c.menu_items || 0} menu items in ${c.sections || 0} sections live on AVA${s.state.published ? ', last updated ' + new Date(s.state.published).toLocaleString() : ''}${s.state.include_bar ? ' (food and drinks)' : ' (food only)'} · checks the till menu daily` : `${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected`}${s.kind === 'restaurant_pal' ? '' : (c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${c.priceLive ? `, ${c.priceLive} price changes live` : ''}${c.priceHeld ? `, ${c.priceHeld} big price jumps held for you` : ''}${c.gone ? `, ${c.gone} gone from the site (hidden)` : ''}${skipped ? ', skipped ' + skipped : ''}` : '')}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' && s.kind !== 'restaurant_pal' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${s.kind === 'restaurant_pal' ? '' : (l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set')}</div>
       ${s.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(s.last_error)}</div>` : ''}
-      <div class="reviewactions">${actions}${s.kind === 'restaurant_pal' ? '' : '<button data-stock-review>Review</button>'}<button class="btn-danger" data-stock="remove">Remove source</button></div>
-      <div data-stock-depts hidden style="margin-top:10px;"></div>
+      <div class="reviewactions">${actions}${s.kind === 'restaurant_pal' ? '' : '<button data-stock-review>Review</button>'}${s.kind === 'restaurant_pal' || s.kind === 'spreadsheet' ? '' : '<button data-stock-changes>Price changes</button>'}<button class="btn-danger" data-stock="remove">Remove source</button></div>
+      <div data-stock-depts hidden style="margin-top:10px;"></div><div data-stock-chg hidden style="margin-top:10px; font-size:14px;"></div>
     </div>`;
   }).join('');
   el.innerHTML = `
@@ -2045,6 +2045,20 @@ async function loadStock(){
     try{ await stockCall(a, { id: card.dataset.src }); loadStock(); } catch(err){ alert(err.message); b.disabled = false; }
   }));
   el.querySelectorAll('[data-stock-review]').forEach(b => b.addEventListener('click', () => stockReview(b.closest('[data-src]'))));
+  el.querySelectorAll('[data-stock-changes]').forEach(b => b.addEventListener('click', async () => {
+    const card = b.closest('[data-src]'), box = card.querySelector('[data-stock-chg]');
+    if (!box.hidden) { box.hidden = true; return; }
+    box.hidden = false; box.textContent = 'Loading…';
+    try {
+      const r = await stockCall('changes', undefined, `&id=${encodeURIComponent(card.dataset.src)}&days=7`);
+      if (r.note) { box.textContent = r.note; return; }
+      const up = r.changes.filter(c => +c.new_price > +c.old_price).length, down = r.changes.length - up;
+      box.innerHTML = r.changes.length ? `<div style="margin-bottom:6px;"><b>${r.changes.length} price changes in the last 7 days</b> · ${up} up · ${down} down</div>` + r.changes.map(c => {
+        const pct = c.old_price > 0 ? Math.round((c.new_price - c.old_price) / c.old_price * 100) : 0;
+        return `<div>${escapeHtml(c.changed_on)} · ${escapeHtml(c.item_name)}: $${Number(c.old_price).toFixed(2)} → $${Number(c.new_price).toFixed(2)} (${pct > 0 ? '+' : ''}${pct}%)${c.held ? ' · <b style="color:#b45309;">held for review</b>' : ''}</div>`;
+      }).join('') : 'No price changes in the last 7 days.';
+    } catch (err) { box.textContent = 'Could not load (' + err.message + ').'; }
+  }));
 }
 
 function stockForm(box){
@@ -2160,7 +2174,7 @@ async function stockReview(card){
     const inner = det.querySelector('div');
     try{
       const r = await stockCall('items', undefined, `&id=${encodeURIComponent(card.dataset.src)}&dept=${encodeURIComponent(det.closest('[data-dept]').dataset.dept)}&status=pending_review`);
-      inner.innerHTML = r.items.length ? r.items.map(i => `<div>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${i.unit && i.unit !== 'each' ? ' · ' + escapeHtml(i.unit) : ''}</div>`).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Retail prices for a particular item.</div>' : '') : 'Nothing waiting.';
+      inner.innerHTML = r.items.length ? r.items.map(i => { const was = ((i.tags || []).find(t => t.startsWith('was:')) || '').slice(4); return `<div>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${i.unit && i.unit !== 'each' ? ' · ' + escapeHtml(i.unit) : ''}${was ? ` <b style="color:#b45309;">(was $${Number(was).toFixed(2)}: big jump)</b>` : ''}</div>`; }).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Retail prices for a particular item.</div>' : '') : 'Nothing waiting.';
     } catch(err){ inner.textContent = err.message; }
   }));
   box.querySelectorAll('[data-dact]').forEach(b => b.addEventListener('click', async () => {

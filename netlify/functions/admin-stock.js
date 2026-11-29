@@ -177,10 +177,20 @@ exports.handler = async (event) => {
       return json(200, { departments: [...by.values()].sort((a, b) => (b.held - a.held) || a.dept.localeCompare(b.dept)) });
     }
 
+    if (action === 'changes') {
+      const src = await getSource(p.id);
+      if (!src) return json(400, { error: 'Source is required.' });
+      const since = new Date(Date.now() - (Math.min(+p.days || 7, 90)) * 86400e3).toISOString().slice(0, 10);
+      const { data, error } = await supabase.from('price_changes').select('item_name, old_price, new_price, changed_on, held')
+        .eq('listing_id', src.listing_id).gte('changed_on', since).order('changed_on', { ascending: false }).limit(300);
+      if (error) return json(200, { changes: [], note: /price_changes|does not exist|schema cache/i.test(error.message) ? 'The price history table is not set up yet.' : error.message });
+      return json(200, { changes: data || [] });
+    }
+
     if (action === 'items') {
       const src = await getSource(p.id);
       if (!src || !p.dept) return json(400, { error: 'Source and department are required.' });
-      let q = supabase.from('retail_offers').select('id, item_name, price, unit, review_status')
+      let q = supabase.from('retail_offers').select('id, item_name, price, unit, review_status, tags')
         .eq('listing_id', src.listing_id).filter('tags', 'cs', pgArr([stock.keyTag(src), `dept:${p.dept}`]));
       if (p.status) q = q.eq('review_status', p.status);
       const from = Math.max(0, +p.offset || 0);
