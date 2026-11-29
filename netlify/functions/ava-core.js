@@ -195,7 +195,7 @@ async function queryRetailPriceDB(productName){
 
     const { data: offers, error: offerErr } = await supabase
       .from('retail_offers')
-      .select('id, item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at')
+      .select('id, item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at, tags')
       .in('canonical_product_id', productIds)
       .in('review_status', ['auto_published', 'approved'])
       .order('price_per_standard_unit', { ascending: true, nullsFirst: false })
@@ -235,6 +235,10 @@ async function queryRetailPriceDB(productName){
       standard_unit_type: o.standard_unit_type,
       price_per_standard_unit: o.price_per_standard_unit,
       photo_url: o.photo_url,
+      // Imported from the store's own website, not sent in by the store: say so when quoting it.
+      source: (o.tags || []).includes('import:ckgreaves.com')
+        ? `From the store's website (ckgreaves.com), as of ${(((o.tags || []).find(t => t.startsWith('seen:')) || '').slice(5)) || String(o.created_at).slice(0, 10)}`
+        : null,
     }));
     return { results };
   } catch(err){

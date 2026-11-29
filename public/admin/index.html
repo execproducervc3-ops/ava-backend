@@ -484,6 +484,12 @@
   </div>
 
   <div class="panel">
+    <h2>C.K. Greaves stock import</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Reads the products and prices on ckgreaves.com, about 3 pages a minute, and holds every item here until you approve it, one department at a time. AVA says these prices are from the store's website. Edit or delete a single item in Retail prices.</div>
+    <div id="ckgPanel"></div>
+  </div>
+
+  <div class="panel">
     <h2>Pending review</h2>
     <div id="reviewList"></div>
   </div>
@@ -658,6 +664,7 @@ async function tryLogin(password, showErrors){
   loadPlacements();
   loadReviewQueue();
   loadBizApprovals();
+  loadCkg();
   loadPlacePhotos();
   loadSourceWatch();
   loadTopPicks();
@@ -1987,6 +1994,71 @@ async function loadBizApprovals(){
     if(!confirm(`Reject all held items from ${card.dataset.name}? They will not go live. The business stays on file.`)) return;
     btn.disabled = true;
     try{ await call('reject_business', { listing_id: card.dataset.biz }); loadBizApprovals(); loadReviewQueue(); } catch(err){ alert(err.message); btn.disabled = false; }
+  }));
+}
+
+const CKG_API = '/.netlify/functions/admin-ckg';
+async function ckgCall(action, body){
+  const r = await fetch(`${CKG_API}?action=${action}`, body === undefined ? { headers: { 'X-Admin-Secret': secret } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok){ const e = new Error(d.error || ('Error ' + r.status)); e.data = d; throw e; }
+  return d;
+}
+async function loadCkg(){
+  const el = document.getElementById('ckgPanel');
+  if(!el) return;
+  let d;
+  try{ d = await ckgCall('status'); } catch(err){ el.innerHTML = `<div class="empty-note">Could not load (${escapeHtml(err.message)}).</div>`; return; }
+  const st = d.state || {}, c = st.counts || {};
+  const skipped = Object.entries(c.skipped || {}).map(([k, v]) => `${v} ${escapeHtml(k)}`).join(', ');
+  const label = { idle: 'Not started', running: 'Importing', paused: 'Paused', done: 'Finished' }[st.status] || escapeHtml(st.status || 'Not started');
+  const pick = (d.candidates || []).length > 1 && !d.listing ? `<div style="margin:8px 0;"><label>Save to which listing?</label><select data-ckg-listing>${d.candidates.map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}${l.island ? ' · ' + escapeHtml(l.island) : ''}</option>`).join('')}</select></div>` : '';
+  const defUntil = new Date(Date.now() + 31*86400000).toISOString().slice(0,10);
+  el.innerHTML = `
+    <div class="reviewitem">
+      <div class="reviewretailer">${d.listing ? escapeHtml(d.listing.name) : 'No C.K. Greaves listing found yet'} · ${label}</div>
+      <div class="reviewreason">${st.status && st.status !== 'idle' ? `${c.pages || 0} pages read · ${c.found || 0} products seen · ${c.saved || 0} saved for review · ${c.unchanged || 0} unchanged${skipped ? ' · skipped: ' + skipped : ''}${st.status === 'running' && st.dept_now ? ` · now on ${escapeHtml(st.dept_now)} (department ${(st.d || 0) + 1} of ${st.dept_total})` : ''}` : 'Nothing imported yet.'}${d.listing ? (d.listing.subscribed_until ? ' · subscribed until ' + escapeHtml(d.listing.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set') : ''}</div>
+      ${st.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(st.last_error)}</div>` : ''}
+      ${(st.warnings || []).length ? `<div class="empty-note">${st.warnings.map(escapeHtml).join('<br>')}</div>` : ''}
+      ${pick}
+      <div class="reviewactions">
+        ${st.status === 'running' ? '<button class="btn-danger" data-ckg="pause">Pause</button>' : `<button class="btn-publish" data-ckg="start">${st.status === 'paused' ? 'Resume import' : st.status === 'done' ? 'Check for price changes' : 'Start import'}</button>`}
+        <button data-ckg="refresh">Refresh</button>
+      </div>
+    </div>
+    ${(d.departments || []).length ? `<div style="margin:10px 0;"><label>Subscribed until (set when approving)</label><input type="date" data-ckg-until value="${escapeHtml((d.listing && d.listing.subscribed_until) || defUntil)}"></div>` : ''}
+    ${(d.departments || []).map(x => `
+      <div class="reviewitem" data-dept="${escapeHtml(x.dept)}">
+        <div class="reviewretailer">${escapeHtml(x.dept)}</div>
+        <div class="reviewreason">${x.held} waiting · ${x.approved} live · ${x.rejected} rejected</div>
+        <details data-ckg-items><summary style="cursor:pointer;">Check the items</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>
+        ${x.held ? `<div class="reviewactions"><button class="btn-publish" data-ckg-dept="approve_dept">Approve ${x.held}</button><button class="btn-danger" data-ckg-dept="reject_dept">Reject ${x.held}</button></div>` : ''}
+      </div>`).join('')}`;
+  el.querySelectorAll('[data-ckg]').forEach(b => b.addEventListener('click', async () => {
+    const a = b.dataset.ckg;
+    if(a === 'refresh') return loadCkg();
+    b.disabled = true;
+    try{
+      const sel = el.querySelector('[data-ckg-listing]');
+      await ckgCall(a === 'start' && st.status === 'done' ? 'restart' : a, sel ? { listing_id: sel.value } : (a === 'start' && st.status === 'done' ? { listing_id: st.listing_id } : {}));
+      loadCkg();
+    } catch(err){ alert(err.message); b.disabled = false; }
+  }));
+  el.querySelectorAll('[data-ckg-items]').forEach(det => det.addEventListener('toggle', async () => {
+    if(!det.open || det.dataset.loaded) return;
+    det.dataset.loaded = 1;
+    const box = det.querySelector('div');
+    try{
+      const r = await ckgCall('items&dept=' + encodeURIComponent(det.closest('[data-dept]').dataset.dept) + '&status=pending_review');
+      box.innerHTML = r.items.length ? r.items.map(i => `<div>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${i.unit && i.unit !== 'each' ? ' · ' + escapeHtml(i.unit) : ''}</div>`).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Retail prices for a particular item.</div>' : '') : 'Nothing waiting.';
+    } catch(err){ box.textContent = err.message; }
+  }));
+  el.querySelectorAll('[data-ckg-dept]').forEach(b => b.addEventListener('click', async () => {
+    const card = b.closest('[data-dept]'), approve = b.dataset.ckgDept === 'approve_dept';
+    const until = (el.querySelector('[data-ckg-until]') || {}).value;
+    if(!confirm(approve ? `Approve the waiting ${card.dataset.dept} items? They go live in AVA${until ? ', and C.K. Greaves is subscribed until ' + until : ''}.` : `Reject the waiting ${card.dataset.dept} items? They won't go live.`)) return;
+    b.disabled = true;
+    try{ await ckgCall(b.dataset.ckgDept, { dept: card.dataset.dept, subscribed_until: approve ? until : undefined }); loadCkg(); } catch(err){ alert(err.message); b.disabled = false; }
   }));
 }
 

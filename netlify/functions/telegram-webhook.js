@@ -1,5 +1,6 @@
 const { createClient } = require('@supabase/supabase-js');
 const { claimVendorCode } = require('./vendor-codes');
+const { resolveCanonical } = require('./canonical');
 const menuCore = require('./menu-core');
 const ferryMenu = require('./ferry-menu-core');
 
@@ -830,25 +831,9 @@ async function confirmLatestDraft(fromId, chatId) {
   // the scale this feature is meant for.
   const items = draft.items;
 
-  const { data: allCanonical } = await supabase.from('canonical_products').select('id, name');
-  const canonicalMap = new Map((allCanonical || []).map(p => [p.name.toLowerCase(), p.id]));
-
-  // Dedupe new products both against what already exists AND within this
-  // batch itself (two rows in the same stock list can share a name).
-  const newProducts = new Map();
-  for (const item of items) {
-    const key = item.name.toLowerCase();
-    if (!canonicalMap.has(key) && !newProducts.has(key)) {
-      newProducts.set(key, item);
-    }
-  }
-
-  if (newProducts.size) {
-    const { data: created } = await supabase.from('canonical_products')
-      .insert([...newProducts.values()].map(item => ({ name: item.name, standard_unit: item.unit || 'each' })))
-      .select();
-    for (const c of (created || [])) canonicalMap.set(c.name.toLowerCase(), c.id);
-  }
+  // Looks up only this batch's names (deduped within the batch too), so it keeps
+  // working however many products the database holds.
+  const canonicalMap = await resolveCanonical(supabase, items);
 
   const productIds = [...new Set(items.map(item => canonicalMap.get(item.name.toLowerCase())).filter(Boolean))];
   const { data: existingOffers } = await supabase

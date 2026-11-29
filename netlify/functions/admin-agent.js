@@ -35,7 +35,7 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'GET' && action === 'list') {
       const status = ['pending', 'approved', 'rejected'].includes(params.status) ? params.status : 'pending';
       const { data, error } = await supabase.from('agent_drafts').select('*')
-        .eq('status', status).not('subject', 'in', '("__run_lock__","__news_cursor__")').order('created_at', { ascending: false }).limit(200);
+        .eq('status', status).not('subject', 'in', '("__run_lock__","__news_cursor__","__ckg_cursor__")').order('created_at', { ascending: false }).limit(200);
       if (error) throw error;
       return json(200, { drafts: data || [], categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES, news: newsFacts.CATEGORIES }, islands: core.ISLANDS });
     }

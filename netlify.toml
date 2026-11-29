@@ -25,6 +25,10 @@
 [functions."ingest-news"]
   schedule = "@daily"
 
+# C.K. Greaves stock import: idles unless started from the admin page; then ~3 pages a minute.
+[functions."ckg-import-run"]
+  schedule = "* * * * *"
+
 [functions."ingest-directory"]
   schedule = "@weekly"
 
