@@ -359,6 +359,11 @@
         </div>
         <div style="margin-top:8px;"><button class="btn-publish" id="swAdd">Watch this page</button></div>
       </div>
+      <div style="border-top:1px solid var(--line); padding-top:12px; margin-top:12px;">
+        <div style="font-weight:600; margin-bottom:4px;">Trusted sources list</div>
+        <div class="empty-note" style="margin-bottom:8px;">Checked SVG sources, graded by trust in their names: [Official], [Tourism &amp; travel], [Community], [News]. Pages already watched are skipped.</div>
+        <button class="btn-secondary" id="swTrusted">Add the trusted sources list</button> <span id="swTrustedMsg" style="font-size:13px; color:var(--soft);"></span>
+      </div>
       <div id="swDiscover" style="margin-top:12px;"></div>
     </details>
   </div>
@@ -1468,6 +1473,17 @@ async function loadWatchedSources(){
   document.getElementById('swsPrev').onclick = () => { swSrcPage--; loadWatchedSources(); };
   document.getElementById('swsNext').onclick = () => { swSrcPage++; loadWatchedSources(); };
 }
+
+document.getElementById('swTrusted').addEventListener('click', async (e) => {
+  const msg = document.getElementById('swTrustedMsg');
+  e.target.disabled = true; msg.textContent = 'Adding…';
+  try{
+    const list = await (await fetch('/admin/trusted-sources.json', { cache: 'no-store' })).json();
+    const r = await swCall('add_many', { items: list.items });
+    msg.textContent = `Now watching ${r.added} more source${r.added === 1 ? '' : 's'} (of ${list.items.length}; the rest were already watched). First checks record a starting point; changes show up after that.`;
+    loadWatchedSources(); loadSourceWatch();
+  } catch(err){ msg.textContent = err.message; e.target.disabled = false; }
+});
 
 async function swDiscover(body){
   const el = document.getElementById('swDiscover');

@@ -1,0 +1,239 @@
+{
+ "_note": "Trusted sources for AVA's source watch, graded by trust in the name: [Official] government and statutory bodies, [Tourism & travel] tourism bodies, airlines, ferries and the visitor guide, [Community] sports bodies and event organisers, [News] newspapers and radio. Social media is never a source of fact, only leads. Every address here was checked against search results on 28 Nov 2026. Admiral ferries is left out: it ceased operating in Feb 2026. Not yet found and confirmed: VINLEC, CWSA, NEMO, the Port Authority, API, the Chamber of Commerce, the Carnival Development Corporation (vincymas.vc blocks automated reading). Use 'Find more pages' on the big official sites to add their notice, fee, form and schedule pages.",
+ "items": [
+  {
+   "url": "https://www.gov.vc/index.php/media-center",
+   "name": "[Official] Government of SVG: media centre (all ministries' notices)",
+   "area": "government",
+   "check_every_days": 1
+  },
+  {
+   "url": "https://pmoffice.gov.vc/pmoffice/",
+   "name": "[Official] Office of the Prime Minister",
+   "area": "government",
+   "check_every_days": 3
+  },
+  {
+   "url": "https://tourism.gov.vc/tourism/index.php/news",
+   "name": "[Official] Ministry of Tourism: news",
+   "area": "tourism",
+   "check_every_days": 3
+  },
+  {
+   "url": "https://tourism.gov.vc/tourism/index.php/44-culture-department/culture-administration/208-cultural-calendar",
+   "name": "[Official] Ministry of Tourism: cultural calendar",
+   "area": "culture",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://security.gov.vc/security/",
+   "name": "[Official] Ministry of National Security (incl. Met Office outlooks)",
+   "area": "security",
+   "check_every_days": 1
+  },
+  {
+   "url": "https://stats.gov.vc/",
+   "name": "[Official] Statistical Office",
+   "area": "government",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://customs.gov.vc/",
+   "name": "[Official] Customs and Excise",
+   "area": "tax_finance",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://nationalparks.gov.vc/nationalparks/",
+   "name": "[Official] National Parks, Rivers and Beaches Authority",
+   "area": "parks",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://nationalparks.gov.vc/nationalparks/index.php/visitors-sites",
+   "name": "[Official] National Parks: parks and sites",
+   "area": "parks",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://www.gov.vc/index.php/visitors/culture-festivals",
+   "name": "[Official] Government of SVG: festivals",
+   "area": "culture",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.gov.vc/index.php/visitors/tourist-information",
+   "name": "[Official] Government of SVG: tourist information",
+   "area": "tourism",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.gov.vc/index.php/nine-mornings",
+   "name": "[Official] Government of SVG: Nine Mornings",
+   "area": "culture",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.svgbs.gov.vc",
+   "name": "[Official] SVG Bureau of Standards",
+   "area": "trade",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.svgifsa.com",
+   "name": "[Official] Financial Services Authority",
+   "area": "tax_finance",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.tobagocays.org",
+   "name": "[Official] Tobago Cays Marine Park",
+   "area": "parks",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://www.svg-airport.com",
+   "name": "[Official] Argyle International Airport",
+   "area": "transport",
+   "check_every_days": 2
+  },
+  {
+   "url": "https://investsvg.com",
+   "name": "[Official] Invest SVG",
+   "area": "business",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://www.ecseonline.com",
+   "name": "[Official] Eastern Caribbean Securities Exchange",
+   "area": "tax_finance",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.ectel.int",
+   "name": "[Official] Eastern Caribbean Telecommunications Authority",
+   "area": "trade",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://discoversvg.com/",
+   "name": "[Tourism & travel] SVG Tourism Authority (Discover SVG)",
+   "area": "tourism",
+   "check_every_days": 3
+  },
+  {
+   "url": "https://discoversvg.com/what-to-do/festivals-events/",
+   "name": "[Tourism & travel] Discover SVG: festivals and events",
+   "area": "culture",
+   "check_every_days": 3
+  },
+  {
+   "url": "https://discoversvg.com/travel/getting-to-svg/",
+   "name": "[Tourism & travel] Discover SVG: getting to SVG (flights)",
+   "area": "transport",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://discoversvg.com/island/bequia/history-culture/",
+   "name": "[Tourism & travel] Discover SVG: Bequia history and culture",
+   "area": "culture",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.svghotels.com",
+   "name": "[Tourism & travel] SVG Hotel and Tourism Association",
+   "area": "tourism",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://insandoutsofsvg.com",
+   "name": "[Tourism & travel] Ins & Outs of SVG (annual visitor guide)",
+   "area": "tourism",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.bequiatourism.com",
+   "name": "[Tourism & travel] Bequia Tourism Association",
+   "area": "tourism",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://www.bequiaregatta.com",
+   "name": "[Tourism & travel] Bequia Easter Regatta",
+   "area": "culture",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://mustique-island.com",
+   "name": "[Tourism & travel] Mustique Company",
+   "area": "tourism",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://flysvgair.com",
+   "name": "[Tourism & travel] SVG Air",
+   "area": "transport",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://mustique.com",
+   "name": "[Tourism & travel] Mustique Airways",
+   "area": "transport",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://bequiaexpress.com",
+   "name": "[Tourism & travel] Bequia Express ferries",
+   "area": "transport",
+   "check_every_days": 2
+  },
+  {
+   "url": "https://jadensunferry.com",
+   "name": "[Tourism & travel] Jaden Sun fast ferry",
+   "area": "transport",
+   "check_every_days": 3
+  },
+  {
+   "url": "https://www.svgff.org",
+   "name": "[Community] SVG Football Federation",
+   "area": "general",
+   "check_every_days": 7
+  },
+  {
+   "url": "https://svgnoc.org",
+   "name": "[Community] SVG Olympic Committee",
+   "area": "general",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://www.kitesurfgrenadines.com",
+   "name": "[Community] JT Pro Center, Union Island (kitesurf events)",
+   "area": "culture",
+   "check_every_days": 14
+  },
+  {
+   "url": "https://basilsbar.com",
+   "name": "[Community] Basil's Bar, Mustique (Mustique Blues Festival)",
+   "area": "culture",
+   "check_every_days": 30
+  },
+  {
+   "url": "https://www.searchlight.vc",
+   "name": "[News] Searchlight",
+   "area": "general",
+   "check_every_days": 1
+  },
+  {
+   "url": "https://www.thevincentian.com",
+   "name": "[News] The Vincentian",
+   "area": "general",
+   "check_every_days": 1
+  },
+  {
+   "url": "https://www.nbcsvg.com",
+   "name": "[News] NBC Radio SVG",
+   "area": "general",
+   "check_every_days": 1
+  }
+ ]
+}
