@@ -1061,8 +1061,11 @@ async function queryDirectory(category, island, businessName){
     let query = supabase
       .from('directory_listings')
       .select('id, name, address, island, phone, category, is_top_pick, top_pick_note, photo_url')
-      .eq('category', category)
       .eq('status', 'active');
+    // Supermarkets added before the category existed are filed as retailers: include those by name.
+    query = category === 'supermarket'
+      ? query.or('category.eq.supermarket,and(category.eq.retailer,or(name.ilike.%supermarket%,name.ilike.%grocery%,name.ilike.%mini mart%,name.ilike.%minimart%))')
+      : query.eq('category', category);
 
     if(island && island.trim()){
       query = query.ilike('island', `%${island.trim()}%`);

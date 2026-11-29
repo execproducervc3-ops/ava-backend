@@ -14,7 +14,7 @@ const CATEGORIES = {
   restaurants: { db: 'restaurant', title: 'Restaurants' }, pharmacies: { db: 'pharmacy', title: 'Pharmacies' },
   doctors: { db: 'doctor', title: 'Doctors' }, 'taxi-services': { db: 'taxi_service', title: 'Taxi services' },
   'car-rentals': { db: 'car_rental', title: 'Car rentals' }, accommodation: { db: 'accommodation', title: 'Places to stay' },
-  nightlife: { db: 'nightlife', title: 'Nightlife' }, cinemas: { db: 'cinema', title: 'Cinemas' }, retailers: { db: 'retailer', title: 'Shops and retailers' },
+  nightlife: { db: 'nightlife', title: 'Nightlife' }, cinemas: { db: 'cinema', title: 'Cinemas' }, supermarkets: { db: 'supermarket', title: 'Supermarkets' }, retailers: { db: 'retailer', title: 'Shops and retailers' },
 };
 
 function shell({ title, desc, path, body, ld, noindex }) {

@@ -292,6 +292,7 @@ const CATEGORY_TO_LISTING_TYPE = {
   car_rental: 'vehicle_rate',
   restaurant: 'menu_item',
   retailer: 'retail_item',
+  supermarket: 'retail_item',
   pop_up_vendor: 'retail_item',
   pharmacy: 'retail_item',
   taxi_service: 'service_rate',

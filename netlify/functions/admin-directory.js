@@ -12,7 +12,7 @@ const mirror = require('./photo-mirror');
 const MAX_UPLOAD_BYTES = 3000000;
 
 const VALID_ISLANDS = ['Saint Vincent', 'Bequia', 'Mustique', 'Canouan', 'Mayreau', 'Union Island', 'Palm Island', 'Petit Saint Vincent', 'Tobago Cays'];
-const VALID_CATEGORIES = ['restaurant', 'pharmacy', 'doctor', 'taxi_service', 'cinema', 'retailer', 'pop_up_vendor', 'accommodation', 'car_rental', 'promoter', 'nightlife', 'trucking'];
+const VALID_CATEGORIES = ['restaurant', 'pharmacy', 'doctor', 'taxi_service', 'cinema', 'supermarket', 'retailer', 'pop_up_vendor', 'accommodation', 'car_rental', 'promoter', 'nightlife', 'trucking'];
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };

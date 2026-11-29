@@ -206,6 +206,7 @@
           <option value="doctor">Doctor</option>
           <option value="taxi_service">Taxi service</option>
           <option value="cinema">Cinema</option>
+          <option value="supermarket">Supermarket</option>
           <option value="retailer">Retailer</option>
           <option value="pop_up_vendor">Pop-up vendor</option>
           <option value="promoter">Event promoter</option>
@@ -2078,7 +2079,7 @@ async function loadReviewQueue(){
       <div style="margin-bottom:10px;">
         <label>Business category</label>
         <select data-category-select data-listing-id="${escapeHtml(item.listing_id)}" data-offer-id="${escapeHtml(item.offer_id)}">
-          ${['restaurant','pharmacy','doctor','taxi_service','cinema','retailer','pop_up_vendor','accommodation','car_rental','promoter','nightlife','trucking'].map(c =>
+          ${['restaurant','pharmacy','doctor','taxi_service','cinema','supermarket','retailer','pop_up_vendor','accommodation','car_rental','promoter','nightlife','trucking'].map(c =>
             `<option value="${c}" ${item.category === c ? 'selected' : ''}>${c.replace(/_/g, ' ')}</option>`
           ).join('')}
         </select>

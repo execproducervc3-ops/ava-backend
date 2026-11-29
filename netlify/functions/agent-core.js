@@ -23,7 +23,7 @@ const MODEL = 'claude-sonnet-5-5';
 
 const POI_CATEGORIES = ['beach', 'hiking_trail', 'waterfall', 'historic_site', 'marine_park', 'garden'];
 const REFERENCE_CATEGORIES = ['geography', 'history', 'government', 'culture', 'economy', 'practical', 'indigenous_peoples', 'music', 'motorsports', 'vincy_mas'];
-const DIRECTORY_CATEGORIES = ['restaurant', 'pharmacy', 'doctor', 'taxi_service', 'cinema', 'retailer', 'pop_up_vendor', 'accommodation', 'car_rental', 'promoter', 'nightlife'];
+const DIRECTORY_CATEGORIES = ['restaurant', 'pharmacy', 'doctor', 'taxi_service', 'cinema', 'supermarket', 'retailer', 'pop_up_vendor', 'accommodation', 'car_rental', 'promoter', 'nightlife'];
 const ISLANDS = ['Saint Vincent', 'Bequia', 'Mustique', 'Canouan', 'Mayreau', 'Union Island', 'Palm Island', 'Petit Saint Vincent', 'Tobago Cays'];
 
 // Rough bounding box around all of SVG, used only to catch obviously wrong coordinates.

@@ -79,11 +79,13 @@ exports.handler = async (event) => {
       const { listing: existing } = await ck.findListing(supabase);
       let listing = existing;
       if (!listing) {
-        const { data, error } = await supabase.from('directory_listings').insert({
-          category: 'retailer', name: 'C.K. Greaves Supermarket', island: 'Saint Vincent', address: 'Kingstown',
+        const row = {
+          category: 'supermarket', name: 'C.K. Greaves Supermarket', island: 'Saint Vincent', address: 'Kingstown',
           phone: '(784) 457-1074', website: 'https://www.ckgreaves.com',
           source: 'curated', status: 'active', verified_by: 'human', last_verified_at: new Date().toISOString(),
-        }).select('id, name, island, subscribed_until').single();
+        };
+        let { data, error } = await supabase.from('directory_listings').insert(row).select('id, name, island, subscribed_until').single();
+        if (error && /category/i.test(error.message)) ({ data, error } = await supabase.from('directory_listings').insert({ ...row, category: 'retailer' }).select('id, name, island, subscribed_until').single());
         if (error) throw error;
         listing = data;
       }
