@@ -193,14 +193,20 @@ async function queryRetailPriceDB(productName){
     }
     const productIds = products.map(p => p.id);
 
-    const { data: offers, error: offerErr } = await supabase
-      .from('retail_offers')
-      .select('id, item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at, tags')
-      .in('canonical_product_id', productIds)
-      .in('review_status', ['auto_published', 'approved'])
-      .order('price_per_standard_unit', { ascending: true, nullsFirst: false })
-      .order('price', { ascending: true });
-    if(offerErr) throw offerErr;
+    // Looked up in chunks: with a full supermarket catalogue, a word like "rice" can match
+    // hundreds of products, and one request listing them all would be too long.
+    let offers = [];
+    for(let i = 0; i < productIds.length; i += 150){
+      const { data: part, error: offerErr } = await supabase
+        .from('retail_offers')
+        .select('id, item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at, tags')
+        .in('canonical_product_id', productIds.slice(i, i + 150))
+        .in('review_status', ['auto_published', 'approved']);
+      if(offerErr) throw offerErr;
+      offers.push(...(part || []));
+    }
+    const ppu = o => (o.price_per_standard_unit == null ? Infinity : Number(o.price_per_standard_unit));
+    offers.sort((a, b) => (ppu(a) - ppu(b)) || (Number(a.price) - Number(b.price)));
     if(!offers || !offers.length){
       await logUnansweredQuery(productName.trim(), 'retail_price');
       return { results: [], note: 'That product exists in the database but no retailer currently has an offer for it.' };

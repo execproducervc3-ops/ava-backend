@@ -44,14 +44,19 @@ exports.handler = async (event) => {
     // queryRetailPriceDB, so a 10kg bag and a 5lb bag compare fairly rather
     // than just sorting by raw price. Also restricted to vetted listings only,
     // excluding anything still pending review or already rejected.
-    const { data: offers, error: offerErr } = await supabase
-      .from('retail_offers')
-      .select('item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at')
-      .in('canonical_product_id', productIds)
-      .in('review_status', ['auto_published', 'approved'])
-      .order('price_per_standard_unit', { ascending: true, nullsFirst: false })
-      .order('price', { ascending: true });
-    if (offerErr) throw offerErr;
+    // In chunks, so a broad word matching hundreds of products doesn't make one over-long request.
+    const offers = [];
+    for (let i = 0; i < productIds.length; i += 150) {
+      const { data: part, error: offerErr } = await supabase
+        .from('retail_offers')
+        .select('item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at')
+        .in('canonical_product_id', productIds.slice(i, i + 150))
+        .in('review_status', ['auto_published', 'approved']);
+      if (offerErr) throw offerErr;
+      offers.push(...(part || []));
+    }
+    const ppu = o => (o.price_per_standard_unit == null ? Infinity : Number(o.price_per_standard_unit));
+    offers.sort((a, b) => (ppu(a) - ppu(b)) || (Number(a.price) - Number(b.price)));
 
     if (!offers || !offers.length) {
       return { statusCode: 200, headers: CORS, body: JSON.stringify({ results: [], note: 'That product exists in the database but no retailer currently has an offer for it.' }) };
