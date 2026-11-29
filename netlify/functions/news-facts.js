@@ -3,7 +3,7 @@
 // Called by ingest-news for each NEW article. Most news is passing news and stays only in
 // knowledge_articles. When an article holds a lasting, checkable fact (a Road March winner, a
 // business opening or closing, a ferry change, a venue upgrade, festival dates, a new office
-// holder), this leaves a DRAFT for a human in agent_drafts (agent "news_facts"). Nothing goes
+// holder), this leaves a DRAFT for a human in agent_drafts (agent "gap_research", payload.type "news_fact"). Nothing goes
 // live until it's approved on the admin page, where approving appends a dated entry to the
 // "News updates: <category>" deep dive, which AVA's knowledge search reads.
 //
@@ -53,7 +53,7 @@ Reply with JSON only. If not lasting: {"lasting": false}. If lasting:
 // a draft for the review page; (agent, subject) is unique, so the same fact is never raised twice
 async function addNewsFact(found, article){
   const { error } = await supabase.from('agent_drafts').upsert({
-    agent: 'news_facts', kind: 'finding', subject: found.subject, status: 'pending',
+    agent: 'gap_research', kind: 'finding', subject: found.subject, status: 'pending',
     payload: { type: 'news_fact', category: found.category, fact: found.fact, sources: [article.url], one_source: true,
                article_title: article.title, article_date: article.published_at || null },
   }, { onConflict: 'agent,subject', ignoreDuplicates: true });

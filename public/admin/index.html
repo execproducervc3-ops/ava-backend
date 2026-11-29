@@ -2260,7 +2260,7 @@ async function loadAgentDrafts(){
   listEl.innerHTML = agentDrafts.map((d, i) => {
     const p = d.payload || {};
     let h = `<div class="agentcard" data-i="${i}">`;
-    h += `<div class="gaprow-meta" style="white-space:normal; margin-bottom:8px;">${escapeHtml(d.agent === 'gap_research' ? 'Gap research' : d.agent === 'news_facts' ? 'From the news' : 'Data quality')} &middot; ${escapeHtml(d.kind)}${p.severity ? ' &middot; ' + escapeHtml(p.severity) : ''}${p.asked_count ? ' &middot; asked ' + escapeHtml(p.asked_count) + '&times;' : ''} &middot; ${escapeHtml(new Date(d.created_at).toLocaleDateString())}</div>`;
+    h += `<div class="gaprow-meta" style="white-space:normal; margin-bottom:8px;">${escapeHtml(p.type === 'news_fact' || d.agent === 'news_facts' ? 'From the news' : d.agent === 'gap_research' ? 'Gap research' : 'Data quality')} &middot; ${escapeHtml(d.kind)}${p.severity ? ' &middot; ' + escapeHtml(p.severity) : ''}${p.asked_count ? ' &middot; asked ' + escapeHtml(p.asked_count) + '&times;' : ''} &middot; ${escapeHtml(new Date(d.created_at).toLocaleDateString())}</div>`;
     if(d.kind === 'poi'){
       h += `<div class="placement-name" style="margin-bottom:8px;">Question: ${escapeHtml(d.subject)}</div>`;
       (p.places || []).forEach(pl => {

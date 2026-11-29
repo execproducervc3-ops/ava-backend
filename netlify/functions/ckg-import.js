@@ -6,7 +6,8 @@
 const { resolveCanonical } = require('./canonical');
 
 const SITE = 'https://www.ckgreaves.com';
-const AGENT = 'ckg_import', CURSOR = '__ckg_cursor__';
+// agent_drafts only accepts its existing agent names (a database check), so the cursor rides on 'gap_research'.
+const AGENT = 'gap_research', CURSOR = '__ckg_cursor__';
 const SOURCE_TAG = 'import:ckgreaves.com';
 const UA = 'AVA-askvincy/1.0 (+https://askvincy.com; price listing import, a few pages a minute)';
 

@@ -10,7 +10,7 @@ const CURSOR = '__news_cursor__', PER_RUN = 10, BUDGET_MS = 22000;
 
 exports.handler = async () => {
   const t0 = Date.now();
-  const { data: cur } = await supabase.from('agent_drafts').select('payload').eq('agent', 'news_facts').eq('subject', CURSOR).maybeSingle();
+  const { data: cur } = await supabase.from('agent_drafts').select('payload').eq('agent', 'gap_research').eq('subject', CURSOR).maybeSingle();
   const seen = new Set((cur && cur.payload && cur.payload.checked) || []);
   const since = new Date(Date.now() - 3 * 24 * 3600e3).toISOString();      // only recent news: older facts are history, not updates
   const { data: rows, error } = await supabase.from('knowledge_articles')
@@ -28,7 +28,7 @@ exports.handler = async () => {
     seen.add(a.source_url); checked++;
   }
   const checkedList = [...seen].slice(-400);
-  await supabase.from('agent_drafts').upsert({ agent: 'news_facts', kind: 'finding', subject: CURSOR, status: 'rejected', payload: { checked: checkedList } },
+  await supabase.from('agent_drafts').upsert({ agent: 'gap_research', kind: 'finding', subject: CURSOR, status: 'rejected', payload: { checked: checkedList } },
     { onConflict: 'agent,subject' });
   return { statusCode: 200, body: JSON.stringify({ checked, drafted, waiting: todo.length - checked }) };
 };
