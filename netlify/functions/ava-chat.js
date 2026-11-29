@@ -384,12 +384,18 @@ function noteShown(kind, ids){
   if(!REQ) return;
   [...new Set((ids || []).filter(Boolean))].forEach(id => REQ.shown.push({ kind, id }));
 }
-async function recordUsage(ok, errorText, startTime, deviceId){
+async function recordUsage(ok, errorText, startTime, deviceId, question){
   const r = REQ; REQ = null;
   if(!r) return;
   try{
     const device = hashDeviceId(deviceId);
     if(r.webSearches > 0) r.tools.add('web_search');
+    // Answered from the open web rather than AVA's own knowledge: that's a gap. It goes on the Knowledge gaps
+    // list, where the daily research agent checks it properly and leaves a draft for review (its triage drops
+    // things that are only ever live, like today's prices). The web answer itself is never stored.
+    if(ok && r.webSearches > 0 && question && question.length >= 8){
+      try{ await require('./ava-core.js').logUnansweredQuery(question.slice(0, 300), 'answered_by_web'); }catch(e){ /* non-fatal */ }
+    }
     const rows = [supabase.from('usage_log').insert({
       device_hash: device, tools: [...r.tools], ok, error_text: errorText ? String(errorText).slice(0, 300) : null,
       duration_ms: Date.now() - startTime, model: CHAT_MODEL,
@@ -400,6 +406,14 @@ async function recordUsage(ok, errorText, startTime, deviceId){
     }
     await Promise.allSettled(rows);
   }catch(e){ console.error('recordUsage failed (non-fatal):', e.message); }
+}
+
+// The visitor's latest message as plain text (content may be a string or content blocks).
+function lastUserText(msgs){
+  const m = [...(msgs || [])].reverse().find(x => x && x.role === 'user');
+  if(!m) return '';
+  const c = m.content;
+  return (typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b && b.type === 'text').map(b => b.text).join(' ') : '').replace(/\s+/g, ' ').trim();
 }
 
 async function callClaude(messages, opts){
@@ -1059,7 +1073,7 @@ IMPORTANT — how to use this: report the most recently announced rate as a fact
         found.forEach(sp => addPlaceCard(sp.common_name, sp.scientific_name || '', sp.photo_url, sp.photo_credit, sp.photo_source_url));
       } catch(e){ console.error('species photo match failed (non-fatal):', e.message); }
     }
-    await recordUsage(true, null, startTime, deviceId);
+    await recordUsage(true, null, startTime, deviceId, lastUserText(incoming));
     // A signed snapshot the visitor can choose to share. Nothing is stored unless they press Share.
     let share = null;
     try{
