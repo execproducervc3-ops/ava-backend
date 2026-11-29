@@ -81,6 +81,15 @@ async function processQuery(searchDef){
       const name = place.displayName && place.displayName.text ? place.displayName.text : null;
       if(!name) continue;
 
+      // Same business already listed under a fuller name (e.g. "Sky Lounge" vs "SKY LOUNGE
+      // Restaurant & Bar", merged by hand): don't add it again.
+      const core = name.replace(/[%_\\]/g, ' ').trim();
+      if(core.length >= 4){
+        const { data: sameName } = await supabase.from('directory_listings').select('id')
+          .ilike('name', `%${core}%`).eq('category', searchDef.category).limit(1);
+        if(sameName && sameName.length){ result.skipped_duplicate++; continue; }
+      }
+
       const { error: insErr } = await supabase.from('directory_listings').insert({
         category: searchDef.category,
         name,
