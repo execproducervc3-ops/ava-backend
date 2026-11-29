@@ -92,6 +92,10 @@
   status = 200
   force = true
 
+# Lasting facts from SVG news become drafts on the review page (nothing publishes without approval).
+[functions."news-facts-run"]
+  schedule = "15 */6 * * *"
+
 [functions."ingest-news-regional"]
   schedule = "0 */3 * * *"
 
@@ -109,6 +113,13 @@
 [[redirects]]
   from = "/api/box-beat"
   to = "/.netlify/functions/box-beat"
+  status = 200
+  force = true
+
+# Questions AVA couldn't answer, from her own brain (Pal Box / Mac) and the Event Pal page.
+[[redirects]]
+  from = "/api/gap"
+  to = "/.netlify/functions/log-gap"
   status = 200
   force = true
 

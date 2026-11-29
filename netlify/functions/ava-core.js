@@ -1371,11 +1371,22 @@ async function searchKnowledgeBase(query){
     const refResult = refMatches && refMatches.length ? refMatches[0] : null;
     const deepResult = deepMatches && deepMatches.length ? deepMatches[0] : null;
 
-    if(!refResult && !deepResult){
+    // Approved facts from the news ("News updates: <category>" deep dives): just the dated entries that match,
+    // newest first, so a recent change is seen even when an older write-up matched above.
+    let newsUpdates = [];
+    try{
+      const { data: upd } = await supabase.from('knowledge_deep_dives').select('title, body')
+        .eq('review_status', 'published').like('slug', 'news-updates-%').ilike('body', `%${q}%`).limit(5);
+      const ql = q.toLowerCase();
+      newsUpdates = (upd || []).flatMap(d => d.body.split(/\n(?=## )/).filter(e => e.startsWith('## ') && e.toLowerCase().includes(ql))
+        .map(e => ({ from: d.title, entry: e.trim() }))).reverse().slice(0, 3);
+    } catch(e){ /* the main answer must never depend on this */ }
+
+    if(!refResult && !deepResult && !newsUpdates.length){
       await logUnansweredQuery(q, 'knowledge_search');
       return { note: `Nothing found for "${q}" in AVA's reference or deep-dive knowledge.` };
     }
-    return { referenceMatch: refResult, deepDiveMatch: deepResult };
+    return { referenceMatch: refResult, deepDiveMatch: deepResult, ...(newsUpdates.length ? { newsUpdates, newsUpdatesNote: 'Recent approved changes from SVG news; newer than the write-ups above, each with its date and source.' } : {}) };
   } catch(err){
     console.error('searchKnowledgeBase error:', err);
     return { note: 'Could not reach the knowledge base right now.' };
