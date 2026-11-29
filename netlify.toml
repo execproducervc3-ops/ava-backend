@@ -127,6 +127,13 @@
   status = 200
   force = true
 
+# Public data copy for AVA's own brain (nightly self-quiz on the MacBook).
+[[redirects]]
+  from = "/api/brain-snapshot"
+  to = "/.netlify/functions/brain-snapshot"
+  status = 200
+  force = true
+
 # "Contact admin" from owners and managers (Pal Monitor, Restaurant Pal, Travel Pal).
 [[redirects]]
   from = "/api/contact-admin"
