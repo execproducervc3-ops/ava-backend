@@ -3,6 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<script>
+// iPhone/iPad: open at normal size and don't zoom in by itself (tapping a box, or a leftover zoom from before).
+// iOS still lets people pinch-zoom on purpose with maximum-scale set, so nothing is taken away there.
+if(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)){
+  document.querySelector('meta[name=viewport]').setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover');
+}
+</script>
 <title>AVA — Ask Vincy Anything</title>
 <meta name="description" content="Saint Vincent & the Grenadines' AI concierge — real-time prices, ferry schedules, news & more.">
 
@@ -50,7 +57,7 @@
   /* Chat view: the page itself never scrolls, only the conversation does. 100dvh is the screen actually visible
      (iPhone Safari's 100% includes the area behind its toolbar); the keyboard script below trims it further. */
   html.results, html:has(body.results), body.results{overflow:hidden; overscroll-behavior:none;}
-  html{-webkit-text-size-adjust:100%; text-size-adjust:100%;}
+  html{-webkit-text-size-adjust:100%; text-size-adjust:100%; touch-action:manipulation;}
   /* iPhone Safari zooms in on any box under 16px when it's tapped, and the page then drifts sideways. */
   @media (hover:none) and (pointer:coarse){ input, textarea, select{font-size:16px !important;} }
   body.results{height:100vh; height:100dvh;}
