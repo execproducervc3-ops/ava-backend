@@ -2022,7 +2022,7 @@ async function loadCkg(){
       ${(st.warnings || []).length ? `<div class="empty-note">${st.warnings.map(escapeHtml).join('<br>')}</div>` : ''}
       ${pick}
       <div class="reviewactions">
-        ${st.status === 'running' ? '<button class="btn-danger" data-ckg="pause">Pause</button>' : `<button class="btn-publish" data-ckg="start">${st.status === 'paused' ? 'Resume import' : st.status === 'done' ? 'Check for price changes' : 'Start import'}</button>`}
+        ${!d.listing && !(d.candidates || []).length ? '<button class="btn-publish" data-ckg="add_listing_and_start">Add C.K. Greaves Supermarket (Kingstown) and start</button>' : st.status === 'running' ? '<button class="btn-danger" data-ckg="pause">Pause</button>' : `<button class="btn-publish" data-ckg="start">${st.status === 'paused' ? 'Resume import' : st.status === 'done' ? 'Check for price changes' : 'Start import'}</button>`}
         <button data-ckg="refresh">Refresh</button>
       </div>
     </div>

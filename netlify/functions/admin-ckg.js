@@ -69,9 +69,26 @@ exports.handler = async (event) => {
         return json(200, { ok: true, resumed: true });
       }
       const { listing, candidates } = await ck.findListing(supabase, body.listing_id);
-      if (!listing) return json(409, { error: candidates.length ? 'More than one C.K. Greaves listing matched. Pick one.' : "There's no C.K. Greaves listing in the directory yet. Add the business first.", candidates });
+      if (!listing) return json(409, { error: candidates.length ? 'More than one C.K. Greaves listing matched. Pick one.' : "There's no C.K. Greaves listing in the directory yet. Use the 'Add C.K. Greaves Supermarket' button.", candidates });
       await ck.putState(supabase, { status: 'running', listing_id: listing.id, started: new Date().toISOString(), counts: { pages: 0, found: 0, saved: 0, unchanged: 0, skipped: {} } });
       return json(200, { ok: true, listing });
+    }
+
+    // No C.K. Greaves entry in the directory yet: add the Kingstown supermarket (details from its website), then start.
+    if (event.httpMethod === 'POST' && action === 'add_listing_and_start') {
+      const { listing: existing } = await ck.findListing(supabase);
+      let listing = existing;
+      if (!listing) {
+        const { data, error } = await supabase.from('directory_listings').insert({
+          category: 'retailer', name: 'C.K. Greaves Supermarket', island: 'Saint Vincent', address: 'Kingstown',
+          phone: '(784) 457-1074', website: 'https://www.ckgreaves.com',
+          source: 'curated', status: 'active', verified_by: 'human', last_verified_at: new Date().toISOString(),
+        }).select('id, name, island, subscribed_until').single();
+        if (error) throw error;
+        listing = data;
+      }
+      await ck.putState(supabase, { status: 'running', listing_id: listing.id, started: new Date().toISOString(), counts: { pages: 0, found: 0, saved: 0, unchanged: 0, skipped: {} } });
+      return json(200, { ok: true, listing, added: !existing });
     }
 
     if (event.httpMethod === 'POST' && action === 'pause') {
