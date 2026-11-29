@@ -129,8 +129,10 @@ async function ferryPage() {
 // ---------- prices ----------
 async function liveOffers() {
   const since = new Date(Date.now() - 60 * 86400000).toISOString();
-  const { data: offers, error } = await supabase.from('retail_offers').select('id, item_name, price, unit, listing_id, canonical_product_id, created_at, price_per_standard_unit, standard_unit_type').in('review_status', ['auto_published', 'approved']).gte('created_at', since).order('created_at', { ascending: false }).limit(2000);
-  if (error) throw error; if (!offers || !offers.length) return [];
+  let { data: offers, error } = await supabase.from('retail_offers').select('id, item_name, price, unit, listing_id, canonical_product_id, created_at, price_per_standard_unit, standard_unit_type, tags').in('review_status', ['auto_published', 'approved']).gte('created_at', since).order('created_at', { ascending: false }).limit(2000);
+  if (error) throw error;
+  offers = (offers || []).filter(o => !(o.tags || []).includes('out')); // out of stock: hidden
+  if (!offers.length) return [];
   const ids = [...new Set(offers.map(o => o.listing_id).filter(Boolean))];
   const { data: ls } = await supabase.from('directory_listings').select('id, name, island, subscribed_until, status').in('id', ids);
   const L = Object.fromEntries((ls || []).filter(l => l.status === 'active' && l.subscribed_until && new Date(l.subscribed_until) > new Date()).map(l => [l.id, l]));

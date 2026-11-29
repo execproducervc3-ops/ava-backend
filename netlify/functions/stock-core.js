@@ -93,16 +93,16 @@ async function step(supabase, src) {
   const c = st.counts || (st.counts = { pages: 0, found: 0, saved: 0, unchanged: 0, skipped: {} });
   c.priceLive = c.priceLive || 0; c.priceHeld = c.priceHeld || 0;
   const tally = (items, r) => {
-    c.pages++; c.found += items.length; c.saved += r.saved; c.unchanged += r.unchanged; c.priceLive += r.priceLive || 0; c.priceHeld += r.priceHeld || 0;
+    c.pages++; c.found += items.length; c.saved += r.saved; c.unchanged += r.unchanged; c.priceLive += r.priceLive || 0; c.priceHeld += r.priceHeld || 0; c.wentOut = (c.wentOut || 0) + (r.wentOut || 0); c.backIn = (c.backIn || 0) + (r.backIn || 0);
     for (const [k, v] of Object.entries(r.skipped)) c.skipped[k] = (c.skipped[k] || 0) + v;
   };
   const saveByDept = async (items) => {
-    const total = { saved: 0, unchanged: 0, priceLive: 0, priceHeld: 0, skipped: {} };
+    const total = { saved: 0, unchanged: 0, priceLive: 0, priceHeld: 0, wentOut: 0, backIn: 0, skipped: {} };
     const groups = new Map();
     for (const it of items) { const d = it.dept || 'Other'; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(it); }
     for (const [d, list] of groups) {
       const r = await ck.saveItems(supabase, src.listing_id, d, list, runTag, [keyTag(src)]);
-      total.saved += r.saved; total.unchanged += r.unchanged; total.priceLive += r.priceLive || 0; total.priceHeld += r.priceHeld || 0;
+      total.saved += r.saved; total.unchanged += r.unchanged; total.priceLive += r.priceLive || 0; total.priceHeld += r.priceHeld || 0; total.wentOut += r.wentOut || 0; total.backIn += r.backIn || 0;
       for (const [k, v] of Object.entries(r.skipped)) total.skipped[k] = (total.skipped[k] || 0) + v;
     }
     return total;
@@ -208,33 +208,57 @@ function readSheet(buffer) {
 // One product per line, price at the end ("Sunset Very Strong Rum 750ml - 44.25", "Coca-Cola 355ml $2.50").
 // A line ending in ":" (or a short line with no price) starts a department. The size comes from the name.
 const PRICE_AT_END = /^(.*?)[\s\-–—:|,.…_]*?(?:EC\s?\$|XCD|\$|EC)?\s*(\d{1,5}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:EC|XCD|dollars?|each|ea\.?|per\s+(lb|kg|pound))?\s*$/i;
+// OUT markers: a line starting "OUT:" / "Sold out -", or ending "- OUT", "(sold out)", "out of stock",
+// switches that item off; a heading "Out of stock:" or "Back in stock:" covers the lines under it.
+const OUT_HEAD = /^(out of stock|sold out|not available|unavailable|finished|none in stock)\s*:?\s*$/i;
+const BACK_HEAD = /^(back in stock|in stock again|in stock|back|restocked)\s*:?\s*$/i;
+const OUT_PRE = /^(?:out of stock|sold out|out)\s*[:\-–—]\s*/i;
+const BACK_PRE = /^(?:back in stock|back|in stock)\s*[:\-–—]\s*/i;
+const OUT_POST = /(?:\s*[-–—:,(\[]\s*(?:out of stock|sold out|out)\s*[)\]]?|\s+(?:out of stock|sold out)|\s+OUT)\s*$/;
+const OUT_POST_CI = /(?:\s*[-–—:,(\[]\s*(?:out of stock|sold out|out)\s*[)\]]?|\s+(?:out of stock|sold out))\s*$/i;
 function parseList(text) {
   const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\t+/g, '  ').trim());
-  const items = [], unread = [];
-  let dept = 'Stock list';
+  const items = [], unread = [], outNames = [], backNames = [];
+  let dept = 'Stock list', mode = '';
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i].replace(/^(?:[-•*▪●◦]|\d{1,3}[.)])\s+/, '').trim();
+    if (!line) continue;
+    if (OUT_HEAD.test(line)) { mode = 'out'; continue; }
+    if (BACK_HEAD.test(line)) { mode = 'back'; continue; }
+    let flag = mode;
+    if (OUT_PRE.test(line)) { flag = 'out'; line = line.replace(OUT_PRE, ''); }
+    else if (BACK_PRE.test(line)) { flag = 'back'; line = line.replace(BACK_PRE, ''); }
+    else if (OUT_POST.test(line) || OUT_POST_CI.test(line)) { flag = 'out'; line = line.replace(OUT_POST, '').replace(OUT_POST_CI, ''); }
+    line = line.trim();
     if (!line) continue;
     // A PDF table can put the price on the next line on its own: join them.
     if (!/\d\s*$/.test(line) && i + 1 < lines.length && /^(?:EC\s?\$|\$)?\s*\d{1,5}(?:\.\d{1,2})?\s*$/i.test(lines[i + 1].trim())) { line += ' ' + lines[++i].trim(); }
     // A range of prices ("$40-$45", "40-45", "40 to 45") can't be one price. Years in a name ("2014-2019 - 145") are fine.
-    if (/\$\s?\d+(\.\d+)?\s*[-–]\s*\$?\d+(\.\d+)?\s*$|(^|\s)\d+(\.\d{1,2})?[-–]\d+(\.\d{1,2})?\s*$|\d\s+to\s+\$?\d+(\.\d+)?\s*$/i.test(line)) { unread.push(line); continue; }
+    if (/\$\s?\d+(\.\d+)?\s*[-–]\s*\$?\d+(\.\d+)?\s*$|(^|\s)\d+(\.\d{1,2})?[-–]\d+(\.\d{1,2})?\s*$|\d\s+to\s+\$?\d+(\.\d+)?\s*$/i.test(line)) { unread.push(lines[i]); continue; }
     const m = line.match(PRICE_AT_END);
     // The number must be a price, not a size ("Rum 750ml" ends in a size, not a price).
     if (m && m[1].trim().length >= 3 && !/(\d)\s*(ml|l|g|kg|lb|lbs|oz|gal|in|cm|mm|v|ah|w)$/i.test(line.replace(/\s+(each|ea\.?)$/i, ''))) {
       const name = m[1].replace(/[\s\-–—:|,.…_]+$/, '').trim();
       const price = parseFloat(m[2].replace(/,/g, ''));
       const per = m[3] ? (/kg/i.test(m[3]) ? '1kg' : '1lb') : null;
-      items.push({ name, price, unit: per, dept });
+      // On a list every line says whether it's in stock: OUT ones are switched off, the rest on.
+      items.push({ name, price, unit: per, dept, out: flag === 'out' });
       continue;
     }
     // A table's own column headings ("Item  Price") are not a department.
     if (/^(item|items|product|products|name|description)s?\b.*\b(price|prices|cost|amount)\b/i.test(line)) continue;
+    // Under an "Out of stock:" or "Back in stock:" heading, or marked on the line: a name with no price
+    // switches an item AVA already has. A new heading ending in ":" ends that section.
+    if (flag && !(flag === mode && /:\s*$/.test(line))) {
+      const name = line.replace(/[\s\-–—:|,.…_]+$/, '').trim();
+      if (name.length >= 2) (flag === 'out' ? outNames : backNames).push(name);
+      continue;
+    }
     // A heading: ends with ":", or a few words with no digits.
-    if (/:\s*$/.test(line) || (line.split(/\s+/).length <= 4 && !/\d/.test(line))) { dept = line.replace(/:\s*$/, '').trim().slice(0, 60) || dept; continue; }
+    if (/:\s*$/.test(line) || (line.split(/\s+/).length <= 4 && !/\d/.test(line))) { mode = ''; dept = line.replace(/:\s*$/, '').trim().slice(0, 60) || dept; continue; }
     unread.push(line);
   }
-  return { items, unread };
+  return { items, unread, outNames, backNames };
 }
 
 async function readList(buffer, filename) {
@@ -278,7 +302,7 @@ async function saveSheet(supabase, src, items) {
   const c = { pages: 1, found: items.length, saved: 0, unchanged: 0, skipped: {} };
   for (const [d, list] of groups) {
     const r = await ck.saveItems(supabase, src.listing_id, d, list, `run:${src.id}`, [keyTag(src)]);
-    c.saved += r.saved; c.unchanged += r.unchanged;
+    c.saved += r.saved; c.unchanged += r.unchanged; c.wentOut = (c.wentOut || 0) + (r.wentOut || 0); c.backIn = (c.backIn || 0) + (r.backIn || 0);
     for (const [k, v] of Object.entries(r.skipped)) c.skipped[k] = (c.skipped[k] || 0) + v;
   }
   return c;

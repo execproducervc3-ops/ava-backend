@@ -486,7 +486,7 @@
 
   <div class="panel">
     <h2>Stock imports</h2>
-    <div class="empty-note" style="margin-bottom:10px;">Price lists from any business: read from its website (a few pages a minute) or uploaded from a spreadsheet it sent you. Everything waits here until you approve it, one department at a time. AVA says website prices came from the store's website. Edit or delete a single item in Retail prices.</div>
+    <div class="empty-note" style="margin-bottom:10px;">Price lists from any business: read from its website (a few pages a minute) or uploaded from a spreadsheet it sent you. Everything waits here until you approve it, one department at a time. AVA says website prices came from the store's website. Edit or delete a single item in Edit retail listings. Out of stock: an item stays saved with its price and approval but AVA stops showing it until it is switched back on, here, in Edit retail listings, by "OUT" on the business's list, or by the owner sending "out: item" to AVA on Telegram.</div>
     <div id="stockPanel"></div>
   </div>
 
@@ -1766,7 +1766,7 @@ async function doRetailSearch(q){
     <div class="retailitem">
       <div class="retailitem-top">
         <span class="retailitem-retailer">${escapeHtml(o.retailer)}</span>
-        <span class="retailitem-status">${escapeHtml(o.review_status)}${o.price_per_standard_unit ? ` · $${o.price_per_standard_unit}/${o.standard_unit_type === 'weight_lb' ? 'lb' : 'gal'}` : ''}</span>
+        <span class="retailitem-status">${escapeHtml(o.review_status)}${(o.tags || []).includes('out') ? ' · <b style="color:#b45309;">out of stock</b>' : ''}${o.price_per_standard_unit ? ` · $${o.price_per_standard_unit}/${o.standard_unit_type === 'weight_lb' ? 'lb' : 'gal'}` : ''}</span>
       </div>
       <div class="retailfields">
         <div><label>Item</label><input type="text" data-field="item_name" value="${escapeHtml(o.item_name)}"></div>
@@ -1775,10 +1775,12 @@ async function doRetailSearch(q){
         <button data-save-id="${escapeHtml(o.id)}" style="align-self:end;">Save</button>
       </div>
       <div class="retailfields-actions">
+        ${stockToggleBtn(o)}
         <button class="btn-danger" data-delete-item-id="${escapeHtml(o.id)}" data-delete-item-name="${escapeHtml(o.item_name)}">Delete this listing</button>
         <button class="btn-danger" data-delete-retailer-id="${escapeHtml(o.listing_id)}" data-delete-retailer-name="${escapeHtml(o.retailer)}">Delete entire retailer</button>
       </div>
     </div>`).join('');
+  wireStockToggles(resultsEl, () => doRetailSearch(document.getElementById('retailSearchInput').value));
   resultsEl.querySelectorAll('[data-save-id]').forEach(btn => {
     btn.addEventListener('click', () => {
       const card = btn.closest('.retailitem');
@@ -1810,6 +1812,25 @@ async function doRetailSearch(q){
       loadEmptyBusinesses();
     });
   });
+}
+
+// In stock / out of stock for one item. Out of stock hides it from AVA; its price and approval are kept.
+function stockToggleBtn(o){
+  const out = (o.tags || []).includes('out');
+  const by = ((o.tags || []).find(t => t.startsWith('out-by:')) || '').slice(7);
+  const who = { site: 'its website', list: 'its list', telegram: 'the owner on Telegram', admin: 'you' }[by] || '';
+  return `<button type="button" class="${out ? 'btn-publish' : 'btn-secondary'}" data-stock-toggle="${escapeHtml(o.id)}" data-out="${out ? 1 : 0}" title="${out && who ? 'Switched off by ' + escapeHtml(who) : ''}">${out ? 'Out of stock: switch back on' : 'Mark out of stock'}</button>`;
+}
+function wireStockToggles(root, after){
+  root.querySelectorAll('[data-stock-toggle]').forEach(btn => btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try{
+      const res = await fetch(`${RETAIL_API}?action=set_out`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret },
+        body: JSON.stringify({ id: btn.dataset.stockToggle, out: btn.dataset.out !== '1' }) });
+      const d = await res.json(); if(!res.ok) throw new Error(d.error || 'Could not switch it');
+      after();
+    } catch(err){ alert(err.message); btn.disabled = false; }
+  }));
 }
 
 async function saveRetailEdit(id, fields, btn){
@@ -2021,7 +2042,7 @@ async function loadStock(){
     const actions = s.kind === 'spreadsheet' ? '' : (s.status === 'running' ? '<button class="btn-danger" data-stock="pause">Pause</button>' : s.status === 'paused' ? '<button class="btn-publish" data-stock="resume">Resume</button>' : '<button data-stock="check_now">Check now</button>');
     return `<div class="reviewitem" data-src="${escapeHtml(s.id)}" data-name="${escapeHtml(l.name || '')}">
       <div class="reviewretailer">${escapeHtml(l.name || 'Unknown business')} · ${escapeHtml(STOCK_KIND[s.kind] || s.kind)} (${escapeHtml(s.label || '')}) · ${escapeHtml(STOCK_STATUS[s.status] || s.status)}</div>
-      <div class="reviewreason">${s.kind === 'restaurant_pal' ? `${c.menu_items || 0} menu items in ${c.sections || 0} sections live on AVA${s.state.published ? ', last updated ' + new Date(s.state.published).toLocaleString() : ''}${s.state.include_bar ? ' (food and drinks)' : ' (food only)'} · checks the till menu daily` : `${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected`}${s.kind === 'restaurant_pal' ? '' : (c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${c.priceLive ? `, ${c.priceLive} price changes live` : ''}${c.priceHeld ? `, ${c.priceHeld} big price jumps held for you` : ''}${c.gone ? `, ${c.gone} gone from the site (hidden)` : ''}${skipped ? ', skipped ' + skipped : ''}` : '')}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' && s.kind !== 'restaurant_pal' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${s.kind === 'restaurant_pal' ? '' : (l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set')}</div>
+      <div class="reviewreason">${s.kind === 'restaurant_pal' ? `${c.menu_items || 0} menu items in ${c.sections || 0} sections live on AVA${s.state.published ? ', last updated ' + new Date(s.state.published).toLocaleString() : ''}${s.state.include_bar ? ' (food and drinks)' : ' (food only)'} · checks the till menu daily` : `${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected`}${s.kind === 'restaurant_pal' ? '' : (c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${c.priceLive ? `, ${c.priceLive} price changes live` : ''}${c.priceHeld ? `, ${c.priceHeld} big price jumps held for you` : ''}${c.wentOut ? `, ${c.wentOut} switched out of stock` : ''}${c.backIn ? `, ${c.backIn} back in stock` : ''}${c.gone ? `, ${c.gone} gone from the site (hidden)` : ''}${skipped ? ', skipped ' + skipped : ''}` : '')}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' && s.kind !== 'restaurant_pal' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${s.kind === 'restaurant_pal' ? '' : (l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set')}</div>
       ${s.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(s.last_error)}</div>` : ''}
       <div class="reviewactions">${actions}${s.kind === 'restaurant_pal' ? '' : '<button data-stock-review>Review</button>'}${s.kind === 'restaurant_pal' || s.kind === 'spreadsheet' ? '' : '<button data-stock-changes>Price changes</button>'}<button class="btn-danger" data-stock="remove">Remove source</button></div>
       <div data-stock-depts hidden style="margin-top:10px;"></div><div data-stock-chg hidden style="margin-top:10px; font-size:14px;"></div>
@@ -2152,7 +2173,10 @@ function stockForm(box){
             data: await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f); }) })
         : await stockCall('upload_sheet', { listing_id: stockPick.id, text });
       const sk = Object.entries(r.counts.skipped || {}).map(([k, v]) => `${v} ${k}`).join(', ');
+      const swl = r.switches || {}, swText = [swl.out && swl.out.switched.length ? `${swl.out.switched.length} switched out of stock` : '', swl.back && swl.back.switched.length ? `${swl.back.switched.length} back in stock` : '', ...['out', 'back'].flatMap(k => swl[k] ? [...swl[k].notFound.map(n => `not found: ${n}`), ...swl[k].tooMany.map(t => `"${t.name}" matches ${t.count} items, not switched`)] : [])].filter(Boolean);
       alert(`${r.counts.saved} items are waiting for your review${r.counts.unchanged ? `, ${r.counts.unchanged} unchanged` : ''}${sk ? `; skipped ${sk}` : ''}.`
+        + (r.counts.wentOut ? `\n${r.counts.wentOut} marked OUT on the list are switched off.` : '')
+        + (swText.length ? `\n\nStock switches:\n- ${swText.join('\n- ')}` : '')
         + (r.unread && r.unread.length ? `\n\nLines that couldn't be read (no single price at the end):\n- ${r.unread.join('\n- ')}` : ''));
       loadStock();
     } catch(err){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(err.message)}</div>`; ev.target.disabled = false; }
@@ -2168,8 +2192,10 @@ async function stockReview(card){
   if(!d.departments.length){ box.innerHTML = '<div class="empty-note">Nothing saved from this source yet.</div>'; return; }
   box.innerHTML = d.departments.map(x => `
     <div data-dept="${escapeHtml(x.dept)}" style="border-top:1px solid var(--line); padding:8px 0;">
-      <b>${escapeHtml(x.dept)}</b> <span class="reviewreason" style="display:inline;">${x.held} waiting · ${x.live} live · ${x.rejected} rejected</span>
-      <details data-items><summary style="cursor:pointer;">Check the items</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>
+      <b>${escapeHtml(x.dept)}</b> <span class="reviewreason" style="display:inline;">${x.held} waiting · ${x.live} live · ${x.rejected} rejected${x.out ? ` · <b style="color:#b45309;">${x.out} out of stock</b>` : ''}</span>
+      ${x.held ? '<details data-items><summary style="cursor:pointer;">Check the waiting items</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>' : ''}
+      ${x.live ? `<details data-live><summary style="cursor:pointer;">In stock / out of stock (${x.live} live)</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>
+      <div class="reviewactions">${x.out < x.live + x.held ? '<button class="btn-secondary" data-sact="1">Mark all out of stock</button>' : ''}${x.out ? '<button class="btn-secondary" data-sact="0">Mark all in stock</button>' : ''}</div>` : ''}
       ${x.held ? `<div class="reviewactions"><button class="btn-publish" data-dact="approve_dept">Approve ${x.held}</button><button class="btn-danger" data-dact="reject_dept">Reject ${x.held}</button></div>` : ''}
     </div>`).join('');
   box.querySelectorAll('[data-items]').forEach(det => det.addEventListener('toggle', async () => {
@@ -2180,6 +2206,24 @@ async function stockReview(card){
       const r = await stockCall('items', undefined, `&id=${encodeURIComponent(card.dataset.src)}&dept=${encodeURIComponent(det.closest('[data-dept]').dataset.dept)}&status=pending_review`);
       inner.innerHTML = r.items.length ? r.items.map(i => { const was = ((i.tags || []).find(t => t.startsWith('was:')) || '').slice(4); return `<div>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${i.unit && i.unit !== 'each' ? ' · ' + escapeHtml(i.unit) : ''}${was ? ` <b style="color:#b45309;">(was $${Number(was).toFixed(2)}: big jump)</b>` : ''}</div>`; }).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Retail prices for a particular item.</div>' : '') : 'Nothing waiting.';
     } catch(err){ inner.textContent = err.message; }
+  }));
+  const loadLive = async det => {
+    const inner = det.querySelector('div');
+    try{
+      const r = await stockCall('items', undefined, `&id=${encodeURIComponent(card.dataset.src)}&dept=${encodeURIComponent(det.closest('[data-dept]').dataset.dept)}&status=live`);
+      inner.innerHTML = r.items.length ? r.items.map(i => `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:4px 0; border-top:1px solid var(--line);"><span>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${(i.tags || []).includes('out') ? ' <b style="color:#b45309;">out of stock</b>' : ''}</span>${stockToggleBtn(i)}</div>`).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Edit retail listings for a particular item.</div>' : '') : 'No live items.';
+      wireStockToggles(inner, () => loadLive(det));
+    } catch(err){ inner.textContent = err.message; }
+  };
+  box.querySelectorAll('[data-live]').forEach(det => det.addEventListener('toggle', () => {
+    if(!det.open || det.dataset.loaded) return;
+    det.dataset.loaded = 1; loadLive(det);
+  }));
+  box.querySelectorAll('[data-sact]').forEach(b => b.addEventListener('click', async () => {
+    const dept = b.closest('[data-dept]').dataset.dept, out = b.dataset.sact === '1';
+    if(!confirm(out ? `Mark every ${dept} item from ${card.dataset.name} out of stock? AVA stops showing them until they are switched back on. Prices and approvals are kept.` : `Mark every ${dept} item from ${card.dataset.name} in stock again? Approved ones show in AVA straight away.`)) return;
+    b.disabled = true;
+    try{ await stockCall('stock_dept', { id: card.dataset.src, dept, out }); box.dataset.loaded = ''; box.hidden = true; await stockReview(card); } catch(err){ alert(err.message); b.disabled = false; }
   }));
   box.querySelectorAll('[data-dact]').forEach(b => b.addEventListener('click', async () => {
     const dept = b.closest('[data-dept]').dataset.dept, approve = b.dataset.dact === 'approve_dept';

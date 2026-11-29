@@ -4,6 +4,7 @@
 // Every imported offer is tagged so AVA can say the price came from the store's website.
 // The scheduled runner is ckg-import-run.js; the admin actions are in admin-ckg.js.
 const { resolveCanonical } = require('./canonical');
+const { switchTags } = require('./stock-switch');
 
 const SITE = 'https://www.ckgreaves.com';
 // agent_drafts only accepts its existing agent names (a database check), so the cursor rides on 'gap_research'.
@@ -103,7 +104,8 @@ async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [S
   const keep = [], seen = new Set();
   const skipped = {};
   for (const it of items) {
-    const why = junkReason(it);
+    // Out of stock on the site: kept (and switched off) if AVA already has it, skipped if it's new.
+    const why = junkReason(it.in_stock === false ? { ...it, in_stock: true } : it);
     if (why) { skipped[why] = (skipped[why] || 0) + 1; continue; }
     const key = it.name.toLowerCase();
     if (seen.has(key)) { skipped['duplicate name'] = (skipped['duplicate name'] || 0) + 1; continue; }
@@ -121,13 +123,14 @@ async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [S
   const { computeNormalization } = module.exports;
   const now = new Date().toISOString().slice(0, 10);
   const LIVE = ['approved', 'auto_published'];
-  let unchanged = 0, priceLive = 0, priceHeld = 0;
+  let unchanged = 0, priceLive = 0, priceHeld = 0, wentOut = 0, backIn = 0;
   const rows = [], changes = [];
   for (const it of keep) {
     const pid = canon.get(it.name.toLowerCase());
     if (!pid) continue;
     const old = have.get(pid);
     const otags = (old && old.tags) || [];
+    if (it.in_stock === false && !old) { skipped['out of stock'] = (skipped['out of stock'] || 0) + 1; continue; }
     // The site lists some products twice at different prices: the first one seen in this run wins.
     if (old && runTag && otags.includes(runTag)) { skipped['listed twice'] = (skipped['listed twice'] || 0) + 1; continue; }
     // An item hidden because it vanished from the site comes back as it was when it reappears.
@@ -146,13 +149,22 @@ async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [S
         else status = oldStatus;                                                                    // still waiting, or rejected: stays so
       }
     }
+    // In stock or out (stock-switch.js). A list says so line by line; a website switches back on only
+    // what it switched off itself, so an item turned off in the admin or by the retailer stays off.
+    const wasOut = otags.includes('out'), wasBy = (otags.find(t => t.startsWith('out-by:')) || '').slice(7);
+    let out, by;
+    if (typeof it.out === 'boolean') { out = it.out; by = 'list'; }
+    else if (it.in_stock === false) { out = true; by = wasOut && wasBy !== 'site' ? wasBy : 'site'; }
+    else { out = wasOut && wasBy !== 'site'; by = wasBy; }
+    if (out && !wasOut) wentOut++; else if (!out && wasOut) backIn++;
+    const outTags = out ? switchTags(otags.filter(t => t === 'out' || t.startsWith('out-since:')), true, by) : [];
     const n = computeNormalization(it.price, it.unit);
     rows.push({
       listing_id: listingId, canonical_product_id: pid, item_name: it.name, price: it.price, unit: it.unit,
       standard_unit_type: n.standard_unit_type, price_per_standard_unit: n.price_per_standard_unit,
       review_status: status, source_type: 'website_import',
       // seen: is the "as of" date AVA quotes, refreshed every check; the run tag marks it as still on the site.
-      tags: [...baseTags, 'stockimport', `dept:${dept}`, ...(it.site_id ? [`item:${it.site_id}`] : []), `seen:${now}`, ...(runTag ? [runTag] : []), ...extra],
+      tags: [...baseTags, 'stockimport', `dept:${dept}`, ...(it.site_id ? [`item:${it.site_id}`] : []), `seen:${now}`, ...(runTag ? [runTag] : []), ...extra, ...outTags],
     });
   }
   for (let i = 0; i < rows.length; i += 400) {
@@ -171,7 +183,7 @@ async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [S
     const { error } = await supabase.from('price_changes').insert(changes);
     if (error && !/price_changes|does not exist|schema cache/i.test(error.message)) console.error('price_changes', error.message);
   }
-  return { saved: rows.length - unchanged, unchanged, priceLive, priceHeld, skipped };
+  return { saved: rows.length - unchanged, unchanged, priceLive, priceHeld, wentOut, backIn, skipped };
 }
 
 // Same conversion as admin-retail.js / telegram-webhook.js (kept self-contained, as there).

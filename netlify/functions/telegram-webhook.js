@@ -1,6 +1,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const { claimVendorCode } = require('./vendor-codes');
 const { resolveCanonical } = require('./canonical');
+const stockSwitch = require('./stock-switch');
 const menuCore = require('./menu-core');
 const ferryMenu = require('./ferry-menu-core');
 
@@ -77,6 +78,9 @@ exports.handler = async (event) => {
 
     // --- restaurant menu board: /menu, then YES / NO on the board preview ---
     if (await menuCore.handleMenu({ supabase, message, fromId, chatId, send: sendMessage, sendPhoto, gate: retailerSubscribedOrReply, anthropicKey: ANTHROPIC_KEY, getPhoto: getTelegramFileBase64, site: 'https://askvincy.com' })) return ok();
+
+    // --- in stock / out of stock: "out: Sunset Rum 750ml", "back: rice, flour", or /stock to see what's off ---
+    if (await handleStockSwitch(message, profile, chatId)) return ok();
 
     // --- confirmation of a pending submission (checked first — a "yes" should
     // always confirm a real pending draft, regardless of what onboarding
@@ -168,7 +172,7 @@ exports.handler = async (event) => {
       return ok();
     }
 
-    await sendMessage(chatId, 'Send /start to begin, /events or /prices to switch what you list, a photo of a price tag/shelf/flyer (or an event flyer, for event accounts) to add a listing, or an .xlsx file with your full stock list (columns: item, price, unit).');
+    await sendMessage(chatId, 'Send /start to begin, /events or /prices to switch what you list, a photo of a price tag/shelf/flyer (or an event flyer, for event accounts) to add a listing, or an .xlsx file with your full stock list (columns: item, price, unit). Sold out of something? Send "out: item name" and AVA stops showing it; "back: item name" when it\'s in again; /stock shows what\'s switched off.');
     return ok();
   } catch (err) {
     console.error('telegram-webhook error:', err);
@@ -176,6 +180,38 @@ exports.handler = async (event) => {
     return ok();
   }
 };
+
+const STOCK_CMD = /^(?:(out of stock|sold out|out)|(back in stock|in stock|back))\s*[:\-–—]\s*([\s\S]+)$/i;
+const nameList = a => a.length <= 6 ? a.join(', ') : a.slice(0, 6).join(', ') + ` and ${a.length - 6} more`;
+async function handleStockSwitch(message, profile, chatId) {
+  const text = (message.text || '').trim();
+  const cmd = text.match(STOCK_CMD);
+  const show = /^\/(stock|out)(@\w+)?$/i.test(text);
+  if (!cmd && !show) return false;
+  if (!profile || !profile.directory_listing_id) {
+    await sendMessage(chatId, "This switches items on your AVA listing, and this Telegram account isn't connected to a business yet. Ask AVA for your connection code, or send a photo or list of your prices to get started.");
+    return true;
+  }
+  const listingId = profile.directory_listing_id;
+  if (show) {
+    const off = (await stockSwitch.listingItems(supabase, listingId)).filter(stockSwitch.isOut);
+    await sendMessage(chatId, off.length
+      ? `Switched off right now (${off.length}):\n` + off.slice(0, 40).map(o => `• ${o.item_name}${stockSwitch.outSince(o) ? ' (since ' + stockSwitch.outSince(o) + ')' : ''}`).join('\n') + (off.length > 40 ? `\n…and ${off.length - 40} more.` : '') + '\n\nSend "back: item name" when one is in stock again.'
+      : 'Nothing is switched off. Everything on your list is showing in AVA. Send "out: item name" when something sells out.');
+    return true;
+  }
+  const out = !!cmd[1];
+  const names = cmd[3].split(/[\n,;]+/).map(n => n.replace(/^[-•*\s]+/, '').trim()).filter(n => n.length >= 2);
+  if (!names.length) { await sendMessage(chatId, `Send the item after the colon, like: ${out ? 'out' : 'back'}: Sunset Rum 750ml`); return true; }
+  const r = await stockSwitch.switchByNames(supabase, listingId, names, out, 'telegram');
+  const lines = [];
+  if (r.switched.length) lines.push(out ? `Switched off. AVA won't show these until you send "back": ${nameList(r.switched)}.` : `Back on. AVA is showing these again: ${nameList(r.switched)}.`);
+  if (r.already.length) lines.push(`Already ${out ? 'off' : 'on'}: ${nameList(r.already)}.`);
+  for (const t of r.tooMany) lines.push(`"${t.name}" matches ${t.count} of your items (like ${t.sample.slice(0, 3).join('; ')}). Send more of the name, such as the size, so I switch the right one.`);
+  if (r.notFound.length) lines.push(`I couldn't find ${nameList(r.notFound.map(n => '"' + n + '"'))} on your list. Use the name as it appears on your price list, or send /stock to see what's switched off.`);
+  await sendMessage(chatId, lines.join('\n\n'));
+  return true;
+}
 
 function ok() {
   return { statusCode: 200, body: 'ok' };

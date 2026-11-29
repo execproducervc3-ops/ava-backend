@@ -29,7 +29,7 @@ exports.handler = async () => {
     const offers = await all(() => supabase.from('retail_offers')
       .select('listing_id, item_name, price, unit, price_per_standard_unit, standard_unit_type, tags')
       .in('review_status', ['approved', 'auto_published']).order('id'));
-    const prices = offers.filter(o => subscribed.has(o.listing_id)).map(o => ({
+    const prices = offers.filter(o => subscribed.has(o.listing_id) && !(o.tags || []).includes('out')).map(o => ({
       store: byId[o.listing_id] ? byId[o.listing_id].name : null, listing_id: o.listing_id, item: o.item_name, price: Number(o.price),
       unit: o.unit, per_unit: o.price_per_standard_unit, unit_type: o.standard_unit_type,
       dept: ((o.tags || []).find(t => t.startsWith('dept:')) || '').slice(5) || null,

@@ -9,6 +9,7 @@
 
 const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
+const { isOut } = require('./stock-switch');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 // One-way hash for anonymous product-interest tracking — the raw device ID
@@ -211,9 +212,13 @@ async function queryRetailPriceDB(productName){
       if(offerErr) throw offerErr;
       offers.push(...(part || []));
     }
+    // Out of stock (switched off by the shop, its website or the admin): hidden, not deleted.
+    const anyOut = offers.some(isOut);
+    offers = offers.filter(o => !isOut(o));
     const ppu = o => (o.price_per_standard_unit == null ? Infinity : Number(o.price_per_standard_unit));
     offers.sort((a, b) => (ppu(a) - ppu(b)) || (Number(a.price) - Number(b.price)));
     if(!offers || !offers.length){
+      if(anyOut) return { results: [], note: 'The shops that list this product have it marked out of stock right now.' };
       await logUnansweredQuery(productName.trim(), 'retail_price');
       return { results: [], note: 'That product exists in the database but no retailer currently has an offer for it.' };
     }
@@ -802,7 +807,7 @@ async function queryPricedListings(listingType, island){
   try{
     let query = supabase
       .from('retail_offers')
-      .select('item_name, price, unit, photo_url, listing_id, directory_listings!inner(name, island, subscribed_until)')
+      .select('item_name, price, unit, photo_url, listing_id, tags, directory_listings!inner(name, island, subscribed_until)')
       .eq('listing_type', listingType)
       .in('review_status', ['auto_published', 'approved']);
 
@@ -813,7 +818,7 @@ async function queryPricedListings(listingType, island){
     const { data: rawData, error } = await query.order('price', { ascending: true }).limit(60);
     if(error) throw error;
     const todayP = svgTodayCore();
-    const data = (rawData || []).filter(r => r.directory_listings && r.directory_listings.subscribed_until && r.directory_listings.subscribed_until >= todayP).slice(0, 10);
+    const data = (rawData || []).filter(r => !isOut(r) && r.directory_listings && r.directory_listings.subscribed_until && r.directory_listings.subscribed_until >= todayP).slice(0, 10);
 
     if(!data || !data.length){
       return { results: [], note: `No priced ${listingType === 'accommodation_rate' ? 'accommodation' : 'vehicle rental'} listings yet${island ? ' for ' + island : ''}.` };

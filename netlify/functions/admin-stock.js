@@ -5,6 +5,7 @@ const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 const stock = require('./stock-core');
+const sw = require('./stock-switch');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -133,11 +134,18 @@ exports.handler = async (event) => {
       const ext = body.text ? 'paste' : String(body.filename || '').toLowerCase().split('.').pop();
       const buf = body.text ? Buffer.from(String(body.text), 'utf8') : Buffer.from(String(body.data), 'base64');
       if (!buf.length || buf.length > 4.5 * 1024 * 1024) return json(400, { error: 'That file is too large (4.5 MB at most). Split it into smaller files.' });
-      let items, unread = [];
+      let items, unread = [], outNames = [], backNames = [];
       try {
         if (['xlsx', 'xls', 'csv', 'ods'].includes(ext)) items = stock.readSheet(buf);
-        else ({ items, unread } = await stock.readList(buf, ext === 'paste' ? 'list.txt' : body.filename));
+        else ({ items, unread, outNames = [], backNames = [] } = await stock.readList(buf, ext === 'paste' ? 'list.txt' : body.filename));
       } catch { return json(400, { error: "Couldn't read that file. Send a spreadsheet (.xlsx, .csv), a Word document (.docx), a PDF, a text file, or paste the list." }); }
+      // Names under "Out of stock:" / "Back in stock:" (no price) switch items the business already has.
+      const switches = {};
+      if (outNames.length || backNames.length) {
+        if (outNames.length) switches.out = await sw.switchByNames(supabase, body.listing_id, outNames, true, 'list');
+        if (backNames.length) switches.back = await sw.switchByNames(supabase, body.listing_id, backNames, false, 'list');
+        if (!items.length) return json(200, { ok: true, counts: { saved: 0, unchanged: 0, skipped: {} }, switches, unread: unread.slice(0, 15) });
+      }
       if (!items.length) return json(400, { error: ['xlsx', 'xls', 'csv', 'ods'].includes(ext)
         ? 'No rows found. The sheet needs columns for item and price (unit and category are optional).'
         : 'No products found. Put one product on each line with its price at the end, like: Sunset Very Strong Rum 750ml - 44.25', unread: unread.slice(0, 15) });
@@ -150,7 +158,7 @@ exports.handler = async (event) => {
       const counts = await stock.saveSheet(supabase, src, items);
       if (unread.length) counts.skipped["line couldn't be read"] = unread.length;
       await supabase.from('stock_sources').update({ state: { counts } }).eq('id', src.id);
-      return json(200, { ok: true, counts, unread: unread.slice(0, 15) });
+      return json(200, { ok: true, counts, switches, unread: unread.slice(0, 15) });
     }
 
     if (event.httpMethod === 'POST' && ['pause', 'resume', 'check_now', 'remove', 'set_recheck'].includes(action)) {
@@ -179,8 +187,9 @@ exports.handler = async (event) => {
       const by = new Map();
       for (const o of await sourceOffers(src, 'tags, review_status')) {
         const d = deptOf(o);
-        if (!by.has(d)) by.set(d, { dept: d, held: 0, live: 0, rejected: 0 });
+        if (!by.has(d)) by.set(d, { dept: d, held: 0, live: 0, rejected: 0, out: 0 });
         const row = by.get(d);
+        if (o.review_status !== 'rejected' && sw.isOut(o)) row.out++;
         if (o.review_status === 'pending_review') row.held++; else if (o.review_status === 'rejected') row.rejected++; else row.live++;
       }
       return json(200, { departments: [...by.values()].sort((a, b) => (b.held - a.held) || a.dept.localeCompare(b.dept)) });
@@ -201,11 +210,21 @@ exports.handler = async (event) => {
       if (!src || !p.dept) return json(400, { error: 'Source and department are required.' });
       let q = supabase.from('retail_offers').select('id, item_name, price, unit, review_status, tags')
         .eq('listing_id', src.listing_id).filter('tags', 'cs', pgArr([stock.keyTag(src), `dept:${p.dept}`]));
-      if (p.status) q = q.eq('review_status', p.status);
+      if (p.status === 'live') q = q.in('review_status', ['approved', 'auto_published']);
+      else if (p.status) q = q.eq('review_status', p.status);
       const from = Math.max(0, +p.offset || 0);
       const { data, error } = await q.order('item_name').range(from, from + 99);
       if (error) throw error;
       return json(200, { items: data || [] });
+    }
+
+    // In stock / out of stock for a whole department (stock-switch.js). Approval is left as it is.
+    if (event.httpMethod === 'POST' && action === 'stock_dept') {
+      const src = await getSource(body.id);
+      if (!src || !body.dept) return json(400, { error: 'Source and department are required.' });
+      const rows = (await sourceOffers(src, '*')).filter(o => deptOf(o) === body.dept && o.review_status !== 'rejected');
+      const changed = await sw.switchRows(supabase, rows, !!body.out, 'admin');
+      return json(200, { ok: true, items: changed });
     }
 
     if (event.httpMethod === 'POST' && (action === 'approve_dept' || action === 'reject_dept')) {

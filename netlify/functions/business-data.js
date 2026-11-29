@@ -15,11 +15,11 @@ async function getBusinessPostings(supabase, listing) {
   const now = Date.now();
 
   const { data: offers, error: oErr } = await supabase.from('retail_offers')
-    .select('id, item_name, price, unit, photo_url, created_at')
+    .select('id, item_name, price, unit, photo_url, created_at, tags')
     .eq('listing_id', listing.id).in('review_status', ['auto_published', 'approved'])
     .order('created_at', { ascending: false }).limit(80);
   if (oErr) throw oErr;
-  out.offers = (offers || []).map(o => {
+  out.offers = (offers || []).filter(o => !(o.tags || []).includes('out')).map(o => { // out of stock: hidden
     const age = Math.max(0, Math.floor((now - new Date(o.created_at).getTime()) / 86400000));
     return { id: o.id, item_name: o.item_name, price: o.price, unit: o.unit, photo_url: o.photo_url, age_days: age, stale: age > STALE_DAYS };
   }).filter(o => o.age_days <= HIDE_DAYS).slice(0, 60);

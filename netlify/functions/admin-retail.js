@@ -162,7 +162,7 @@ exports.handler = async (event) => {
 
       const { data: offers, error } = await supabase
         .from('retail_offers')
-        .select('id, listing_id, item_name, price, unit, standard_unit_type, price_per_standard_unit, review_status, created_at')
+        .select('id, listing_id, item_name, price, unit, standard_unit_type, price_per_standard_unit, review_status, created_at, tags')
         .or(`item_name.ilike.%${q}%`)
         .order('created_at', { ascending: false })
         .limit(25);
@@ -179,7 +179,7 @@ exports.handler = async (event) => {
         const ids = listingMatches.map(l => l.id);
         const { data: byRetailer } = await supabase
           .from('retail_offers')
-          .select('id, listing_id, item_name, price, unit, standard_unit_type, price_per_standard_unit, review_status, created_at')
+          .select('id, listing_id, item_name, price, unit, standard_unit_type, price_per_standard_unit, review_status, created_at, tags')
           .in('listing_id', ids)
           .order('created_at', { ascending: false })
           .limit(25);
@@ -193,6 +193,17 @@ exports.handler = async (event) => {
 
       const results = merged.map(o => ({ ...o, retailer: listingMap[o.listing_id] || 'Unknown retailer' }));
       return { statusCode: 200, headers: CORS, body: JSON.stringify({ results }) };
+    }
+
+    // In stock / out of stock for one item (stock-switch.js): hidden from AVA while out, approval kept.
+    if (event.httpMethod === 'POST' && action === 'set_out') {
+      const body = JSON.parse(event.body || '{}');
+      if (!body.id) return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'id is required' }) };
+      const { data: row, error: rErr } = await supabase.from('retail_offers').select('*').eq('id', body.id).maybeSingle();
+      if (rErr) throw rErr;
+      if (!row) return { statusCode: 404, headers: CORS, body: JSON.stringify({ error: 'Item not found.' }) };
+      await require('./stock-switch').switchRows(supabase, [row], !!body.out, 'admin');
+      return { statusCode: 200, headers: CORS, body: JSON.stringify({ ok: true, out: !!body.out }) };
     }
 
     if (event.httpMethod === 'POST' && action === 'update') {

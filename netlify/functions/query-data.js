@@ -49,11 +49,11 @@ exports.handler = async (event) => {
     for (let i = 0; i < productIds.length; i += 150) {
       const { data: part, error: offerErr } = await supabase
         .from('retail_offers')
-        .select('item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at')
+        .select('item_name, price, unit, standard_unit_type, price_per_standard_unit, photo_url, listing_id, created_at, tags')
         .in('canonical_product_id', productIds.slice(i, i + 150))
         .in('review_status', ['auto_published', 'approved']);
       if (offerErr) throw offerErr;
-      offers.push(...(part || []));
+      offers.push(...(part || []).filter(o => !(o.tags || []).includes('out'))); // out of stock: hidden
     }
     const ppu = o => (o.price_per_standard_unit == null ? Infinity : Number(o.price_per_standard_unit));
     offers.sort((a, b) => (ppu(a) - ppu(b)) || (Number(a.price) - Number(b.price)));
