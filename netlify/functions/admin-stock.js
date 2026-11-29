@@ -80,19 +80,23 @@ exports.handler = async (event) => {
       let found;
       try { found = await stock.detect(body.url); } catch (e) { return json(200, { ok: false, error: `Couldn't read that site: ${e.message}` }); }
       if (!found) return json(200, { ok: false, error: "AVA can't read this shop's products yet: it isn't a WooCommerce or Shopify shop, or its product list is private. Ask the business for a spreadsheet instead, or tell Claude the address so a reader can be added." });
-      if (found.currency && found.currency !== 'XCD') return json(200, { ok: false, error: `This shop lists prices in ${found.currency}, not EC dollars.` });
-      return json(200, { ok: true, ...found, sample: found.sample.map(i => ({ ...i, skip: stockSkip(i) })) });
+      // A catalogue with "request a quote" instead of prices has nothing to import.
+      if (found.sample.length && !found.sample.some(i => Number(i.price) > 0)) return json(200, { ok: false, error: `${found.label} shows ${found.total ? 'about ' + found.total + ' ' : ''}products but no prices: customers ask for a quote instead. There's nothing for AVA to import from the website. Ask the business for a price list and add it with "A file or list it sent".` });
+      // Shop software often keeps "USD" as its setting even when the shop prices in EC$, so the admin says which it is.
+      return json(200, { ok: true, ...found, ask_currency: !!(found.currency && found.currency !== 'XCD'), sample: found.sample.map(i => ({ ...i, skip: stockSkip(i) })) });
     }
 
     if (event.httpMethod === 'POST' && action === 'add_website') {
       if (!body.listing_id || !body.url) return json(400, { error: 'Pick the business and paste its web address.' });
       const found = await stock.detect(body.url);
       if (!found) return json(400, { error: "AVA can't read this shop's products yet." });
+      if (found.currency && found.currency !== 'XCD' && !['XCD', 'USD'].includes(body.money)) return json(400, { error: `The site's settings say ${found.currency}. Say whether its prices are really EC$ or US$ first.` });
       const { data: dup } = await supabase.from('stock_sources').select('id').eq('listing_id', body.listing_id).eq('url', found.base).maybeSingle();
       if (dup) return json(409, { error: 'That website is already a source for this business.' });
       const { data, error } = await supabase.from('stock_sources').insert({
         listing_id: body.listing_id, kind: found.kind, url: found.base, label: found.label, status: 'running',
-        recheck_days: Number.isFinite(+body.recheck_days) ? +body.recheck_days : 7, state: { started: new Date().toISOString() },
+        recheck_days: Number.isFinite(+body.recheck_days) ? +body.recheck_days : 7,
+        state: { started: new Date().toISOString(), ...(['XCD', 'USD'].includes(body.money) ? { money: body.money } : {}) },
       }).select().single();
       if (error) return json(500, { error: /stock_sources/.test(error.message) ? NO_TABLE : error.message });
       return json(200, { ok: true, source: data });
@@ -172,7 +176,7 @@ exports.handler = async (event) => {
       const fields = { updated_at: new Date().toISOString() };
       if (action === 'pause') fields.status = 'paused';
       if (action === 'resume') { fields.status = 'running'; fields.state = { ...(src.state || {}), fails: 0, lock: null }; }
-      if (action === 'check_now') { fields.status = 'running'; fields.last_error = null; fields.state = { started: new Date().toISOString() }; }
+      if (action === 'check_now') { fields.status = 'running'; fields.last_error = null; fields.state = { started: new Date().toISOString(), money: src.state && src.state.money }; }
       if (action === 'set_recheck') fields.recheck_days = Math.max(0, Math.min(90, +body.recheck_days || 0));
       if (src.kind === 'restaurant_pal' && action === 'check_now') fields.state = { include_bar: !!(src.state && src.state.include_bar) };
       if (src.kind === 'spreadsheet' && action !== 'set_recheck') return json(400, { error: 'A spreadsheet is loaded once. Upload a new file to update it.' });

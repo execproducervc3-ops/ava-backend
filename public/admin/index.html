@@ -2154,11 +2154,18 @@ function stockForm(box){
       stockChecked = { url };
       out.innerHTML = `<div class="empty-note">Found a ${escapeHtml(STOCK_KIND[r.kind] || r.kind)} at ${escapeHtml(r.label)}${r.total ? ' with about ' + r.total + ' products' : ''}. Here are the first ${r.sample.length} as AVA read them:</div>
         <div style="font-size:14px; margin:6px 0 10px;">${r.sample.map(i => `<div>${escapeHtml(i.name)} — $${Number(i.price).toFixed(2)} · ${escapeHtml(i.dept || '')}${i.skip ? ` <span style="color:var(--soft);">(will skip: ${escapeHtml(i.skip)})</span>` : ''}</div>`).join('')}</div>
+        ${r.ask_currency ? `<div style="margin:6px 0 10px; padding:10px; border:1px solid var(--line); border-radius:8px;">
+          <div style="margin-bottom:6px;">The site's shop settings say <b>${escapeHtml(r.currency)}</b>. Many local shops leave that setting as it came, even though they price in EC$. Check a price on the site, then say which it is:</div>
+          <label style="display:block; margin:4px 0;"><input type="radio" name="sfmoney" value="XCD" style="width:auto;"> The prices are EC$ (the setting is just left over)</label>
+          <label style="display:block; margin:4px 0;"><input type="radio" name="sfmoney" value="USD" style="width:auto;"> The prices really are US$: convert them at the fixed rate, US$1 = EC$2.70</label>
+        </div>` : ''}
         <div class="reviewactions"><button class="btn-publish" data-sf-save>Looks right: start importing</button></div>`;
       out.querySelector('[data-sf-save]').onclick = async (ev) => {
         if(!stockPick){ alert('Pick the business first.'); return; }
+        const money = (out.querySelector('input[name=sfmoney]:checked') || {}).value;
+        if(r.ask_currency && !money){ alert('Say whether the prices are EC$ or US$ first.'); return; }
         ev.target.disabled = true;
-        try{ await stockCall('add_website', { listing_id: stockPick.id, url, recheck_days: $('[data-sf-recheck]').value }); loadStock(); } catch(err){ alert(err.message); ev.target.disabled = false; }
+        try{ await stockCall('add_website', { listing_id: stockPick.id, url, recheck_days: $('[data-sf-recheck]').value, money }); loadStock(); } catch(err){ alert(err.message); ev.target.disabled = false; }
       };
     } catch(err){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(err.message)}</div>`; }
   };

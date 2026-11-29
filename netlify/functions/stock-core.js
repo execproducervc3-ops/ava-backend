@@ -137,7 +137,12 @@ async function step(supabase, src) {
     if (src.kind === 'shopify' && n === 1) st.currency = await shopify.currency(base);
     const r = src.kind === 'woocommerce' ? await woo.page(base, n) : await shopify.page(base, n, st);
     const cur = (r.items.find(i => i.currency) || {}).currency || st.currency;
-    if (cur && cur !== 'XCD') throw new Error(`This shop lists prices in ${cur}, not EC dollars, so they weren't saved.`);
+    // A non-EC$ setting needs the admin's word: the prices are really EC$ (a leftover setting), or US$,
+    // converted at the fixed rate of EC$2.70 to US$1.
+    if (cur && cur !== 'XCD') {
+      if (st.money === 'USD' && cur === 'USD') r.items.forEach(i => { i.price = Math.round(i.price * 270) / 100; });
+      else if (st.money !== 'XCD') throw new Error(`The site's settings say ${cur}. Remove this source and add it again, saying whether its prices are EC$ or US$.`);
+    }
     tally(r.items, await saveByDept(r.items));
     if (r.pages) st.last = r.pages;
     st.page = n + 1;

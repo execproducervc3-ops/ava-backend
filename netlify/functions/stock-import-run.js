@@ -25,7 +25,7 @@ exports.handler = async () => {
       // A menu keeps its settings and fingerprint, so an unchanged menu isn't redrawn.
       s.state = s.kind === 'restaurant_pal'
         ? { started: new Date().toISOString(), include_bar: !!(s.state && s.state.include_bar), hash: s.state && s.state.hash }
-        : { started: new Date().toISOString() };
+        : { started: new Date().toISOString(), money: s.state && s.state.money }; // keeps the currency the admin confirmed
       await save(s, { status: 'running', state: s.state });
     }
   }
