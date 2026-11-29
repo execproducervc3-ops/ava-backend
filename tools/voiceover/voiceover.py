@@ -12,7 +12,7 @@ collection). Set PIPER_MODEL to its path.
 THE RULES (each one was learned the hard way, keep them):
   1. Pronunciation: AVA is "AY-vuh" like the name Ava. "live" (a live show, livestream) rhymes with
      "five" (the plain "live" of real time, not stretched), never "liv". "shake-to-win" is read as three
-     words. "fete" is "fet" (rhymes with bet), never "faith". "PIN" is the word "pin", not spelled out. "mas" (carnival) rhymes with "mast" with a silent t (mæs), never "moss". VIP / NDI / QR / LED / EC$ are spelled out. "Event Pal" is two clear words, said as one name with no gap between them.
+     words. "fete" is "fet" (rhymes with bet), never "faith". "PIN" is the word "pin", not spelled out. "mas" (carnival) rhymes with "mast" with a silent t (mæs), never "moss". VIP / NDI / QR / LED / EC$ are spelled out. "AI" is two clear letters, A I (Rohan picked this form, Nov 2026); write "highly developed" without a hyphen. "Event Pal" is two clear words, said as one name with no gap between them.
   2. Record each passage as ONE take. Never split a sentence at commas: comma-ended pieces lift in
      pitch at the end, which sounds unnatural. Never pitch-shift words for expression.
   3. Steadier delivery: noise_scale 0.45, noise_w 0.5 (fewer rising phrase endings).
@@ -40,7 +40,7 @@ PRON = [(r'\b[Ll]ivestream\b', '[[ lˈaɪvstɹiːm ]]'), (r'\b[Ll]ive\b', '[[ l�
         (r"\bAVA's\b", '[[ ˈeɪvəz ]]'), (r'\bAVA\b', '[[ ˈeɪvə ]]'),
         (r'\b[Mm]as\b', '[[ mˈæs ]]'), (r"\bJ'ouvert\b", '[[ ʒuːvˈeɪ ]]'),
         (r'\bVIP\b', 'V I P'), (r'\bN\.D\.I\.', 'N D I'), (r'\bNDI\b', 'N D I'),
-        (r'\bQR\b', 'Q R'), (r'\bPDFs\b', 'P D Fs'), (r'\bPDF\b', 'P D F'), (r'\bLED\b', 'L E D'), (r'\bEC\$', 'E C dollars ')]
+        (r'\bQR\b', 'Q R'), (r'\bAI\b', '[[ ˈeɪ ]] [[ ˈaɪ ]]'), (r'\bPDFs\b', 'P D Fs'), (r'\bPDF\b', 'P D F'), (r'\bLED\b', 'L E D'), (r'\bEC\$', 'E C dollars ')]
 
 TREATMENT = ('aresample=44100,highpass=f=80,afftdn=nr=10:nf=-42,'
              'equalizer=f=250:t=q:w=1:g=-3,equalizer=f=3000:t=q:w=1.4:g=2.5,treble=g=2:f=8000,'
