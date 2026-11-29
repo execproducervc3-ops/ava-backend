@@ -2055,7 +2055,7 @@ function stockForm(box){
     <label>Business</label><input data-sf-q placeholder="Type the business name, e.g. Budgmart" autocomplete="off">
     <div data-sf-results style="margin:4px 0 10px;"></div>
     <label>Where its stock comes from</label>
-    <div style="margin-bottom:10px;"><label style="display:inline; margin-right:16px;"><input type="radio" name="sfkind" value="web" checked style="width:auto;"> Its website</label><label style="display:inline; margin-right:16px;"><input type="radio" name="sfkind" value="sheet" style="width:auto;"> A spreadsheet it sent</label><label style="display:inline;"><input type="radio" name="sfkind" value="rp" style="width:auto;"> Its menu on Restaurant Pal</label></div>
+    <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">${[['web','Its website'],['sheet','A spreadsheet it sent'],['rp','Its menu on Restaurant Pal']].map(([v, t], i) => `<label data-sf-pill style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:2px solid ${i ? 'var(--line)' : 'var(--accent)'}; border-radius:999px; cursor:pointer; margin:0;"><input type="radio" name="sfkind" value="${v}" ${i ? '' : 'checked'} style="width:auto; margin:0;"> ${t}</label>`).join('')}</div>
     <div data-sf-web>
       <label>Web address</label><input data-sf-url placeholder="e.g. budgmart.com">
       <label>Check for price changes</label><select data-sf-recheck><option value="7">Every week</option><option value="1">Every day</option><option value="30">Every month</option><option value="0">Only when I press Check now</option></select>
@@ -2076,6 +2076,7 @@ function stockForm(box){
   $('[data-sf-cancel]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
   box.querySelectorAll('input[name=sfkind]').forEach(r => r.onchange = async () => {
     const k = box.querySelector('input[name=sfkind]:checked').value;
+    box.querySelectorAll('[data-sf-pill]').forEach(l => l.style.borderColor = l.querySelector('input').checked ? 'var(--accent)' : 'var(--line)');
     $('[data-sf-web]').hidden = k !== 'web'; $('[data-sf-sheet]').hidden = k !== 'sheet'; $('[data-sf-rp]').hidden = k !== 'rp'; out.innerHTML = '';
     if(k === 'rp' && !$('[data-sf-rpbiz]').dataset.loaded){
       const r = await stockCall('rp_list').catch(e => ({ businesses: [], error: e.message }));
