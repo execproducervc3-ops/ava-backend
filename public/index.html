@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AVA — Ask Vincy Anything</title>
 <meta name="description" content="Saint Vincent & the Grenadines' AI concierge — real-time prices, ferry schedules, news & more.">
 
@@ -47,6 +47,10 @@
   @media (max-width:480px){ .theme-toggle{width:32px; height:32px; top:8px; right:8px; font-size:14px;} }
   *{box-sizing:border-box;}
   html,body{height:100%; overflow-x:hidden; max-width:100%; overscroll-behavior-x:none;}
+  /* Chat view: the page itself never scrolls, only the conversation does. 100dvh is the screen actually visible
+     (iPhone Safari's 100% includes the area behind its toolbar); the keyboard script below trims it further. */
+  html:has(body.results), body.results{overflow:hidden; overscroll-behavior:none;}
+  body.results{height:100vh; height:100dvh;}
   body{margin:0;background:var(--cream);color:var(--ink);font-family:'Inter',sans-serif;display:flex;flex-direction:column;}
   .disp{font-family:'Fraunces',serif;}
 
@@ -115,7 +119,7 @@
     .m-eye.blink,.m-head.tilt,.m-wing-l.flutter,.m-wing-r.flutter,.m-bob.bob{animation:none;}
   }
 
-  main{flex:1 1 auto;overflow-y:auto;display:flex;justify-content:center;touch-action:pan-y;overscroll-behavior-x:none;}
+  main{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;justify-content:center;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
   .thread{width:100%;max-width:720px;padding:20px 16px 10px;display:flex;flex-direction:column;gap:14px;}
 
   .intro{text-align:center;padding:26px 10px 6px;}
@@ -259,10 +263,10 @@
   .deepdivecard{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--teal-soft);}
   .deepdivebtn + .deepdivebtn{margin-top:6px;}
   .deepdivebtn:disabled{opacity:.7;cursor:default;}
-  .deepdivedoc{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 16px 14px;max-height:60vh;overflow-y:auto;overscroll-behavior:contain;font-size:14px;line-height:1.55;}
+  .deepdivedoc{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:12px 16px 14px;font-size:14px;line-height:1.55;}
   .deepdivedoc h4{font-family:'Fraunces',serif;font-size:16px;margin:16px 0 6px;}
   .deepdivedoc p{margin:0 0 10px;}
-  .deepdivedoc-cap{position:sticky;top:-12px;background:var(--card);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--soft);padding:6px 0 8px;margin-bottom:6px;border-bottom:1px solid var(--line);}
+  .deepdivedoc-cap{position:sticky;top:0;z-index:1;background:var(--card);display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--soft);padding:6px 0 8px;margin-bottom:6px;border-bottom:1px solid var(--line);}
   .deepdivedoc-close{white-space:nowrap;flex-shrink:0;background:none;border:none;color:var(--flag-blue);cursor:pointer;font-size:12px;font-weight:600;padding:2px 4px;}
   .deepdivecard-lbl{font-size:12px;color:var(--soft);margin-bottom:8px;}
   .deepdivebtn{width:100%;background:var(--flag-blue);color:#fff;border:none;border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:600;cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px;}
@@ -351,7 +355,7 @@
 
   .searchnote{font-size:11px;color:var(--soft);display:flex;align-items:center;gap:5px;margin:2px 0 4px 40px;}
 
-  footer{flex:0 0 auto;padding:12px 16px 16px;display:flex;justify-content:center;background:var(--cream);}
+  footer{flex:0 0 auto;padding:12px 16px max(16px, env(safe-area-inset-bottom));display:flex;justify-content:center;background:var(--cream);}
   .composer{width:100%;max-width:720px;display:flex;gap:8px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:24px;padding:6px 6px 6px 18px;box-shadow:var(--shadow);}
   .composer input{flex:1;border:none;background:transparent;font-family:'Inter',sans-serif;font-size:14px;color:var(--ink);outline:none;padding:8px 0;}
   .composer input::placeholder{color:var(--soft);}
@@ -583,7 +587,13 @@ function appendMessage(role, text, linkCard, retailResults, newsResults, ferryRe
   inner += `<div class="bubble">${renderMarkdownish(text)}${linkCard ? renderLinkCard(linkCard) : ''}${retailResults && retailResults.length ? renderRetailResults(retailResults) : ''}${newsResults && newsResults.length ? renderNewsResults(newsResults) : ''}${ferryResults && ferryResults.length ? renderFerryResults(ferryResults) : ''}${luckyNumbers ? renderLuckyNumbers(luckyNumbers) : ''}${menuResults && menuResults.length ? renderMenuResults(menuResults) : ''}${directoryResults && directoryResults.length ? renderDirectoryResults(directoryResults) : ''}</div>`;
   wrap.innerHTML = inner;
   thread.appendChild(wrap);
-  thread.parentElement.scrollTop = thread.parentElement.scrollHeight + 200;
+  // A question scrolls to the bottom; an answer scrolls to its own start, so a long one is read from the top.
+  const sc = thread.parentElement;
+  if(role === 'user') sc.scrollTop = sc.scrollHeight;
+  else {
+    const top = wrap.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 10;
+    sc.scrollTop = Math.min(top, sc.scrollHeight);
+  }
   return wrap;
 }
 
@@ -1351,6 +1361,16 @@ const STARTER_QUESTIONS = [
   'What should I pack for a trip to the Grenadines?',
 ];
 
+if(window.visualViewport){
+  const fitView = () => {
+    if(!document.body.classList.contains('results')) return;
+    document.body.style.height = Math.round(window.visualViewport.height) + 'px';
+    if(window.scrollY) window.scrollTo(0, 0);
+  };
+  window.visualViewport.addEventListener('resize', fitView);
+  window.visualViewport.addEventListener('scroll', fitView);
+}
+
 function enterResultsMode(){
   document.body.classList.remove('home');
   document.body.classList.add('results');
@@ -1412,6 +1432,7 @@ async function startNewChat(){
   try{ await storageShim.set('chat-history', JSON.stringify([])); } catch(e){}
   document.body.classList.remove('results');
   document.body.classList.add('home');
+  document.body.style.height = '';
 }
 document.getElementById('newChatBtn').addEventListener('click', startNewChat);
 document.getElementById('headerLogo').addEventListener('click', startNewChat);
