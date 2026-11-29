@@ -2005,7 +2005,7 @@ async function stockCall(action, body, query){
   if(!r.ok) throw new Error(d.error || ('Error ' + r.status));
   return d;
 }
-const STOCK_KIND = { woocommerce: 'Website shop feed', shopify: 'Website shop feed', ckgreaves: 'Website pages', spreadsheet: 'Spreadsheet', restaurant_pal: 'Menu from its till' };
+const STOCK_KIND = { woocommerce: 'Website shop feed', shopify: 'Website shop feed', ckgreaves: 'Website pages', spreadsheet: 'File or list', restaurant_pal: 'Menu from its till' };
 const STOCK_STATUS = { running: 'Importing', paused: 'Paused', done: 'Up to date', idle: 'Not started' };
 let stockPick = null, stockChecked = null;
 
@@ -2069,14 +2069,15 @@ function stockForm(box){
     <label>Business</label><input data-sf-q placeholder="Type the business name, e.g. Budgmart" autocomplete="off">
     <div data-sf-results style="margin:4px 0 10px;"></div>
     <label>Where its stock comes from</label>
-    <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">${[['web','Its website'],['sheet','A spreadsheet it sent'],['rp','Its menu on Restaurant Pal']].map(([v, t], i) => `<label data-sf-pill style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:2px solid ${i ? 'var(--line)' : 'var(--accent)'}; border-radius:999px; cursor:pointer; margin:0;"><input type="radio" name="sfkind" value="${v}" ${i ? '' : 'checked'} style="width:auto; margin:0;"> ${t}</label>`).join('')}</div>
+    <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">${[['web','Its website'],['sheet','A file or list it sent'],['rp','Its menu on Restaurant Pal']].map(([v, t], i) => `<label data-sf-pill style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:2px solid ${i ? 'var(--line)' : 'var(--accent)'}; border-radius:999px; cursor:pointer; margin:0;"><input type="radio" name="sfkind" value="${v}" ${i ? '' : 'checked'} style="width:auto; margin:0;"> ${t}</label>`).join('')}</div>
     <div data-sf-web>
       <label>Web address</label><input data-sf-url placeholder="e.g. budgmart.com">
       <label>Check for price changes</label><select data-sf-recheck><option value="7">Every week</option><option value="1">Every day</option><option value="30">Every month</option><option value="0">Only when I press Check now</option></select>
       <div class="reviewactions" style="margin-top:10px;"><button data-sf-check>Check the website</button></div>
     </div>
     <div data-sf-sheet hidden>
-      <label>File (.xlsx or .csv: item and price columns; unit/size and category optional)</label><input type="file" data-sf-file accept=".xlsx,.xls,.csv">
+      <label>File: a spreadsheet (.xlsx, .csv), a Word document (.docx), a PDF or a text file</label><input type="file" data-sf-file accept=".xlsx,.xls,.csv,.txt,.docx,.pdf">
+      <label>Or paste the list here</label><textarea data-sf-text rows="6" placeholder="One product per line, price at the end:&#10;Sunset Very Strong Rum 750ml - 44.25&#10;Coca-Cola 355ml - 2.50&#10;&#10;A line ending in a colon starts a department:&#10;Car parts:&#10;Brake Pads, Front, Toyota Corolla 2014-2019 - 145" style="width:100%; box-sizing:border-box; font:inherit; padding:8px;"></textarea>
       <div class="reviewactions" style="margin-top:10px;"><button class="btn-publish" data-sf-upload>Upload and hold for review</button></div>
     </div>
     <div data-sf-rp hidden>
@@ -2141,15 +2142,18 @@ function stockForm(box){
     } catch(err){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(err.message)}</div>`; }
   };
   $('[data-sf-upload]').onclick = async (ev) => {
-    const f = $('[data-sf-file]').files[0];
+    const f = $('[data-sf-file]').files[0], text = $('[data-sf-text]').value.trim();
     if(!stockPick){ alert('Pick the business first.'); return; }
-    if(!f){ alert('Choose the file.'); return; }
-    ev.target.disabled = true; out.innerHTML = '<div class="empty-note">Reading the file…</div>';
+    if(!f && !text){ alert('Choose a file or paste the list.'); return; }
+    ev.target.disabled = true; out.innerHTML = '<div class="empty-note">Reading it…</div>';
     try{
-      const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f); });
-      const r = await stockCall('upload_sheet', { listing_id: stockPick.id, filename: f.name, data });
+      const r = f
+        ? await stockCall('upload_sheet', { listing_id: stockPick.id, filename: f.name,
+            data: await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f); }) })
+        : await stockCall('upload_sheet', { listing_id: stockPick.id, text });
       const sk = Object.entries(r.counts.skipped || {}).map(([k, v]) => `${v} ${k}`).join(', ');
-      alert(`${r.counts.saved} items are waiting for your review${r.counts.unchanged ? `, ${r.counts.unchanged} unchanged` : ''}${sk ? `; skipped ${sk}` : ''}.`);
+      alert(`${r.counts.saved} items are waiting for your review${r.counts.unchanged ? `, ${r.counts.unchanged} unchanged` : ''}${sk ? `; skipped ${sk}` : ''}.`
+        + (r.unread && r.unread.length ? `\n\nLines that couldn't be read (no single price at the end):\n- ${r.unread.join('\n- ')}` : ''));
       loadStock();
     } catch(err){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(err.message)}</div>`; ev.target.disabled = false; }
   };

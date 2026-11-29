@@ -18,7 +18,7 @@
   # supabase-js was kept as a harmless safety net from an earlier fix attempt.
   # @resvg/resvg-js is needed for the share preview pictures: it contains a
   # compiled native part that can't be bundled, so it must stay external.
-  external_node_modules = ["@supabase/supabase-js", "@resvg/resvg-js"]
+  external_node_modules = ["@supabase/supabase-js", "@resvg/resvg-js", "unpdf"]
   # Fonts used to draw the share preview pictures.
   included_files = ["netlify/functions/fonts/**"]
 

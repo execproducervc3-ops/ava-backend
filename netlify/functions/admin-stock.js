@@ -128,20 +128,29 @@ exports.handler = async (event) => {
 
     // A spreadsheet: read it, keep a source row for the record, and hold every row for review.
     if (event.httpMethod === 'POST' && action === 'upload_sheet') {
-      if (!body.listing_id || !body.data) return json(400, { error: 'Pick the business and choose the file.' });
-      const buf = Buffer.from(String(body.data), 'base64');
+      if (!body.listing_id || (!body.data && !body.text)) return json(400, { error: 'Pick the business, then choose a file or paste a list.' });
+      // A spreadsheet (.xlsx/.csv) is read by its columns; a text file, Word document, PDF or pasted list line by line.
+      const ext = body.text ? 'paste' : String(body.filename || '').toLowerCase().split('.').pop();
+      const buf = body.text ? Buffer.from(String(body.text), 'utf8') : Buffer.from(String(body.data), 'base64');
       if (!buf.length || buf.length > 4.5 * 1024 * 1024) return json(400, { error: 'That file is too large (4.5 MB at most). Split it into smaller files.' });
-      let items;
-      try { items = stock.readSheet(buf); } catch { return json(400, { error: "Couldn't read that file. Save it as .xlsx or .csv and try again." }); }
-      if (!items.length) return json(400, { error: 'No rows found. The sheet needs columns for item and price (unit and category are optional).' });
+      let items, unread = [];
+      try {
+        if (['xlsx', 'xls', 'csv', 'ods'].includes(ext)) items = stock.readSheet(buf);
+        else ({ items, unread } = await stock.readList(buf, ext === 'paste' ? 'list.txt' : body.filename));
+      } catch { return json(400, { error: "Couldn't read that file. Send a spreadsheet (.xlsx, .csv), a Word document (.docx), a PDF, a text file, or paste the list." }); }
+      if (!items.length) return json(400, { error: ['xlsx', 'xls', 'csv', 'ods'].includes(ext)
+        ? 'No rows found. The sheet needs columns for item and price (unit and category are optional).'
+        : 'No products found. Put one product on each line with its price at the end, like: Sunset Very Strong Rum 750ml - 44.25', unread: unread.slice(0, 15) });
+      if (body.text && !body.filename) body.filename = 'Pasted list';
       const { data: src, error } = await supabase.from('stock_sources').insert({
         listing_id: body.listing_id, kind: 'spreadsheet', url: null, label: String(body.filename || 'Spreadsheet').slice(0, 120),
         status: 'done', recheck_days: 0, state: {}, finished_at: new Date().toISOString(),
       }).select().single();
       if (error) return json(500, { error: /stock_sources/.test(error.message) ? NO_TABLE : error.message });
       const counts = await stock.saveSheet(supabase, src, items);
+      if (unread.length) counts.skipped["line couldn't be read"] = unread.length;
       await supabase.from('stock_sources').update({ state: { counts } }).eq('id', src.id);
-      return json(200, { ok: true, counts });
+      return json(200, { ok: true, counts, unread: unread.slice(0, 15) });
     }
 
     if (event.httpMethod === 'POST' && ['pause', 'resume', 'check_now', 'remove', 'set_recheck'].includes(action)) {

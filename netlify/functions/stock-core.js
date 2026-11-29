@@ -204,6 +204,74 @@ function readSheet(buffer) {
   return items;
 }
 
+// ---- Plain lists: a text file, a Word document, a PDF, or a list pasted in ----------
+// One product per line, price at the end ("Sunset Very Strong Rum 750ml - 44.25", "Coca-Cola 355ml $2.50").
+// A line ending in ":" (or a short line with no price) starts a department. The size comes from the name.
+const PRICE_AT_END = /^(.*?)[\s\-–—:|,.…_]*?(?:EC\s?\$|XCD|\$|EC)?\s*(\d{1,5}(?:,\d{3})*(?:\.\d{1,2})?)\s*(?:EC|XCD|dollars?|each|ea\.?|per\s+(lb|kg|pound))?\s*$/i;
+function parseList(text) {
+  const lines = String(text || '').replace(/\r/g, '').split('\n').map(l => l.replace(/\t+/g, '  ').trim());
+  const items = [], unread = [];
+  let dept = 'Stock list';
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i].replace(/^(?:[-•*▪●◦]|\d{1,3}[.)])\s+/, '').trim();
+    if (!line) continue;
+    // A PDF table can put the price on the next line on its own: join them.
+    if (!/\d\s*$/.test(line) && i + 1 < lines.length && /^(?:EC\s?\$|\$)?\s*\d{1,5}(?:\.\d{1,2})?\s*$/i.test(lines[i + 1].trim())) { line += ' ' + lines[++i].trim(); }
+    // A range of prices ("$40-$45", "40-45", "40 to 45") can't be one price. Years in a name ("2014-2019 - 145") are fine.
+    if (/\$\s?\d+(\.\d+)?\s*[-–]\s*\$?\d+(\.\d+)?\s*$|(^|\s)\d+(\.\d{1,2})?[-–]\d+(\.\d{1,2})?\s*$|\d\s+to\s+\$?\d+(\.\d+)?\s*$/i.test(line)) { unread.push(line); continue; }
+    const m = line.match(PRICE_AT_END);
+    // The number must be a price, not a size ("Rum 750ml" ends in a size, not a price).
+    if (m && m[1].trim().length >= 3 && !/(\d)\s*(ml|l|g|kg|lb|lbs|oz|gal|in|cm|mm|v|ah|w)$/i.test(line.replace(/\s+(each|ea\.?)$/i, ''))) {
+      const name = m[1].replace(/[\s\-–—:|,.…_]+$/, '').trim();
+      const price = parseFloat(m[2].replace(/,/g, ''));
+      const per = m[3] ? (/kg/i.test(m[3]) ? '1kg' : '1lb') : null;
+      items.push({ name, price, unit: per, dept });
+      continue;
+    }
+    // A table's own column headings ("Item  Price") are not a department.
+    if (/^(item|items|product|products|name|description)s?\b.*\b(price|prices|cost|amount)\b/i.test(line)) continue;
+    // A heading: ends with ":", or a few words with no digits.
+    if (/:\s*$/.test(line) || (line.split(/\s+/).length <= 4 && !/\d/.test(line))) { dept = line.replace(/:\s*$/, '').trim().slice(0, 60) || dept; continue; }
+    unread.push(line);
+  }
+  return { items, unread };
+}
+
+async function readList(buffer, filename) {
+  const ext = String(filename || '').toLowerCase().split('.').pop();
+  let text;
+  if (ext === 'docx') {
+    const XLSX = require('xlsx');
+    const zip = XLSX.CFB.read(buffer, { type: 'buffer' });
+    const doc = XLSX.CFB.find(zip, '/word/document.xml');
+    if (!doc) throw new Error('not a Word document');
+    text = Buffer.from(doc.content).toString('utf8')
+      .replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  } else if (ext === 'pdf') {
+    const { getDocumentProxy } = await import('unpdf');
+    const doc = await getDocumentProxy(new Uint8Array(buffer));
+    const pages = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      // Rebuild the lines from the text positions, so each product line stays one line.
+      const items = (await (await doc.getPage(n)).getTextContent()).items.filter(t => t.str !== undefined);
+      const rows = [];
+      for (const t of items) {
+        const y = Math.round(t.transform[5]), x = t.transform[4];
+        let row = rows.find(r => Math.abs(r.y - y) <= 2);
+        if (!row) rows.push(row = { y, parts: [] });
+        row.parts.push({ x, s: t.str });
+      }
+      rows.sort((a, b) => b.y - a.y);
+      pages.push(rows.map(r => r.parts.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim()).join('\n'));
+    }
+    text = pages.join('\n');
+  } else {
+    text = buffer.toString('utf8');
+  }
+  return parseList(text);
+}
+
 async function saveSheet(supabase, src, items) {
   const groups = new Map();
   for (const it of items) { if (!groups.has(it.dept)) groups.set(it.dept, []); groups.get(it.dept).push(it); }
@@ -261,4 +329,4 @@ async function syncMenu(supabase, src) {
   return { done: true };
 }
 
-module.exports = { pgArr, sweepGone, baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify, rp, RP_FEED, syncMenu };
+module.exports = { pgArr, sweepGone, parseList, readList, baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify, rp, RP_FEED, syncMenu };

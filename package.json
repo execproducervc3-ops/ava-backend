@@ -11,6 +11,7 @@
     "fast-xml-parser": "^5.11.0",
     "fetch-to-node": "^2.1.0",
     "qrcode": "^1.5.4",
+    "unpdf": "^2.2.3",
     "xlsx": "^0.18.5",
     "zod": "^4.4.3"
   }
