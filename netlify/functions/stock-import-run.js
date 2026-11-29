@@ -22,7 +22,10 @@ exports.handler = async () => {
   for (const s of rows || []) {
     if (s.status === 'done' && s.recheck_days > 0 && s.finished_at && now - Date.parse(s.finished_at) > s.recheck_days * 86400e3) {
       s.status = 'running';
-      s.state = { started: new Date().toISOString() };
+      // A menu keeps its settings and fingerprint, so an unchanged menu isn't redrawn.
+      s.state = s.kind === 'restaurant_pal'
+        ? { started: new Date().toISOString(), include_bar: !!(s.state && s.state.include_bar), hash: s.state && s.state.hash }
+        : { started: new Date().toISOString() };
       await save(s, { status: 'running', state: s.state });
     }
   }

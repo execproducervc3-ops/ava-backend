@@ -54,7 +54,7 @@ exports.handler = async (event) => {
       const sources = [];
       for (const r of rows || []) {
         const n = { held: 0, live: 0, rejected: 0 };
-        for (const o of await sourceOffers(r, 'review_status')) {
+        if (r.kind !== 'restaurant_pal') for (const o of await sourceOffers(r, 'review_status')) {
           if (o.review_status === 'pending_review') n.held++; else if (o.review_status === 'rejected') n.rejected++; else n.live++;
         }
         const { depts, lock, ...st } = r.state || {};
@@ -95,6 +95,35 @@ exports.handler = async (event) => {
       return json(200, { ok: true, source: data });
     }
 
+    // Restaurant Pal: a restaurant's own till menu becomes its AVA menu, kept in step daily.
+    if (action === 'rp_list') {
+      try { return json(200, { businesses: await stock.rp.list() }); } catch (e) { return json(200, { businesses: [], error: e.message }); }
+    }
+    if (event.httpMethod === 'POST' && action === 'check_rp') {
+      if (!body.business_id) return json(400, { error: 'Pick the restaurant.' });
+      try { const m = await stock.rp.menu(body.business_id, !!body.include_bar); return json(200, { ok: true, ...m }); }
+      catch (e) { return json(200, { ok: false, error: e.message }); }
+    }
+    if (event.httpMethod === 'POST' && action === 'add_rp') {
+      if (!body.listing_id || !body.business_id) return json(400, { error: 'Pick the business and the restaurant.' });
+      const url = `${stock.RP_FEED}?business=${body.business_id}`;
+      const { data: dup } = await supabase.from('stock_sources').select('id').eq('listing_id', body.listing_id).eq('kind', 'restaurant_pal').maybeSingle();
+      if (dup) return json(409, { error: 'This business already gets its menu from Restaurant Pal.' });
+      const { data: src, error } = await supabase.from('stock_sources').insert({
+        listing_id: body.listing_id, kind: 'restaurant_pal', url, label: `Restaurant Pal: ${String(body.business_name || 'menu').slice(0, 80)}`,
+        status: 'done', recheck_days: 1, state: { include_bar: !!body.include_bar },
+      }).select().single();
+      if (error) return json(500, { error: /stock_sources/.test(error.message) ? NO_TABLE : error.message });
+      try {
+        await stock.syncMenu(supabase, src);
+        await supabase.from('stock_sources').update({ state: src.state, finished_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', src.id);
+      } catch (e) {
+        await supabase.from('stock_sources').update({ status: 'paused', last_error: e.message.slice(0, 400) }).eq('id', src.id);
+        return json(500, { error: `Saved the source, but publishing the menu failed: ${e.message}` });
+      }
+      return json(200, { ok: true, counts: src.state.counts });
+    }
+
     // A spreadsheet: read it, keep a source row for the record, and hold every row for review.
     if (event.httpMethod === 'POST' && action === 'upload_sheet') {
       if (!body.listing_id || !body.data) return json(400, { error: 'Pick the business and choose the file.' });
@@ -126,6 +155,7 @@ exports.handler = async (event) => {
       if (action === 'resume') { fields.status = 'running'; fields.state = { ...(src.state || {}), fails: 0, lock: null }; }
       if (action === 'check_now') { fields.status = 'running'; fields.last_error = null; fields.state = { started: new Date().toISOString() }; }
       if (action === 'set_recheck') fields.recheck_days = Math.max(0, Math.min(90, +body.recheck_days || 0));
+      if (src.kind === 'restaurant_pal' && action === 'check_now') fields.state = { include_bar: !!(src.state && src.state.include_bar) };
       if (src.kind === 'spreadsheet' && action !== 'set_recheck') return json(400, { error: 'A spreadsheet is loaded once. Upload a new file to update it.' });
       const { error } = await supabase.from('stock_sources').update(fields).eq('id', src.id);
       if (error) throw error;

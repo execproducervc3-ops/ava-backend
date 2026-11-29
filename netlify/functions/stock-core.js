@@ -107,6 +107,8 @@ async function step(supabase, src) {
     return total;
   };
 
+  if (src.kind === 'restaurant_pal') return syncMenu(supabase, src);
+
   if (src.kind === 'ckgreaves') {
     const base = baseUrl(src.url);
     if (!st.depts || !st.depts.length) {
@@ -176,4 +178,46 @@ async function saveSheet(supabase, src, items) {
   return c;
 }
 
-module.exports = { baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify };
+// ---- Restaurant Pal menus ------------------------------------------------------------
+// A restaurant on Restaurant Pal: its till's available menu becomes its AVA menu (board + items),
+// kept in step when it changes. It is the restaurant's own data, so it goes live directly.
+const RP_FEED = process.env.RP_MENU_FEED || 'https://qpctzuwveswsstzhjrfn.supabase.co/functions/v1/public-menu';
+const rp = {
+  async list() {
+    const { status, data } = await getJson(`${RP_FEED}?list=1`);
+    if (status !== 200 || !data || !Array.isArray(data.businesses)) throw new Error(`Restaurant Pal answered ${status}.`);
+    return data.businesses;
+  },
+  async menu(businessId, includeBar) {
+    const { status, data } = await getJson(`${RP_FEED}?business=${encodeURIComponent(businessId)}`);
+    if (status !== 200 || !data || !Array.isArray(data.items)) throw new Error(`Restaurant Pal answered ${status}.`);
+    const bySection = new Map();
+    for (const i of data.items) {
+      if (!includeBar && i.station === 'bar') continue;
+      if (!bySection.has(i.section)) bySection.set(i.section, []);
+      bySection.get(i.section).push({ name: i.name, price: String(Number(i.price).toFixed(2)), note: i.description && i.description !== i.name ? i.description : '' });
+    }
+    // Extras sections sit after the main ones.
+    const sections = [...bySection].map(([title, items]) => ({ title, items }))
+      .sort((a, b) => (/extra/i.test(a.title) - /extra/i.test(b.title)));
+    return { business: data.business, sections, count: sections.reduce((n, s) => n + s.items.length, 0) };
+  },
+};
+const rpBusinessOf = src => (String(src.url || '').match(/business=([0-9a-f-]{36})/i) || [])[1];
+
+async function syncMenu(supabase, src) {
+  const st = src.state || (src.state = {});
+  const m = await rp.menu(rpBusinessOf(src), !!st.include_bar);
+  if (!m.count) throw new Error('Restaurant Pal has no available items for this restaurant.');
+  const hash = JSON.stringify(m.sections);
+  const changed = hash !== st.hash;
+  if (changed) {
+    await require('./menu-core').publishMenu(supabase, src.listing_id, m.sections);
+    st.hash = hash;
+    st.published = new Date().toISOString();
+  }
+  st.counts = { pages: 1, found: m.count, saved: changed ? m.count : 0, unchanged: 0, skipped: {}, menu_items: m.count, sections: m.sections.length };
+  return { done: true };
+}
+
+module.exports = { baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify, rp, RP_FEED, syncMenu };

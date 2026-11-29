@@ -422,4 +422,23 @@ async function handleMenu(ctx) {
   return true;
 }
 
-module.exports = { THEMES, handleMenu, parseMenu, parseSimple, normalise, renderMenuPng, boardSvg };
+// Publishes a menu that came from somewhere other than Telegram (e.g. a restaurant's own
+// Restaurant Pal till): draws the board, saves it and the items on the listing, replaces the old board.
+async function publishMenu(supabase, listingId, sections) {
+  const { data: listing, error: lErr } = await supabase.from('directory_listings').select(LISTING_COLS).eq('id', listingId).maybeSingle();
+  if (lErr) throw lErr;
+  if (!listing) throw new Error('That business is no longer in the directory.');
+  const board = normalise({ sections });
+  if (!board.count) throw new Error('The menu has no items with names.');
+  const png = renderMenuPng(board, await metaFor(listing));
+  const filePath = `menus/${listing.id}-${Date.now()}.png`;
+  const up = await supabase.storage.from(BUCKET).upload(filePath, png, { contentType: 'image/png', upsert: false });
+  if (up.error) throw new Error('Could not save the menu picture: ' + up.error.message);
+  const url = supabase.storage.from(BUCKET).getPublicUrl(filePath).data.publicUrl;
+  const { error } = await supabase.from('directory_listings').update({ menu_image_url: url, menu_image_path: filePath, menu_items: board.sections, menu_updated_at: new Date().toISOString() }).eq('id', listing.id);
+  if (error) { await supabase.storage.from(BUCKET).remove([filePath]); throw error; }
+  if (listing.menu_image_path && listing.menu_image_path !== filePath) await supabase.storage.from(BUCKET).remove([listing.menu_image_path]);
+  return { items: board.count, sections: board.sections.length };
+}
+
+module.exports = { THEMES, handleMenu, parseMenu, parseSimple, normalise, renderMenuPng, boardSvg, publishMenu };

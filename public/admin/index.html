@@ -2006,7 +2006,7 @@ async function stockCall(action, body, query){
   if(!r.ok) throw new Error(d.error || ('Error ' + r.status));
   return d;
 }
-const STOCK_KIND = { woocommerce: 'Website shop feed', shopify: 'Website shop feed', ckgreaves: 'Website pages', spreadsheet: 'Spreadsheet' };
+const STOCK_KIND = { woocommerce: 'Website shop feed', shopify: 'Website shop feed', ckgreaves: 'Website pages', spreadsheet: 'Spreadsheet', restaurant_pal: 'Menu from its till' };
 const STOCK_STATUS = { running: 'Importing', paused: 'Paused', done: 'Up to date', idle: 'Not started' };
 let stockPick = null, stockChecked = null;
 
@@ -2023,9 +2023,9 @@ async function loadStock(){
     const actions = s.kind === 'spreadsheet' ? '' : (s.status === 'running' ? '<button class="btn-danger" data-stock="pause">Pause</button>' : s.status === 'paused' ? '<button class="btn-publish" data-stock="resume">Resume</button>' : '<button data-stock="check_now">Check now</button>');
     return `<div class="reviewitem" data-src="${escapeHtml(s.id)}" data-name="${escapeHtml(l.name || '')}">
       <div class="reviewretailer">${escapeHtml(l.name || 'Unknown business')} · ${escapeHtml(STOCK_KIND[s.kind] || s.kind)} (${escapeHtml(s.label || '')}) · ${escapeHtml(STOCK_STATUS[s.status] || s.status)}</div>
-      <div class="reviewreason">${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected${c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${skipped ? ', skipped ' + skipped : ''}` : ''}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set'}</div>
+      <div class="reviewreason">${s.kind === 'restaurant_pal' ? `${c.menu_items || 0} menu items in ${c.sections || 0} sections live on AVA${s.state.published ? ', last updated ' + new Date(s.state.published).toLocaleString() : ''}${s.state.include_bar ? ' (food and drinks)' : ' (food only)'} · checks the till menu daily` : `${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected`}${s.kind === 'restaurant_pal' ? '' : (c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${skipped ? ', skipped ' + skipped : ''}` : '')}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' && s.kind !== 'restaurant_pal' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${s.kind === 'restaurant_pal' ? '' : (l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set')}</div>
       ${s.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(s.last_error)}</div>` : ''}
-      <div class="reviewactions">${actions}<button data-stock-review>Review</button><button class="btn-danger" data-stock="remove">Remove source</button></div>
+      <div class="reviewactions">${actions}${s.kind === 'restaurant_pal' ? '' : '<button data-stock-review>Review</button>'}<button class="btn-danger" data-stock="remove">Remove source</button></div>
       <div data-stock-depts hidden style="margin-top:10px;"></div>
     </div>`;
   }).join('');
@@ -2057,7 +2057,7 @@ function stockForm(box){
     <label>Business</label><input data-sf-q placeholder="Type the business name, e.g. Budgmart" autocomplete="off">
     <div data-sf-results style="margin:4px 0 10px;"></div>
     <label>Where its stock comes from</label>
-    <div style="margin-bottom:10px;"><label style="display:inline; margin-right:16px;"><input type="radio" name="sfkind" value="web" checked style="width:auto;"> Its website</label><label style="display:inline;"><input type="radio" name="sfkind" value="sheet" style="width:auto;"> A spreadsheet it sent</label></div>
+    <div style="margin-bottom:10px;"><label style="display:inline; margin-right:16px;"><input type="radio" name="sfkind" value="web" checked style="width:auto;"> Its website</label><label style="display:inline; margin-right:16px;"><input type="radio" name="sfkind" value="sheet" style="width:auto;"> A spreadsheet it sent</label><label style="display:inline;"><input type="radio" name="sfkind" value="rp" style="width:auto;"> Its menu on Restaurant Pal</label></div>
     <div data-sf-web>
       <label>Web address</label><input data-sf-url placeholder="e.g. budgmart.com">
       <label>Check for price changes</label><select data-sf-recheck><option value="7">Every week</option><option value="1">Every day</option><option value="30">Every month</option><option value="0">Only when I press Check now</option></select>
@@ -2067,11 +2067,40 @@ function stockForm(box){
       <label>File (.xlsx or .csv: item and price columns; unit/size and category optional)</label><input type="file" data-sf-file accept=".xlsx,.xls,.csv">
       <div class="reviewactions" style="margin-top:10px;"><button class="btn-publish" data-sf-upload>Upload and hold for review</button></div>
     </div>
+    <div data-sf-rp hidden>
+      <label>Restaurant on Restaurant Pal</label><select data-sf-rpbiz><option value="">Loading…</option></select>
+      <label style="display:inline;"><input type="checkbox" data-sf-bar style="width:auto;"> Include drinks (bar items)</label>
+      <div class="reviewactions" style="margin-top:10px;"><button data-sf-rpcheck>Show the menu</button></div>
+    </div>
     <div data-sf-out style="margin-top:10px;"></div>
     <div class="reviewactions"><button data-sf-cancel>Cancel</button></div>`;
   const $ = s => box.querySelector(s), out = $('[data-sf-out]');
   $('[data-sf-cancel]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
-  box.querySelectorAll('input[name=sfkind]').forEach(r => r.onchange = () => { const web = box.querySelector('input[name=sfkind]:checked').value === 'web'; $('[data-sf-web]').hidden = !web; $('[data-sf-sheet]').hidden = web; out.innerHTML = ''; });
+  box.querySelectorAll('input[name=sfkind]').forEach(r => r.onchange = async () => {
+    const k = box.querySelector('input[name=sfkind]:checked').value;
+    $('[data-sf-web]').hidden = k !== 'web'; $('[data-sf-sheet]').hidden = k !== 'sheet'; $('[data-sf-rp]').hidden = k !== 'rp'; out.innerHTML = '';
+    if(k === 'rp' && !$('[data-sf-rpbiz]').dataset.loaded){
+      const r = await stockCall('rp_list').catch(e => ({ businesses: [], error: e.message }));
+      $('[data-sf-rpbiz]').dataset.loaded = 1;
+      $('[data-sf-rpbiz]').innerHTML = r.businesses.length ? r.businesses.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('') : `<option value="">${escapeHtml(r.error || 'No restaurants found')}</option>`;
+    }
+  });
+  $('[data-sf-rpcheck]').onclick = async () => {
+    const sel = $('[data-sf-rpbiz]'), bid = sel.value, bname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
+    if(!bid){ alert('Pick the restaurant.'); return; }
+    out.innerHTML = '<div class="empty-note">Reading the till menu…</div>';
+    const r = await stockCall('check_rp', { business_id: bid, include_bar: $('[data-sf-bar]').checked }).catch(e => ({ ok: false, error: e.message }));
+    if(!r.ok){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(r.error)}</div>`; return; }
+    out.innerHTML = `<div class="empty-note">${r.count} items in ${r.sections.length} sections. This goes live on the business's AVA page as its menu (replacing any current one) and stays in step with the till every day.</div>
+      <div style="font-size:14px; margin:6px 0 10px;">${r.sections.map(s => `<div style="margin-top:6px;"><b>${escapeHtml(s.title)}</b></div>` + s.items.map(i => `<div>${escapeHtml(i.name)} — $${Number(i.price).toFixed(2)}</div>`).join('')).join('')}</div>
+      <div class="reviewactions"><button class="btn-publish" data-sf-rpsave>Publish this menu on AVA</button></div>`;
+    out.querySelector('[data-sf-rpsave]').onclick = async (ev) => {
+      if(!stockPick){ alert('Pick the business in AVA\'s directory first (the box at the top).'); return; }
+      if(!confirm(`Publish ${r.count} items as ${stockPick.name}'s menu on AVA?`)) return;
+      ev.target.disabled = true;
+      try{ await stockCall('add_rp', { listing_id: stockPick.id, business_id: bid, business_name: bname, include_bar: $('[data-sf-bar]').checked }); loadStock(); } catch(err){ alert(err.message); ev.target.disabled = false; }
+    };
+  };
   let tmr;
   $('[data-sf-q]').oninput = e => { clearTimeout(tmr); stockPick = null; tmr = setTimeout(async () => {
     const q = e.target.value.trim();
