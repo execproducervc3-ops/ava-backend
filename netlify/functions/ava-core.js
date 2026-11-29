@@ -187,11 +187,17 @@ async function queryRetailPriceDB(productName){
       .select('id, name')
       .ilike('name', `%${productName.trim()}%`);
     if(prodErr) throw prodErr;
-    if(!products || !products.length){
+    // "rum" should find "Wray & Nephew Rum", not "Drummond Split Peas" or "Chicken Drumsticks": keep names where
+    // every word of the search starts a word. If that leaves nothing, fall back to the looser match.
+    const words = productName.trim().toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 1);
+    const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const whole = (products || []).filter(p => words.every(w => new RegExp(`(^|[^a-z0-9])${esc(w)}`, 'i').test(p.name || '')));
+    const matched = whole.length ? whole : (products || []);
+    if(!matched.length){
       await logUnansweredQuery(productName.trim(), 'retail_price');
-      return { results: [], note: "No matching product found in AVA's database yet — this may not have been submitted by any retailer." };
+      return { results: [], note: "No matching product found in AVA's price list yet." };
     }
-    const productIds = products.map(p => p.id);
+    const productIds = matched.map(p => p.id);
 
     // Looked up in chunks: with a full supermarket catalogue, a word like "rice" can match
     // hundreds of products, and one request listing them all would be too long.
