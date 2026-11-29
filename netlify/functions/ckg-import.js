@@ -56,8 +56,10 @@ const MONTHS = 'jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec';
 // Why an item is skipped, or null to keep it.
 function junkReason(it) {
   if (!it.name) return 'no name';
-  if (!isFinite(it.price) || it.price <= 0) return 'no price ($0.00)';
+  if (!isFinite(it.price) || it.price <= 0) return 'no price';
   if (it.price > 20000) return 'price too high to be real';
+  if (it.in_stock === false) return 'out of stock';
+  if (it.several_prices) return 'several sizes or options';
   if (/^[\d\s\-]+$/.test(it.name)) return 'name is a barcode';
   if (/^\d{1,4}[\/.\-]\d{1,2}[\/.\-]\d{1,4}$/.test(it.name) || new RegExp(`^\\d{1,2}(st|nd|rd|th)?\\s+(${MONTHS})[a-z]*\\.?(\\s+\\d{2,4})?$|^(${MONTHS})[a-z]*\\.?\\s+\\d{1,2}(,?\\s+\\d{2,4})?$`, 'i').test(it.name)) return 'name is a date';
   if (it.name.length < 3) return 'name too short';
@@ -96,7 +98,7 @@ async function findListing(supabase, forcedId) {
 
 // Saves one page of products as held offers. Unchanged prices are left alone; a changed price
 // on an already-approved item is held again for review.
-async function saveItems(supabase, listingId, dept, items, runTag) {
+async function saveItems(supabase, listingId, dept, items, runTag, baseTags = [SOURCE_TAG]) {
   const keep = [], seen = new Set();
   const skipped = {};
   for (const it of items) {
@@ -105,7 +107,7 @@ async function saveItems(supabase, listingId, dept, items, runTag) {
     const key = it.name.toLowerCase();
     if (seen.has(key)) { skipped['duplicate name'] = (skipped['duplicate name'] || 0) + 1; continue; }
     seen.add(key);
-    keep.push({ ...it, unit: unitFromName(it.name) });
+    keep.push({ ...it, unit: it.unit || unitFromName(it.name) });
   }
   if (!keep.length) return { saved: 0, unchanged: 0, skipped };
 
@@ -131,7 +133,7 @@ async function saveItems(supabase, listingId, dept, items, runTag) {
       listing_id: listingId, canonical_product_id: pid, item_name: it.name, price: it.price, unit: it.unit,
       standard_unit_type: n.standard_unit_type, price_per_standard_unit: n.price_per_standard_unit,
       review_status: 'pending_review', source_type: 'website_import',
-      tags: [SOURCE_TAG, `dept:${dept}`, `ckg:${it.site_id}`, `seen:${now}`, ...(runTag ? [runTag] : [])],
+      tags: [...baseTags, 'stockimport', `dept:${dept}`, ...(it.site_id ? [`item:${it.site_id}`] : []), `seen:${now}`, ...(runTag ? [runTag] : [])],
     });
   }
   if (rows.length) {

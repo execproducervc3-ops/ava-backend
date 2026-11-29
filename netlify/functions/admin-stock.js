@@ -1,0 +1,185 @@
+// Admin actions for Stock imports (see stock-core.js): the list of sources, adding one
+// (website with a sample first, or a spreadsheet), pause/resume/check now/remove, and
+// review by department (approve or reject a group, look through its items).
+const { createClient } = require('@supabase/supabase-js');
+const bcrypt = require('bcryptjs');
+const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+const stock = require('./stock-core');
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Admin-Secret',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+};
+const json = (code, body) => ({ statusCode: code, headers: CORS, body: JSON.stringify(body) });
+const NO_TABLE = "The stock_sources table isn't in the database yet. Run the setup SQL in Supabase first.";
+
+// Every offer from a source (paged past the 1000-row cap).
+async function sourceOffers(src, cols) {
+  const out = [];
+  for (let from = 0; from < 60000; from += 1000) {
+    const { data, error } = await supabase.from('retail_offers').select(cols)
+      .eq('listing_id', src.listing_id).contains('tags', [stock.keyTag(src)]).range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+const deptOf = o => ((o.tags || []).find(t => t.startsWith('dept:')) || 'dept:Other').slice(5);
+
+async function getSource(id) {
+  const { data, error } = await supabase.from('stock_sources').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: CORS, body: '' };
+  const { data: authRow } = await supabase.from('admin_auth').select('password_hash').eq('id', 1).maybeSingle();
+  const pw = event.headers['x-admin-secret'] || event.headers['X-Admin-Secret'];
+  if (!(authRow && authRow.password_hash && pw && await bcrypt.compare(pw, authRow.password_hash))) return json(401, { error: 'Unauthorized' });
+
+  try {
+    const p = event.queryStringParameters || {};
+    const action = p.action;
+    const body = event.httpMethod === 'POST' ? JSON.parse(event.body || '{}') : {};
+
+    if (action === 'list') {
+      const { data: rows, error } = await supabase.from('stock_sources').select('*').order('created_at');
+      if (error) return json(200, { sources: [], setup_needed: NO_TABLE });
+      const ids = [...new Set((rows || []).map(r => r.listing_id))];
+      const { data: ls } = ids.length ? await supabase.from('directory_listings').select('id, name, island, subscribed_until').in('id', ids) : { data: [] };
+      const lmap = Object.fromEntries((ls || []).map(l => [l.id, l]));
+      const sources = [];
+      for (const r of rows || []) {
+        const n = { held: 0, live: 0, rejected: 0 };
+        for (const o of await sourceOffers(r, 'review_status')) {
+          if (o.review_status === 'pending_review') n.held++; else if (o.review_status === 'rejected') n.rejected++; else n.live++;
+        }
+        const { depts, lock, ...st } = r.state || {};
+        sources.push({ ...r, state: st, listing: lmap[r.listing_id] || null, counts: n });
+      }
+      return json(200, { sources });
+    }
+
+    if (action === 'find_business') {
+      const q = String(p.q || '').trim();
+      if (q.length < 2) return json(200, { results: [] });
+      const { data, error } = await supabase.from('directory_listings').select('id, name, category, island').ilike('name', `%${q}%`).eq('status', 'active').order('name').limit(12);
+      if (error) throw error;
+      return json(200, { results: data || [] });
+    }
+
+    // Reads the first page of a website and says what it found, before anything is saved.
+    if (event.httpMethod === 'POST' && action === 'check_website') {
+      if (!body.url) return json(400, { error: 'Paste the shop\'s web address.' });
+      let found;
+      try { found = await stock.detect(body.url); } catch (e) { return json(200, { ok: false, error: `Couldn't read that site: ${e.message}` }); }
+      if (!found) return json(200, { ok: false, error: "AVA can't read this shop's products yet: it isn't a WooCommerce or Shopify shop, or its product list is private. Ask the business for a spreadsheet instead, or tell Claude the address so a reader can be added." });
+      if (found.currency && found.currency !== 'XCD') return json(200, { ok: false, error: `This shop lists prices in ${found.currency}, not EC dollars.` });
+      return json(200, { ok: true, ...found, sample: found.sample.map(i => ({ ...i, skip: stockSkip(i) })) });
+    }
+
+    if (event.httpMethod === 'POST' && action === 'add_website') {
+      if (!body.listing_id || !body.url) return json(400, { error: 'Pick the business and paste its web address.' });
+      const found = await stock.detect(body.url);
+      if (!found) return json(400, { error: "AVA can't read this shop's products yet." });
+      const { data: dup } = await supabase.from('stock_sources').select('id').eq('listing_id', body.listing_id).eq('url', found.base).maybeSingle();
+      if (dup) return json(409, { error: 'That website is already a source for this business.' });
+      const { data, error } = await supabase.from('stock_sources').insert({
+        listing_id: body.listing_id, kind: found.kind, url: found.base, label: found.label, status: 'running',
+        recheck_days: Number.isFinite(+body.recheck_days) ? +body.recheck_days : 7, state: { started: new Date().toISOString() },
+      }).select().single();
+      if (error) return json(500, { error: /stock_sources/.test(error.message) ? NO_TABLE : error.message });
+      return json(200, { ok: true, source: data });
+    }
+
+    // A spreadsheet: read it, keep a source row for the record, and hold every row for review.
+    if (event.httpMethod === 'POST' && action === 'upload_sheet') {
+      if (!body.listing_id || !body.data) return json(400, { error: 'Pick the business and choose the file.' });
+      const buf = Buffer.from(String(body.data), 'base64');
+      if (!buf.length || buf.length > 4.5 * 1024 * 1024) return json(400, { error: 'That file is too large (4.5 MB at most). Split it into smaller files.' });
+      let items;
+      try { items = stock.readSheet(buf); } catch { return json(400, { error: "Couldn't read that file. Save it as .xlsx or .csv and try again." }); }
+      if (!items.length) return json(400, { error: 'No rows found. The sheet needs columns for item and price (unit and category are optional).' });
+      const { data: src, error } = await supabase.from('stock_sources').insert({
+        listing_id: body.listing_id, kind: 'spreadsheet', url: null, label: String(body.filename || 'Spreadsheet').slice(0, 120),
+        status: 'done', recheck_days: 0, state: {}, finished_at: new Date().toISOString(),
+      }).select().single();
+      if (error) return json(500, { error: /stock_sources/.test(error.message) ? NO_TABLE : error.message });
+      const counts = await stock.saveSheet(supabase, src, items);
+      await supabase.from('stock_sources').update({ state: { counts } }).eq('id', src.id);
+      return json(200, { ok: true, counts });
+    }
+
+    if (event.httpMethod === 'POST' && ['pause', 'resume', 'check_now', 'remove', 'set_recheck'].includes(action)) {
+      const src = await getSource(body.id);
+      if (!src) return json(404, { error: 'Source not found.' });
+      if (action === 'remove') {
+        const { error } = await supabase.from('stock_sources').delete().eq('id', src.id);
+        if (error) throw error;
+        return json(200, { ok: true });
+      }
+      const fields = { updated_at: new Date().toISOString() };
+      if (action === 'pause') fields.status = 'paused';
+      if (action === 'resume') { fields.status = 'running'; fields.state = { ...(src.state || {}), fails: 0, lock: null }; }
+      if (action === 'check_now') { fields.status = 'running'; fields.last_error = null; fields.state = { started: new Date().toISOString() }; }
+      if (action === 'set_recheck') fields.recheck_days = Math.max(0, Math.min(90, +body.recheck_days || 0));
+      if (src.kind === 'spreadsheet' && action !== 'set_recheck') return json(400, { error: 'A spreadsheet is loaded once. Upload a new file to update it.' });
+      const { error } = await supabase.from('stock_sources').update(fields).eq('id', src.id);
+      if (error) throw error;
+      return json(200, { ok: true });
+    }
+
+    if (action === 'departments') {
+      const src = await getSource(p.id);
+      if (!src) return json(404, { error: 'Source not found.' });
+      const by = new Map();
+      for (const o of await sourceOffers(src, 'tags, review_status')) {
+        const d = deptOf(o);
+        if (!by.has(d)) by.set(d, { dept: d, held: 0, live: 0, rejected: 0 });
+        const row = by.get(d);
+        if (o.review_status === 'pending_review') row.held++; else if (o.review_status === 'rejected') row.rejected++; else row.live++;
+      }
+      return json(200, { departments: [...by.values()].sort((a, b) => (b.held - a.held) || a.dept.localeCompare(b.dept)) });
+    }
+
+    if (action === 'items') {
+      const src = await getSource(p.id);
+      if (!src || !p.dept) return json(400, { error: 'Source and department are required.' });
+      let q = supabase.from('retail_offers').select('id, item_name, price, unit, review_status')
+        .eq('listing_id', src.listing_id).contains('tags', [stock.keyTag(src), `dept:${p.dept}`]);
+      if (p.status) q = q.eq('review_status', p.status);
+      const from = Math.max(0, +p.offset || 0);
+      const { data, error } = await q.order('item_name').range(from, from + 99);
+      if (error) throw error;
+      return json(200, { items: data || [] });
+    }
+
+    if (event.httpMethod === 'POST' && (action === 'approve_dept' || action === 'reject_dept')) {
+      const src = await getSource(body.id);
+      if (!src || !body.dept) return json(400, { error: 'Source and department are required.' });
+      const approve = action === 'approve_dept';
+      if (approve && body.subscribed_until) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(body.subscribed_until)) return json(400, { error: 'The date must look like 2026-12-31.' });
+        const { error } = await supabase.from('directory_listings').update({ subscribed_until: body.subscribed_until }).eq('id', src.listing_id);
+        if (error) throw error;
+      }
+      const { data, error } = await supabase.from('retail_offers').update({ review_status: approve ? 'approved' : 'rejected' })
+        .eq('listing_id', src.listing_id).eq('review_status', 'pending_review')
+        .contains('tags', [stock.keyTag(src), `dept:${body.dept}`]).select('id');
+      if (error) throw error;
+      return json(200, { ok: true, items: (data || []).length });
+    }
+
+    return json(400, { error: 'Unknown action' });
+  } catch (err) {
+    console.error('admin-stock error:', err);
+    return json(500, { error: err.message });
+  }
+};
+
+function stockSkip(i) {
+  return require('./ckg-import').junkReason(i);
+}

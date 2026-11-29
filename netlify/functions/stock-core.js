@@ -1,0 +1,179 @@
+// Stock imports for any business: one list of sources (table stock_sources), one runner, one review.
+// A source is a business plus where its stock comes from:
+//   woocommerce - a WooCommerce shop's public product feed (/wp-json/wc/store/v1/products), e.g. budgmart.com
+//   shopify     - a Shopify shop's public product feed (/products.json)
+//   ckgreaves   - C.K. Greaves's department pages (custom reader in ckg-import.js)
+//   spreadsheet - an Excel/CSV stock list uploaded on the admin page (saved in one go)
+// Everything is saved HELD (review_status 'pending_review') and only goes public when approved.
+// Website items carry the tag "import:<host>" so AVA says the price came from the store's website.
+const ck = require('./ckg-import');
+
+const UA = 'AVA-askvincy/1.0 (+https://askvincy.com; price listing import, a few pages a minute)';
+const MAX_PAGES = 400;
+
+function baseUrl(url) {
+  const u = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
+  return `${u.protocol}//${u.host}`;
+}
+const hostOf = url => new URL(baseUrl(url)).host.replace(/^www\./, '');
+
+// The tag that marks a source's items (used for counts, review and AVA's attribution).
+const keyTag = src => src.kind === 'spreadsheet' ? `src:${src.id}` : `import:${hostOf(src.url)}`;
+
+async function getJson(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, redirect: 'follow' });
+  const text = await r.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: r.status, headers: r.headers, data };
+}
+
+// ---- WooCommerce ------------------------------------------------------------------
+const woo = {
+  async page(base, n) {
+    const { status, headers, data } = await getJson(`${base}/wp-json/wc/store/v1/products?per_page=100&page=${n}&orderby=id&order=asc`);
+    if (status === 400 && n > 1) return { items: [], pages: n - 1 };             // past the last page
+    if (status !== 200 || !Array.isArray(data)) throw new Error(`The shop's product feed answered ${status}.`);
+    const items = data.map(p => {
+      const pr = p.prices || {};
+      const minor = Number(pr.currency_minor_unit != null ? pr.currency_minor_unit : 2);
+      return {
+        site_id: String(p.id), name: ck.decode(p.name), price: Number(pr.price) / Math.pow(10, minor),
+        currency: pr.currency_code || null, dept: ck.decode((p.categories || []).map(c => c.name).find(c => !/^sale$/i.test(c)) || 'Other'),
+        in_stock: p.is_in_stock !== false, several_prices: !!(pr.price_range && pr.price_range.min_amount !== pr.price_range.max_amount),
+      };
+    });
+    return { items, pages: Number(headers.get('x-wp-totalpages')) || null, total: Number(headers.get('x-wp-total')) || null };
+  },
+};
+
+// ---- Shopify ----------------------------------------------------------------------
+const shopify = {
+  async currency(base) { const { data } = await getJson(`${base}/cart.js`); return (data && data.currency) || null; },
+  async page(base, n, state) {
+    const { status, data } = await getJson(`${base}/products.json?limit=250&page=${n}`);
+    if (status !== 200 || !data || !Array.isArray(data.products)) throw new Error(`The shop's product feed answered ${status}.`);
+    const cur = (state && state.currency) || null;
+    const items = data.products.map(p => {
+      const vs = p.variants || [];
+      const prices = [...new Set(vs.map(v => Number(v.price)))];
+      return {
+        site_id: String(p.id), name: ck.decode(p.title), price: prices[0], currency: cur, dept: ck.decode(p.product_type || 'Other'),
+        in_stock: vs.some(v => v.available !== false), several_prices: prices.length > 1,
+      };
+    });
+    return { items, pages: null };
+  },
+};
+
+// ---- Find out what kind of shop a website is, and show a sample -------------------
+async function detect(url) {
+  const base = baseUrl(url);
+  if (/(^|\.)ckgreaves\.com$/i.test(new URL(base).host)) {
+    const { html } = await ck.fetchPage(`${base}/departments/170-baking/`);
+    const items = ck.parseProducts(html).map(i => ({ ...i, dept: 'Baking', currency: 'XCD' }));
+    return { kind: 'ckgreaves', base, label: hostOf(base), currency: 'XCD', sample: items.slice(0, 10), total: null };
+  }
+  try {
+    const r = await woo.page(base, 1);
+    if (r.items.length) return { kind: 'woocommerce', base, label: hostOf(base), currency: r.items[0].currency, sample: r.items.slice(0, 10), total: r.total };
+  } catch { /* not WooCommerce */ }
+  try {
+    const currency = await shopify.currency(base);
+    const r = await shopify.page(base, 1, { currency });
+    if (r.items.length) return { kind: 'shopify', base, label: hostOf(base), currency, sample: r.items.slice(0, 10), total: null };
+  } catch { /* not Shopify */ }
+  return null;
+}
+
+// ---- One step of a website source: reads one page and saves it --------------------
+async function step(supabase, src) {
+  const st = src.state || (src.state = {});
+  const runTag = `run:${String(st.started || src.created_at || '').slice(0, 16)}`;
+  const c = st.counts || (st.counts = { pages: 0, found: 0, saved: 0, unchanged: 0, skipped: {} });
+  const tally = (items, r) => {
+    c.pages++; c.found += items.length; c.saved += r.saved; c.unchanged += r.unchanged;
+    for (const [k, v] of Object.entries(r.skipped)) c.skipped[k] = (c.skipped[k] || 0) + v;
+  };
+  const saveByDept = async (items) => {
+    const total = { saved: 0, unchanged: 0, skipped: {} };
+    const groups = new Map();
+    for (const it of items) { const d = it.dept || 'Other'; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(it); }
+    for (const [d, list] of groups) {
+      const r = await ck.saveItems(supabase, src.listing_id, d, list, runTag, [keyTag(src)]);
+      total.saved += r.saved; total.unchanged += r.unchanged;
+      for (const [k, v] of Object.entries(r.skipped)) total.skipped[k] = (total.skipped[k] || 0) + v;
+    }
+    return total;
+  };
+
+  if (src.kind === 'ckgreaves') {
+    const base = baseUrl(src.url);
+    if (!st.depts || !st.depts.length) {
+      const { html } = await ck.fetchPage(`${base}/departments/170-baking/`);
+      st.depts = ck.parseDepartments(html);
+      if (!st.depts.length) throw new Error("Couldn't find the department list (the site's layout may have changed).");
+      st.d = 0; st.page = 1; st.last = null;
+      return { done: false };
+    }
+    const dept = st.depts[st.d];
+    const { status, html } = await ck.fetchPage(`${base}/departments/${dept.slug}/${st.page > 1 ? `page/${st.page}/` : ''}`);
+    const items = status === 404 ? [] : ck.parseProducts(html);
+    if (st.page === 1) st.last = ck.lastPage(html, dept.slug);
+    tally(items, await ck.saveItems(supabase, src.listing_id, dept.name, items, runTag, [keyTag(src)]));
+    if (!items.length || st.page >= (st.last || 1)) { st.d++; st.page = 1; st.last = null; } else st.page++;
+    return { done: st.d >= st.depts.length, where: st.depts[st.d] ? `${st.depts[st.d].name} (department ${st.d + 1} of ${st.depts.length})` : null };
+  }
+
+  if (src.kind === 'woocommerce' || src.kind === 'shopify') {
+    const base = baseUrl(src.url);
+    const n = st.page || 1;
+    if (src.kind === 'shopify' && n === 1) st.currency = await shopify.currency(base);
+    const r = src.kind === 'woocommerce' ? await woo.page(base, n) : await shopify.page(base, n, st);
+    const cur = (r.items.find(i => i.currency) || {}).currency || st.currency;
+    if (cur && cur !== 'XCD') throw new Error(`This shop lists prices in ${cur}, not EC dollars, so they weren't saved.`);
+    tally(r.items, await saveByDept(r.items));
+    if (r.pages) st.last = r.pages;
+    st.page = n + 1;
+    const done = !r.items.length || (r.pages && n >= r.pages) || n >= MAX_PAGES;
+    return { done, where: st.last ? `page ${Math.min(st.page, st.last)} of ${st.last}` : `page ${st.page}` };
+  }
+  return { done: true };
+}
+
+// ---- Spreadsheets -------------------------------------------------------------------
+// Rows with item/name/product, price, and optionally unit/size and category/department.
+function readSheet(buffer) {
+  const XLSX = require('xlsx');
+  const wb = XLSX.read(buffer, { type: 'buffer' });
+  const find = (row, keys) => { const k = Object.keys(row).find(h => keys.includes(h.trim().toLowerCase())); return k ? row[k] : ''; };
+  const items = [];
+  for (const name of wb.SheetNames) {
+    for (const row of XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '' })) {
+      const raw = find(row, ['price', 'cost', 'amount', 'retail price', 'selling price']);
+      const priceStr = String(raw);
+      const price = /\d\s*-\s*\d|\d\s+to\s+\d/i.test(priceStr) ? NaN : (typeof raw === 'number' ? raw : parseFloat(priceStr.replace(/[^0-9.]/g, '')));
+      const unit = String(find(row, ['unit', 'units', 'size']) || '').trim();
+      items.push({
+        name: String(find(row, ['item', 'item_name', 'item name', 'name', 'product', 'description']) || '').trim(),
+        price, unit: unit ? unit.toLowerCase().replace(/\s+/g, '') : null,
+        dept: String(find(row, ['category', 'department', 'dept', 'section']) || '').trim() || (wb.SheetNames.length > 1 ? name : 'Stock list'),
+      });
+    }
+  }
+  return items;
+}
+
+async function saveSheet(supabase, src, items) {
+  const groups = new Map();
+  for (const it of items) { if (!groups.has(it.dept)) groups.set(it.dept, []); groups.get(it.dept).push(it); }
+  const c = { pages: 1, found: items.length, saved: 0, unchanged: 0, skipped: {} };
+  for (const [d, list] of groups) {
+    const r = await ck.saveItems(supabase, src.listing_id, d, list, `run:${src.id}`, [keyTag(src)]);
+    c.saved += r.saved; c.unchanged += r.unchanged;
+    for (const [k, v] of Object.entries(r.skipped)) c.skipped[k] = (c.skipped[k] || 0) + v;
+  }
+  return c;
+}
+
+module.exports = { baseUrl, hostOf, keyTag, detect, step, readSheet, saveSheet, woo, shopify };

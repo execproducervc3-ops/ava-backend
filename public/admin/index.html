@@ -485,9 +485,9 @@
   </div>
 
   <div class="panel">
-    <h2>C.K. Greaves stock import</h2>
-    <div class="empty-note" style="margin-bottom:10px;">Reads the products and prices on ckgreaves.com, about 3 pages a minute, and holds every item here until you approve it, one department at a time. AVA says these prices are from the store's website. Edit or delete a single item in Retail prices.</div>
-    <div id="ckgPanel"></div>
+    <h2>Stock imports</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Price lists from any business: read from its website (a few pages a minute) or uploaded from a spreadsheet it sent you. Everything waits here until you approve it, one department at a time. AVA says website prices came from the store's website. Edit or delete a single item in Retail prices.</div>
+    <div id="stockPanel"></div>
   </div>
 
   <div class="panel">
@@ -665,7 +665,7 @@ async function tryLogin(password, showErrors){
   loadPlacements();
   loadReviewQueue();
   loadBizApprovals();
-  loadCkg();
+  loadStock();
   loadPlacePhotos();
   loadSourceWatch();
   loadTopPicks();
@@ -1998,68 +1998,149 @@ async function loadBizApprovals(){
   }));
 }
 
-const CKG_API = '/.netlify/functions/admin-ckg';
-async function ckgCall(action, body){
-  const r = await fetch(`${CKG_API}?action=${action}`, body === undefined ? { headers: { 'X-Admin-Secret': secret } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: JSON.stringify(body) });
+const STOCK_API = '/.netlify/functions/admin-stock';
+async function stockCall(action, body, query){
+  const url = `${STOCK_API}?action=${action}${query || ''}`;
+  const r = await fetch(url, body === undefined ? { headers: { 'X-Admin-Secret': secret } } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if(!r.ok){ const e = new Error(d.error || ('Error ' + r.status)); e.data = d; throw e; }
+  if(!r.ok) throw new Error(d.error || ('Error ' + r.status));
   return d;
 }
-async function loadCkg(){
-  const el = document.getElementById('ckgPanel');
+const STOCK_KIND = { woocommerce: 'Website shop feed', shopify: 'Website shop feed', ckgreaves: 'Website pages', spreadsheet: 'Spreadsheet' };
+const STOCK_STATUS = { running: 'Importing', paused: 'Paused', done: 'Up to date', idle: 'Not started' };
+let stockPick = null, stockChecked = null;
+
+async function loadStock(){
+  const el = document.getElementById('stockPanel');
   if(!el) return;
   let d;
-  try{ d = await ckgCall('status'); } catch(err){ el.innerHTML = `<div class="empty-note">Could not load (${escapeHtml(err.message)}).</div>`; return; }
-  const st = d.state || {}, c = st.counts || {};
-  const skipped = Object.entries(c.skipped || {}).map(([k, v]) => `${v} ${escapeHtml(k)}`).join(', ');
-  const label = { idle: 'Not started', running: 'Importing', paused: 'Paused', done: 'Finished' }[st.status] || escapeHtml(st.status || 'Not started');
-  const pick = (d.candidates || []).length > 1 && !d.listing ? `<div style="margin:8px 0;"><label>Save to which listing?</label><select data-ckg-listing>${d.candidates.map(l => `<option value="${escapeHtml(l.id)}">${escapeHtml(l.name)}${l.island ? ' · ' + escapeHtml(l.island) : ''}</option>`).join('')}</select></div>` : '';
+  try{ d = await stockCall('list'); } catch(err){ el.innerHTML = `<div class="empty-note">Could not load (${escapeHtml(err.message)}).</div>`; return; }
   const defUntil = new Date(Date.now() + 31*86400000).toISOString().slice(0,10);
+  const rows = d.sources.map(s => {
+    const c = (s.state && s.state.counts) || {};
+    const skipped = Object.entries(c.skipped || {}).map(([k, v]) => `${v} ${escapeHtml(k)}`).join(', ');
+    const l = s.listing || {};
+    const actions = s.kind === 'spreadsheet' ? '' : (s.status === 'running' ? '<button class="btn-danger" data-stock="pause">Pause</button>' : s.status === 'paused' ? '<button class="btn-publish" data-stock="resume">Resume</button>' : '<button data-stock="check_now">Check now</button>');
+    return `<div class="reviewitem" data-src="${escapeHtml(s.id)}" data-name="${escapeHtml(l.name || '')}">
+      <div class="reviewretailer">${escapeHtml(l.name || 'Unknown business')} · ${escapeHtml(STOCK_KIND[s.kind] || s.kind)} (${escapeHtml(s.label || '')}) · ${escapeHtml(STOCK_STATUS[s.status] || s.status)}</div>
+      <div class="reviewreason">${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected${c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${skipped ? ', skipped ' + skipped : ''}` : ''}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set'}</div>
+      ${s.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(s.last_error)}</div>` : ''}
+      <div class="reviewactions">${actions}<button data-stock-review>Review</button><button class="btn-danger" data-stock="remove">Remove source</button></div>
+      <div data-stock-depts hidden style="margin-top:10px;"></div>
+    </div>`;
+  }).join('');
   el.innerHTML = `
-    <div class="reviewitem">
-      <div class="reviewretailer">${d.listing ? escapeHtml(d.listing.name) : 'No C.K. Greaves listing found yet'} · ${label}</div>
-      <div class="reviewreason">${st.status && st.status !== 'idle' ? `${c.pages || 0} pages read · ${c.found || 0} products seen · ${c.saved || 0} saved for review · ${c.unchanged || 0} unchanged${skipped ? ' · skipped: ' + skipped : ''}${st.status === 'running' && st.dept_now ? ` · now on ${escapeHtml(st.dept_now)} (department ${(st.d || 0) + 1} of ${st.dept_total})` : ''}` : 'Nothing imported yet.'}${d.listing ? (d.listing.subscribed_until ? ' · subscribed until ' + escapeHtml(d.listing.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set') : ''}</div>
-      ${st.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(st.last_error)}</div>` : ''}
-      ${(st.warnings || []).length ? `<div class="empty-note">${st.warnings.map(escapeHtml).join('<br>')}</div>` : ''}
-      ${pick}
-      <div class="reviewactions">
-        ${!d.listing && !(d.candidates || []).length ? '<button class="btn-publish" data-ckg="add_listing_and_start">Add C.K. Greaves Supermarket (Kingstown) and start</button>' : st.status === 'running' ? '<button class="btn-danger" data-ckg="pause">Pause</button>' : `<button class="btn-publish" data-ckg="start">${st.status === 'paused' ? 'Resume import' : st.status === 'done' ? 'Check for price changes' : 'Start import'}</button>`}
-        <button data-ckg="refresh">Refresh</button>
-      </div>
+    ${d.setup_needed ? `<div class="empty-note" style="color:#b42;">${escapeHtml(d.setup_needed)}</div>` : ''}
+    <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
+      <button class="btn-publish" data-stock-add>Add a source</button><button data-stock-refresh>Refresh</button>
+      <span style="margin-left:auto;"><label style="display:inline;">Subscribed until (set when approving) </label><input type="date" data-stock-until value="${escapeHtml(defUntil)}" style="width:auto;"></span>
     </div>
-    ${(d.departments || []).length ? `<div style="margin:10px 0;"><label>Subscribed until (set when approving)</label><input type="date" data-ckg-until value="${escapeHtml((d.listing && d.listing.subscribed_until) || defUntil)}"></div>` : ''}
-    ${(d.departments || []).map(x => `
-      <div class="reviewitem" data-dept="${escapeHtml(x.dept)}">
-        <div class="reviewretailer">${escapeHtml(x.dept)}</div>
-        <div class="reviewreason">${x.held} waiting · ${x.approved} live · ${x.rejected} rejected</div>
-        <details data-ckg-items><summary style="cursor:pointer;">Check the items</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>
-        ${x.held ? `<div class="reviewactions"><button class="btn-publish" data-ckg-dept="approve_dept">Approve ${x.held}</button><button class="btn-danger" data-ckg-dept="reject_dept">Reject ${x.held}</button></div>` : ''}
-      </div>`).join('')}`;
-  el.querySelectorAll('[data-ckg]').forEach(b => b.addEventListener('click', async () => {
-    const a = b.dataset.ckg;
-    if(a === 'refresh') return loadCkg();
+    <div data-stock-form hidden class="reviewitem"></div>
+    ${rows || '<div class="empty-note">No sources yet. Add a business\'s website or a spreadsheet it sent you.</div>'}`;
+
+  el.querySelector('[data-stock-refresh]').onclick = loadStock;
+  el.querySelector('[data-stock-add]').onclick = () => stockForm(el.querySelector('[data-stock-form]'));
+  el.querySelectorAll('[data-stock]').forEach(b => b.addEventListener('click', async () => {
+    const card = b.closest('[data-src]'), a = b.dataset.stock;
+    if(a === 'remove' && !confirm(`Stop importing for ${card.dataset.name}? Items already saved stay as they are (anything waiting can still be approved or rejected in Retail prices).`)) return;
     b.disabled = true;
-    try{
-      const sel = el.querySelector('[data-ckg-listing]');
-      await ckgCall(a === 'start' && st.status === 'done' ? 'restart' : a, sel ? { listing_id: sel.value } : (a === 'start' && st.status === 'done' ? { listing_id: st.listing_id } : {}));
-      loadCkg();
-    } catch(err){ alert(err.message); b.disabled = false; }
+    try{ await stockCall(a, { id: card.dataset.src }); loadStock(); } catch(err){ alert(err.message); b.disabled = false; }
   }));
-  el.querySelectorAll('[data-ckg-items]').forEach(det => det.addEventListener('toggle', async () => {
+  el.querySelectorAll('[data-stock-review]').forEach(b => b.addEventListener('click', () => stockReview(b.closest('[data-src]'))));
+}
+
+function stockForm(box){
+  stockPick = null; stockChecked = null;
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="reviewretailer">Add a source</div>
+    <label>Business</label><input data-sf-q placeholder="Type the business name, e.g. Budgmart" autocomplete="off">
+    <div data-sf-results style="margin:4px 0 10px;"></div>
+    <label>Where its stock comes from</label>
+    <div style="margin-bottom:10px;"><label style="display:inline; margin-right:16px;"><input type="radio" name="sfkind" value="web" checked style="width:auto;"> Its website</label><label style="display:inline;"><input type="radio" name="sfkind" value="sheet" style="width:auto;"> A spreadsheet it sent</label></div>
+    <div data-sf-web>
+      <label>Web address</label><input data-sf-url placeholder="e.g. budgmart.com">
+      <label>Check for price changes</label><select data-sf-recheck><option value="7">Every week</option><option value="1">Every day</option><option value="30">Every month</option><option value="0">Only when I press Check now</option></select>
+      <div class="reviewactions" style="margin-top:10px;"><button data-sf-check>Check the website</button></div>
+    </div>
+    <div data-sf-sheet hidden>
+      <label>File (.xlsx or .csv: item and price columns; unit/size and category optional)</label><input type="file" data-sf-file accept=".xlsx,.xls,.csv">
+      <div class="reviewactions" style="margin-top:10px;"><button class="btn-publish" data-sf-upload>Upload and hold for review</button></div>
+    </div>
+    <div data-sf-out style="margin-top:10px;"></div>
+    <div class="reviewactions"><button data-sf-cancel>Cancel</button></div>`;
+  const $ = s => box.querySelector(s), out = $('[data-sf-out]');
+  $('[data-sf-cancel]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+  box.querySelectorAll('input[name=sfkind]').forEach(r => r.onchange = () => { const web = box.querySelector('input[name=sfkind]:checked').value === 'web'; $('[data-sf-web]').hidden = !web; $('[data-sf-sheet]').hidden = web; out.innerHTML = ''; });
+  let tmr;
+  $('[data-sf-q]').oninput = e => { clearTimeout(tmr); stockPick = null; tmr = setTimeout(async () => {
+    const q = e.target.value.trim();
+    if(q.length < 2){ $('[data-sf-results]').innerHTML = ''; return; }
+    const r = await stockCall('find_business', undefined, '&q=' + encodeURIComponent(q)).catch(() => ({ results: [] }));
+    $('[data-sf-results]').innerHTML = r.results.length ? r.results.map(b => `<button type="button" data-pick="${escapeHtml(b.id)}" data-pname="${escapeHtml(b.name)}" style="margin:2px;">${escapeHtml(b.name)}${b.island ? ' · ' + escapeHtml(b.island) : ''}</button>`).join('') : '<span class="empty-note">Not in the directory. Add the business first (Add a business).</span>';
+    $('[data-sf-results]').querySelectorAll('[data-pick]').forEach(btn => btn.onclick = () => { stockPick = { id: btn.dataset.pick, name: btn.dataset.pname }; $('[data-sf-q]').value = btn.dataset.pname; $('[data-sf-results]').innerHTML = `<span class="empty-note">Picked: ${escapeHtml(btn.dataset.pname)}</span>`; });
+  }, 300); };
+  $('[data-sf-check]').onclick = async () => {
+    const url = $('[data-sf-url]').value.trim();
+    if(!url){ alert('Paste the web address.'); return; }
+    out.innerHTML = '<div class="empty-note">Reading the first page of the shop…</div>';
+    try{
+      const r = await stockCall('check_website', { url });
+      if(!r.ok){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(r.error)}</div>`; return; }
+      stockChecked = { url };
+      out.innerHTML = `<div class="empty-note">Found a ${escapeHtml(STOCK_KIND[r.kind] || r.kind)} at ${escapeHtml(r.label)}${r.total ? ' with about ' + r.total + ' products' : ''}. Here are the first ${r.sample.length} as AVA read them:</div>
+        <div style="font-size:14px; margin:6px 0 10px;">${r.sample.map(i => `<div>${escapeHtml(i.name)} — $${Number(i.price).toFixed(2)} · ${escapeHtml(i.dept || '')}${i.skip ? ` <span style="color:var(--soft);">(will skip: ${escapeHtml(i.skip)})</span>` : ''}</div>`).join('')}</div>
+        <div class="reviewactions"><button class="btn-publish" data-sf-save>Looks right: start importing</button></div>`;
+      out.querySelector('[data-sf-save]').onclick = async (ev) => {
+        if(!stockPick){ alert('Pick the business first.'); return; }
+        ev.target.disabled = true;
+        try{ await stockCall('add_website', { listing_id: stockPick.id, url, recheck_days: $('[data-sf-recheck]').value }); loadStock(); } catch(err){ alert(err.message); ev.target.disabled = false; }
+      };
+    } catch(err){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(err.message)}</div>`; }
+  };
+  $('[data-sf-upload]').onclick = async (ev) => {
+    const f = $('[data-sf-file]').files[0];
+    if(!stockPick){ alert('Pick the business first.'); return; }
+    if(!f){ alert('Choose the file.'); return; }
+    ev.target.disabled = true; out.innerHTML = '<div class="empty-note">Reading the file…</div>';
+    try{
+      const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(f); });
+      const r = await stockCall('upload_sheet', { listing_id: stockPick.id, filename: f.name, data });
+      const sk = Object.entries(r.counts.skipped || {}).map(([k, v]) => `${v} ${k}`).join(', ');
+      alert(`${r.counts.saved} items are waiting for your review${r.counts.unchanged ? `, ${r.counts.unchanged} unchanged` : ''}${sk ? `; skipped ${sk}` : ''}.`);
+      loadStock();
+    } catch(err){ out.innerHTML = `<div class="empty-note" style="color:#b42;">${escapeHtml(err.message)}</div>`; ev.target.disabled = false; }
+  };
+}
+
+async function stockReview(card){
+  const box = card.querySelector('[data-stock-depts]');
+  if(!box.hidden && box.dataset.loaded){ box.hidden = true; return; }
+  box.hidden = false; box.dataset.loaded = 1; box.innerHTML = '<div class="empty-note">Loading…</div>';
+  let d;
+  try{ d = await stockCall('departments', undefined, '&id=' + encodeURIComponent(card.dataset.src)); } catch(err){ box.textContent = err.message; return; }
+  if(!d.departments.length){ box.innerHTML = '<div class="empty-note">Nothing saved from this source yet.</div>'; return; }
+  box.innerHTML = d.departments.map(x => `
+    <div data-dept="${escapeHtml(x.dept)}" style="border-top:1px solid var(--line); padding:8px 0;">
+      <b>${escapeHtml(x.dept)}</b> <span class="reviewreason" style="display:inline;">${x.held} waiting · ${x.live} live · ${x.rejected} rejected</span>
+      <details data-items><summary style="cursor:pointer;">Check the items</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>
+      ${x.held ? `<div class="reviewactions"><button class="btn-publish" data-dact="approve_dept">Approve ${x.held}</button><button class="btn-danger" data-dact="reject_dept">Reject ${x.held}</button></div>` : ''}
+    </div>`).join('');
+  box.querySelectorAll('[data-items]').forEach(det => det.addEventListener('toggle', async () => {
     if(!det.open || det.dataset.loaded) return;
     det.dataset.loaded = 1;
-    const box = det.querySelector('div');
+    const inner = det.querySelector('div');
     try{
-      const r = await ckgCall('items&dept=' + encodeURIComponent(det.closest('[data-dept]').dataset.dept) + '&status=pending_review');
-      box.innerHTML = r.items.length ? r.items.map(i => `<div>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${i.unit && i.unit !== 'each' ? ' · ' + escapeHtml(i.unit) : ''}</div>`).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Retail prices for a particular item.</div>' : '') : 'Nothing waiting.';
-    } catch(err){ box.textContent = err.message; }
+      const r = await stockCall('items', undefined, `&id=${encodeURIComponent(card.dataset.src)}&dept=${encodeURIComponent(det.closest('[data-dept]').dataset.dept)}&status=pending_review`);
+      inner.innerHTML = r.items.length ? r.items.map(i => `<div>${escapeHtml(i.item_name)} — $${Number(i.price).toFixed(2)}${i.unit && i.unit !== 'each' ? ' · ' + escapeHtml(i.unit) : ''}</div>`).join('') + (r.items.length === 100 ? '<div style="color:var(--soft);">First 100 shown. Search Retail prices for a particular item.</div>' : '') : 'Nothing waiting.';
+    } catch(err){ inner.textContent = err.message; }
   }));
-  el.querySelectorAll('[data-ckg-dept]').forEach(b => b.addEventListener('click', async () => {
-    const card = b.closest('[data-dept]'), approve = b.dataset.ckgDept === 'approve_dept';
-    const until = (el.querySelector('[data-ckg-until]') || {}).value;
-    if(!confirm(approve ? `Approve the waiting ${card.dataset.dept} items? They go live in AVA${until ? ', and C.K. Greaves is subscribed until ' + until : ''}.` : `Reject the waiting ${card.dataset.dept} items? They won't go live.`)) return;
+  box.querySelectorAll('[data-dact]').forEach(b => b.addEventListener('click', async () => {
+    const dept = b.closest('[data-dept]').dataset.dept, approve = b.dataset.dact === 'approve_dept';
+    const until = (document.querySelector('[data-stock-until]') || {}).value;
+    if(!confirm(approve ? `Approve the waiting ${dept} items from ${card.dataset.name}? They go live in AVA${until ? ', and the business is subscribed until ' + until : ''}.` : `Reject the waiting ${dept} items? They won't go live.`)) return;
     b.disabled = true;
-    try{ await ckgCall(b.dataset.ckgDept, { dept: card.dataset.dept, subscribed_until: approve ? until : undefined }); loadCkg(); } catch(err){ alert(err.message); b.disabled = false; }
+    try{ await stockCall(b.dataset.dact, { id: card.dataset.src, dept, subscribed_until: approve ? until : undefined }); box.dataset.loaded = ''; box.hidden = true; await stockReview(card); } catch(err){ alert(err.message); b.disabled = false; }
   }));
 }
 

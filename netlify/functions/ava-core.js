@@ -242,9 +242,11 @@ async function queryRetailPriceDB(productName){
       price_per_standard_unit: o.price_per_standard_unit,
       photo_url: o.photo_url,
       // Imported from the store's own website, not sent in by the store: say so when quoting it.
-      source: (o.tags || []).includes('import:ckgreaves.com')
-        ? `From the store's website (ckgreaves.com), as of ${(((o.tags || []).find(t => t.startsWith('seen:')) || '').slice(5)) || String(o.created_at).slice(0, 10)}`
-        : null,
+      source: (() => {
+        const site = ((o.tags || []).find(t => t.startsWith('import:')) || '').slice(7);
+        const seen = (((o.tags || []).find(t => t.startsWith('seen:')) || '').slice(5)) || String(o.created_at).slice(0, 10);
+        return site ? `From the store's website (${site}), as of ${seen}` : null;
+      })(),
     }));
     return { results };
   } catch(err){

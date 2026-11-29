@@ -126,8 +126,8 @@ exports.handler = async (event) => {
       const { data: held, error: hErr } = await supabase.from('retail_offers')
         .select('id, listing_id, item_name, price, unit, photo_url, created_at')
         .eq('review_status', 'pending_review')
-        // Website imports (e.g. C.K. Greaves) have their own card, approved by department.
-        .or('tags.is.null,not.tags.cs.{"import:ckgreaves.com"}')
+        // Stock imports (websites and uploaded spreadsheets) are reviewed on the Stock imports page, by department.
+        .or('tags.is.null,not.tags.ov.{"stockimport","import:ckgreaves.com"}')
         .order('created_at', { ascending: true }).limit(2000);
       if (hErr) throw hErr;
       const byListing = new Map();
