@@ -1961,7 +1961,6 @@ async function loadBizApprovals(){
   if(!res.ok){ const e = await res.json().catch(() => ({})); el.innerHTML = `<div class="empty-note">Could not load (${res.status}${e.error ? ': ' + escapeHtml(e.error) : ''}).</div>`; return; }
   const data = await res.json();
   if(!data.results || !data.results.length){ el.innerHTML = '<div class="empty-note">No businesses waiting.</div>'; return; }
-  const defUntil = new Date(Date.now() + 31*86400000).toISOString().slice(0,10);
   el.innerHTML = data.results.map(b => `
     <div class="reviewitem" data-biz="${escapeHtml(b.listing_id)}" data-name="${escapeHtml(b.name)}">
       <div class="reviewretailer">${escapeHtml(b.name)} ${b.is_new ? '<span style="background:var(--accent,#0a7);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;">first submission</span>' : ''}</div>
@@ -1970,7 +1969,7 @@ async function loadBizApprovals(){
       <details style="margin-bottom:10px;"><summary style="cursor:pointer;">See the ${b.item_count} item${b.item_count === 1 ? '' : 's'}</summary>
         <div style="margin-top:6px; font-size:14px;">${b.items.map(i => `<div>${escapeHtml(i.item_name)} — $${escapeHtml(i.price)}${i.unit ? '/' + escapeHtml(i.unit) : ''}</div>`).join('')}${b.item_count > b.items.length ? `<div style="color:var(--soft);">…and ${b.item_count - b.items.length} more</div>` : ''}</div>
       </details>
-      <div style="margin-bottom:10px;"><label>Subscribed until</label><input type="date" data-until value="${escapeHtml(b.subscribed_until || defUntil)}"></div>
+      <div style="margin-bottom:10px;"><label>Subscribed until (the date they've paid up to)</label><input type="date" data-until value="${escapeHtml(b.subscribed_until || '')}"></div>
       <div class="reviewactions">
         <button class="btn-publish" data-biz-approve>Approve business</button>
         <button class="btn-danger" data-biz-reject>Reject</button>
@@ -2015,7 +2014,6 @@ async function loadStock(){
   if(!el) return;
   let d;
   try{ d = await stockCall('list'); } catch(err){ el.innerHTML = `<div class="empty-note">Could not load (${escapeHtml(err.message)}).</div>`; return; }
-  const defUntil = new Date(Date.now() + 31*86400000).toISOString().slice(0,10);
   const rows = d.sources.map(s => {
     const c = (s.state && s.state.counts) || {};
     const skipped = Object.entries(c.skipped || {}).map(([k, v]) => `${v} ${escapeHtml(k)}`).join(', ');
@@ -2033,7 +2031,7 @@ async function loadStock(){
     ${d.setup_needed ? `<div class="empty-note" style="color:#b42;">${escapeHtml(d.setup_needed)}</div>` : ''}
     <div style="display:flex; gap:10px; align-items:center; margin-bottom:10px;">
       <button class="btn-publish" data-stock-add>Add a source</button><button data-stock-refresh>Refresh</button>
-      <span style="margin-left:auto;"><label style="display:inline;">Subscribed until (set when approving) </label><input type="date" data-stock-until value="${escapeHtml(defUntil)}" style="width:auto;"></span>
+      <span style="margin-left:auto;"><label style="display:inline;">Subscribed until (only if they've paid; leave empty to keep their current date) </label><input type="date" data-stock-until value="" style="width:auto;"></span>
     </div>
     <div data-stock-form hidden class="reviewitem"></div>
     ${rows || '<div class="empty-note">No sources yet. Add a business\'s website or a spreadsheet it sent you.</div>'}`;
@@ -2167,7 +2165,7 @@ async function stockReview(card){
   box.querySelectorAll('[data-dact]').forEach(b => b.addEventListener('click', async () => {
     const dept = b.closest('[data-dept]').dataset.dept, approve = b.dataset.dact === 'approve_dept';
     const until = (document.querySelector('[data-stock-until]') || {}).value;
-    if(!confirm(approve ? `Approve the waiting ${dept} items from ${card.dataset.name}? They go live in AVA${until ? ', and the business is subscribed until ' + until : ''}.` : `Reject the waiting ${dept} items? They won't go live.`)) return;
+    if(!confirm(approve ? `Approve the waiting ${dept} items from ${card.dataset.name}? ${until ? `The business will be subscribed until ${until}, so they go live in AVA.` : 'Their subscription date is left as it is (items only show in AVA while it is current).'}` : `Reject the waiting ${dept} items? They won't go live.`)) return;
     b.disabled = true;
     try{ await stockCall(b.dataset.dact, { id: card.dataset.src, dept, subscribed_until: approve ? until : undefined }); box.dataset.loaded = ''; box.hidden = true; await stockReview(card); } catch(err){ alert(err.message); b.disabled = false; }
   }));
