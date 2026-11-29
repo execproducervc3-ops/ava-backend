@@ -3,6 +3,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
 const core = require('./agent-core');
+const newsFacts = require('./news-facts.js');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 const CORS = {
@@ -34,9 +35,9 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'GET' && action === 'list') {
       const status = ['pending', 'approved', 'rejected'].includes(params.status) ? params.status : 'pending';
       const { data, error } = await supabase.from('agent_drafts').select('*')
-        .eq('status', status).neq('subject', '__run_lock__').order('created_at', { ascending: false }).limit(200);
+        .eq('status', status).not('subject', 'in', '("__run_lock__","__news_cursor__")').order('created_at', { ascending: false }).limit(200);
       if (error) throw error;
-      return json(200, { drafts: data || [], categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES }, islands: core.ISLANDS });
+      return json(200, { drafts: data || [], categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES, news: newsFacts.CATEGORIES }, islands: core.ISLANDS });
     }
 
     if (event.httpMethod === 'POST' && ['approve', 'reject', 'run'].includes(action)) {
@@ -112,6 +113,10 @@ exports.handler = async (event) => {
         if (error) throw error;
         published = 1;
         await resolveGap(draft.subject);
+      } else if (draft.kind === 'finding' && payload.type === 'news_fact') {
+        // a lasting fact from the news: becomes a dated entry in "News updates: <category>", which AVA searches
+        await newsFacts.publishNewsFact({ ...payload, subject: draft.subject }, { category: body.category, fact: body.fact, subject: body.subject, confirmed: !!body.confirmed });
+        published = 1;
       } else {
         // finding: acknowledge only; no data changes
         await resolveGap(payload.resolve_gap_text);
