@@ -1097,6 +1097,13 @@ async function queryDirectory(category, island, businessName){
   }
 }
 
+// The saved menus of specific businesses (e.g. the one someone just asked about by name).
+async function getMenus(ids){
+  if(!ids || !ids.length) return {};
+  const { data } = await supabase.from('directory_listings').select('id, name, island, address, menu_items').in('id', ids).not('menu_items', 'is', null);
+  return Object.fromEntries((data || []).filter(l => Array.isArray(l.menu_items) && l.menu_items.length).map(l => [l.id, l]));
+}
+
 // Searches the saved text menus (directory_listings.menu_items) for a dish, e.g. "fried chicken".
 // Matches every word of the search (ignoring plural s) in the item name, its note, or the section
 // heading it sits under (so "pasta" finds the Alfredo and bolognese in a "Pasta" section).
@@ -1813,7 +1820,7 @@ async function submitBusinessLead(f, ctx){
   }
 }
 
-module.exports = {
+module.exports = { getMenus,
   queryDirections, searchGooglePlaces, findPointOfInterestByName, listDeepDives, matchSpeciesPhotos,
   queryRetailPriceDB, queryMultipleRetailPrices, queryNewsDB, queryEconomicData, queryImfData,
   queryFerrySchedule, generateLuckyNumbers, queryDirectory, queryMenuItems, queryHealthData,
