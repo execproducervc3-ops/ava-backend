@@ -195,7 +195,10 @@ const rp = {
     for (const i of data.items) {
       if (!includeBar && i.station === 'bar') continue;
       if (!bySection.has(i.section)) bySection.set(i.section, []);
-      bySection.get(i.section).push({ name: i.name, price: String(Number(i.price).toFixed(2)), note: i.description && i.description !== i.name ? i.description : '' });
+      // Menu notes hold 90 characters: shorten at a word, not mid-word ("With fr").
+      let note = i.description && i.description !== i.name ? String(i.description).trim() : '';
+      if (note.length > 90) note = note.slice(0, 88).replace(/[\s,.;]+\S*$/, '') + '…';
+      bySection.get(i.section).push({ name: i.name, price: String(Number(i.price).toFixed(2)), note });
     }
     // Extras sections sit after the main ones.
     const sections = [...bySection].map(([title, items]) => ({ title, items }))
