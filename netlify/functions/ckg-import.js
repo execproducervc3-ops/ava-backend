@@ -135,10 +135,12 @@ async function saveItems(supabase, listingId, dept, items, runTag) {
     });
   }
   if (rows.length) {
-    let { error } = await supabase.from('retail_offers').upsert(rows, { onConflict: 'listing_id,canonical_product_id' });
-    if (error && /source_type/i.test(error.message)) {
-      // The column only allows its older values: keep the import tag, use the bulk-list type.
-      ({ error } = await supabase.from('retail_offers').upsert(rows.map(r => ({ ...r, source_type: 'xls_bulk' })), { onConflict: 'listing_id,canonical_product_id' }));
+    // source_type only allows the values the Telegram flow saves (a database check). The
+    // 'import:ckgreaves.com' tag is what marks these as from the website, whichever type sticks.
+    let error;
+    for (const type of ['website_import', 'xls_bulk', 'caption']) {
+      ({ error } = await supabase.from('retail_offers').upsert(rows.map(r => ({ ...r, source_type: type })), { onConflict: 'listing_id,canonical_product_id' }));
+      if (!error || !/source_type/i.test(error.message)) break;
     }
     if (error) throw error;
   }
