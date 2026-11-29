@@ -1478,10 +1478,22 @@ if(window.visualViewport){
     if(Math.abs(h - lastH) < 2) return;
     lastH = h;
     document.body.style.height = h + 'px';
-    if(window.scrollY && /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) window.scrollTo(0, 0);
+    pinTop();
   };
   window.visualViewport.addEventListener('resize', fitView);
 }
+// In chat view the page itself never moves: iPhone Safari pushes it up when the keyboard opens and leaves it
+// there when the keyboard closes, cutting the header off. Put it back whenever it shifts (unless pinch-zoomed).
+function pinTop(){
+  if(!document.body.classList.contains('results')) return;
+  if(window.visualViewport && window.visualViewport.scale > 1.01) return;
+  if(window.scrollY || document.documentElement.scrollTop || document.body.scrollTop){
+    window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+  }
+}
+window.addEventListener('scroll', pinTop, { passive: true });
+document.addEventListener('focusout', () => setTimeout(pinTop, 250));
+document.addEventListener('focusin', () => setTimeout(pinTop, 350));
 
 function enterResultsMode(){
   document.documentElement.classList.add('results');
