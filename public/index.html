@@ -150,6 +150,10 @@
   .msg.user .inlinelink{color:#fff;}
   .bubble p{margin:0 0 8px;}
   .bubble p:last-child{margin-bottom:0;}
+  .anslist{margin:4px 0 10px;padding-left:20px;}
+  .anslist li{margin:2px 0;}
+  .anslist .anslist{margin:2px 0 2px;list-style-type:circle;}
+  .anslist:last-child{margin-bottom:0;}
 
   .linkcard{
     margin-top:8px;display:block;text-decoration:none;
@@ -570,7 +574,41 @@ function renderMarkdownish(text){
 
   const esc = escapeHtml(withPlaceholders);
   const withBold = esc.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  let html = withBold.split(/\n\n+/).map(p => `<p>${p.replace(/\n/g,'<br>')}</p>`).join('');
+  // Lines starting "- ", "* " or "• " become bullet lists, "1. " / "1) " numbered lists, "## " a bold line;
+  // other lines stay paragraphs (a single line break kept as <br>).
+  const blocks = [];
+  let para = [], list = null;
+  const flushPara = () => { if(para.length){ blocks.push(`<p>${para.join('<br>')}</p>`); para = []; } };
+  const flushList = () => {
+    if(!list) return;
+    let out = '', subs = [];
+    const closeItem = () => { if(subs.length){ out += `<ul class="anslist">${subs.map(h => `<li>${h}</li>`).join('')}</ul>`; subs = []; } };
+    list.items.forEach((it, n) => {
+      if(it.sub){ subs.push(it.html); return; }
+      if(n){ closeItem(); out += '</li>'; }
+      out += `<li>${it.html}`;
+    });
+    closeItem(); out += '</li>';
+    blocks.push(`<${list.tag} class="anslist">${out}</${list.tag}>`); list = null;
+  };
+  for(const line of withBold.split('\n')){
+    const bullet = line.match(/^(\s*)(?:[-*\u2022])\s+(.*)$/), num = line.match(/^(\s*)\d{1,2}[.)]\s+(.*)$/), head = line.match(/^\s*#{1,4}\s+(.*)$/);
+    if(bullet || num){
+      const tag = bullet ? 'ul' : 'ol', m = bullet || num;
+      flushPara();
+      const sub = m[1].length >= 2 && list && list.items.length > 0;   // indented: belongs to the list above
+      if(!sub && (!list || list.tag !== tag)){ flushList(); list = { tag, items: [] }; }
+      list.items.push({ html: m[2], sub });
+    } else if(head){
+      flushPara(); flushList(); blocks.push(`<p><strong>${head[1]}</strong></p>`);
+    } else if(!line.trim()){
+      flushPara(); flushList();
+    } else {
+      flushList(); para.push(line);
+    }
+  }
+  flushPara(); flushList();
+  let html = blocks.join('');
 
   // Substitute real, safely-escaped anchor tags back in for each placeholder
   links.forEach((link, i) => {
