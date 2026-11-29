@@ -32,10 +32,19 @@ exports.handler = async (event) => {
     const params = event.queryStringParameters || {};
     const action = params.action;
 
+    // Connect local AVA: a new key for the Mac (shown once); only its hash is kept, in a hidden row.
+    if (event.httpMethod === 'POST' && action === 'brain_key') {
+      const key = require('crypto').randomBytes(24).toString('base64url');
+      const hash = require('crypto').createHash('sha256').update(key).digest('hex');
+      const { error } = await supabase.from('agent_drafts').upsert({ agent: 'local_ava', kind: 'finding', subject: '__key__', payload: { hash, made_at: new Date().toISOString() }, status: 'rejected' }, { onConflict: 'agent,subject' });
+      if (error) throw error;
+      return json(200, { ok: true, key });
+    }
+
     if (event.httpMethod === 'GET' && action === 'list') {
       const status = ['pending', 'approved', 'rejected'].includes(params.status) ? params.status : 'pending';
       const { data, error } = await supabase.from('agent_drafts').select('*')
-        .eq('status', status).not('subject', 'in', '("__run_lock__","__news_cursor__","__ckg_cursor__")').order('created_at', { ascending: false }).limit(200);
+        .eq('status', status).not('subject', 'in', '("__run_lock__","__news_cursor__","__ckg_cursor__","__key__")').order('created_at', { ascending: false }).limit(200);
       if (error) throw error;
       return json(200, { drafts: data || [], categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES, news: newsFacts.CATEGORIES }, islands: core.ISLANDS });
     }

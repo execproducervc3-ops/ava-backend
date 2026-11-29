@@ -385,7 +385,9 @@
       <span style="flex:1;"></span>
       <button class="btn-secondary" id="agentRunGap">Run gap research</button>
       <button class="btn-secondary" id="agentRunDq">Run data check</button>
+      <button class="btn-secondary" id="agentBrainKey" title="Make the key that lets AVA on your Mac send what she finds here">Connect local AVA</button>
     </div>
+    <div id="agentKeyBox" class="empty-note" style="display:none; margin-bottom:10px; white-space:normal;"></div>
     <div class="empty-note" id="agentMsg" style="display:none;"></div>
     <div id="agentDraftsList"></div>
   </div>
@@ -2452,7 +2454,7 @@ async function loadAgentDrafts(){
   listEl.innerHTML = agentDrafts.map((d, i) => {
     const p = d.payload || {};
     let h = `<div class="agentcard" data-i="${i}">`;
-    h += `<div class="gaprow-meta" style="white-space:normal; margin-bottom:8px;">${escapeHtml(p.type === 'news_fact' || d.agent === 'news_facts' ? 'From the news' : d.agent === 'gap_research' ? 'Gap research' : 'Data quality')} &middot; ${escapeHtml(d.kind)}${p.severity ? ' &middot; ' + escapeHtml(p.severity) : ''}${p.asked_count ? ' &middot; asked ' + escapeHtml(p.asked_count) + '&times;' : ''} &middot; ${escapeHtml(new Date(d.created_at).toLocaleDateString())}</div>`;
+    h += `<div class="gaprow-meta" style="white-space:normal; margin-bottom:8px;">${escapeHtml(d.agent === 'local_ava' ? 'Local AVA research' : p.type === 'news_fact' || d.agent === 'news_facts' ? 'From the news' : d.agent === 'gap_research' ? 'Gap research' : 'Data quality')} &middot; ${escapeHtml(d.kind)}${p.severity ? ' &middot; ' + escapeHtml(p.severity) : ''}${p.asked_count ? ' &middot; asked ' + escapeHtml(p.asked_count) + '&times;' : ''} &middot; ${escapeHtml(new Date(d.created_at).toLocaleDateString())}</div>`;
     if(d.kind === 'poi'){
       h += `<div class="placement-name" style="margin-bottom:8px;">Question: ${escapeHtml(d.subject)}</div>`;
       (p.places || []).forEach(pl => {
@@ -2478,6 +2480,7 @@ async function loadAgentDrafts(){
     } else if(p.type === 'news_fact'){
       h += `<div class="placement-name" style="margin-bottom:4px;">${escapeHtml(d.subject)}</div>
         <div class="reviewreason">From: ${escapeHtml(p.article_title || 'a news article')}${p.one_source ? ' &middot; one source so far: check it before approving' : ''}</div>
+        ${p.quote ? `<div style="font-size:13.5px; margin:6px 0 8px; padding:8px 10px; border-left:3px solid var(--line); color:var(--soft);">The page says: &ldquo;${escapeHtml(p.quote)}&rdquo;</div>` : ''}
         <div class="draftfields">
           <div><label>Goes under</label><select class="a-ncat">${agentOpts((agentMeta.categories && agentMeta.categories.news) || [p.category], p.category)}</select></div>
           <div><label>Label</label><input class="a-nsub" value="${escapeHtml(d.subject)}"></div>
@@ -2502,6 +2505,20 @@ async function loadAgentDrafts(){
     return h + '</div>';
   }).join('');
 }
+
+document.getElementById('agentBrainKey').addEventListener('click', async (e) => {
+  if(!confirm('Make a new key for local AVA? Any older key stops working.')) return;
+  e.target.disabled = true;
+  try{
+    const r = await agentApi('brain_key', 'POST', {});
+    const cmd = `echo '${r.key}' > ~/eventpal-box/brain/cloud-key.txt`;
+    const box = document.getElementById('agentKeyBox');
+    box.style.display = 'block';
+    box.innerHTML = `Run this once in Terminal on the Mac, then local AVA can send what she finds here (it's shown only now):<pre style="white-space:pre-wrap; word-break:break-all; margin:8px 0;">${escapeHtml(cmd)}</pre><button class="btn-secondary" id="agentKeyCopy">Copy</button>`;
+    document.getElementById('agentKeyCopy').onclick = () => navigator.clipboard.writeText(cmd).then(() => agentSay('Copied.', false)).catch(() => agentSay('Copy it by hand from the box.', true));
+  } catch(err){ agentSay(err.message, true); }
+  e.target.disabled = false;
+});
 
 document.getElementById('agentDraftsList').addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-agent-act]');

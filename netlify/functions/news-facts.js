@@ -68,7 +68,9 @@ async function publishNewsFact(payload, edited){
   const subject = String(edited.subject || payload.subject || '').trim();
   const src = (payload.sources || [])[0] || null;
   if(!fact || fact.length < 20) throw new Error('The fact is too short to publish.');
-  const slug = `news-updates-${category.replace(/_/g, '-')}`;
+  // Facts local AVA found on the web go in their own write-up per category, apart from news.
+  const web = payload.origin === 'local_ava';
+  const slug = web ? `researched-${category.replace(/_/g, '-')}` : `news-updates-${category.replace(/_/g, '-')}`;
   const day = new Date().toISOString().slice(0, 10);
   const entry = `## ${day} · ${subject}\n${fact}${src ? `\nSource: ${src}` : ''}${payload.one_source && !edited.confirmed ? '\n(One source so far.)' : ''}`;
   const now = new Date().toISOString();
@@ -77,11 +79,14 @@ async function publishNewsFact(payload, edited){
     const { error } = await supabase.from('knowledge_deep_dives').update({ body: `${doc.body.trim()}\n\n${entry}`, last_verified_at: now, review_status: 'published' }).eq('slug', slug);
     if(error) throw error;
   } else {
-    const body = `# News updates: ${label(category)}\n\n*Recent, approved changes from SVG news, newest at the bottom. Each one names its source. Some will later be folded into AVA's main write-ups.*\n\n${entry}`;
-    const { error } = await supabase.from('knowledge_deep_dives').insert({ category, slug, title: `News updates: ${label(category)}`, body, source_url: src, last_verified_at: now, review_status: 'published' });
+    const title = web ? `Researched facts: ${label(category)}` : `News updates: ${label(category)}`;
+    const intro = web ? `*Facts AVA found on the web and a person approved, newest at the bottom. Each one names its source.*`
+      : `*Recent, approved changes from SVG news, newest at the bottom. Each one names its source. Some will later be folded into AVA's main write-ups.*`;
+    const body = `# ${title}\n\n${intro}\n\n${entry}`;
+    const { error } = await supabase.from('knowledge_deep_dives').insert({ category, slug, title, body, source_url: src, last_verified_at: now, review_status: 'published' });
     if(error) throw error;
   }
   return slug;
 }
 
-module.exports = { spotFact, addNewsFact, publishNewsFact, CATEGORIES };
+module.exports = { spotFact, addNewsFact, publishNewsFact, CATEGORIES, BLOCK };
