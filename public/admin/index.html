@@ -2044,7 +2044,7 @@ async function loadStock(){
       <div class="reviewretailer">${escapeHtml(l.name || 'Unknown business')} · ${escapeHtml(STOCK_KIND[s.kind] || s.kind)} (${escapeHtml(s.label || '')}) · ${escapeHtml(STOCK_STATUS[s.status] || s.status)}</div>
       <div class="reviewreason">${s.kind === 'restaurant_pal' ? `${c.menu_items || 0} menu items in ${c.sections || 0} sections live on AVA${s.state.published ? ', last updated ' + new Date(s.state.published).toLocaleString() : ''}${s.state.include_bar ? ' (food and drinks)' : ' (food only)'} · checks the till menu daily` : `${s.counts.held} waiting · ${s.counts.live} live · ${s.counts.rejected} rejected`}${s.kind === 'restaurant_pal' ? '' : (c.pages ? ` · last run: ${c.found || 0} products seen, ${c.saved || 0} new or changed, ${c.unchanged || 0} unchanged${c.priceLive ? `, ${c.priceLive} price changes live` : ''}${c.priceHeld ? `, ${c.priceHeld} big price jumps held for you` : ''}${c.wentOut ? `, ${c.wentOut} switched out of stock` : ''}${c.backIn ? `, ${c.backIn} back in stock` : ''}${c.gone ? `, ${c.gone} gone from the site (hidden)` : ''}${skipped ? ', skipped ' + skipped : ''}` : '')}${s.status === 'running' && s.state.where ? ' · now on ' + escapeHtml(s.state.where) : ''}${s.kind !== 'spreadsheet' && s.kind !== 'restaurant_pal' ? ` · rechecks ${s.recheck_days > 0 ? 'every ' + s.recheck_days + ' days' : 'only when you press Check now'}` : ''}${s.kind === 'restaurant_pal' ? '' : (l.subscribed_until ? ' · subscribed until ' + escapeHtml(l.subscribed_until) : ' · no subscription date: approved prices stay hidden from AVA until one is set')}</div>
       ${s.last_error ? `<div class="empty-note" style="color:#b42;">Last problem: ${escapeHtml(s.last_error)}</div>` : ''}
-      <div class="reviewactions">${actions}${s.kind === 'restaurant_pal' ? '' : '<button data-stock-review>Review</button>'}${s.kind === 'restaurant_pal' || s.kind === 'spreadsheet' ? '' : '<button data-stock-changes>Price changes</button>'}<button class="btn-danger" data-stock="remove">Remove source</button></div>
+      <div class="reviewactions">${actions}${s.kind !== 'restaurant_pal' && s.counts.held ? `<button class="btn-publish" data-stock-approveall data-held="${s.counts.held}">Approve all ${s.counts.held} waiting</button>` : ''}${s.kind === 'restaurant_pal' ? '' : '<button data-stock-review>Review</button>'}${s.kind === 'restaurant_pal' || s.kind === 'spreadsheet' ? '' : '<button data-stock-changes>Price changes</button>'}<button class="btn-danger" data-stock="remove">Remove source</button></div>
       <div data-stock-depts hidden style="margin-top:10px;"></div><div data-stock-chg hidden style="margin-top:10px; font-size:14px;"></div>
     </div>`;
   }).join('');
@@ -2066,6 +2066,12 @@ async function loadStock(){
     try{ await stockCall(a, { id: card.dataset.src }); loadStock(); } catch(err){ alert(err.message); b.disabled = false; }
   }));
   el.querySelectorAll('[data-stock-review]').forEach(b => b.addEventListener('click', () => stockReview(b.closest('[data-src]'))));
+  el.querySelectorAll('[data-stock-approveall]').forEach(b => b.addEventListener('click', async () => {
+    const card = b.closest('[data-src]'), until = (document.querySelector('[data-stock-until]') || {}).value;
+    if(!confirm(`Approve all ${b.dataset.held} waiting items from ${card.dataset.name}, in every department? This includes any big price jumps held for a look. ${until ? `The business will be subscribed until ${until}, so they go live in AVA.` : 'Their subscription date is left as it is (items only show in AVA while it is current).'}`)) return;
+    b.disabled = true;
+    try{ const r = await stockCall('approve_all', { id: card.dataset.src, subscribed_until: until || undefined }); alert(`Approved ${r.items} items.`); loadStock(); } catch(err){ alert(err.message); b.disabled = false; }
+  }));
   el.querySelectorAll('[data-stock-changes]').forEach(b => b.addEventListener('click', async () => {
     const card = b.closest('[data-src]'), box = card.querySelector('[data-stock-chg]');
     if (!box.hidden) { box.hidden = true; return; }
@@ -2197,7 +2203,8 @@ async function stockReview(card){
   let d;
   try{ d = await stockCall('departments', undefined, '&id=' + encodeURIComponent(card.dataset.src)); } catch(err){ box.textContent = err.message; return; }
   if(!d.departments.length){ box.innerHTML = '<div class="empty-note">Nothing saved from this source yet.</div>'; return; }
-  box.innerHTML = d.departments.map(x => `
+  const heldAll = d.departments.reduce((n, x) => n + x.held, 0), heldDepts = d.departments.filter(x => x.held).length;
+  box.innerHTML = (heldAll ? `<div class="reviewactions" style="margin-bottom:6px;"><button class="btn-publish" data-approve-all>Approve all ${heldAll} waiting (${heldDepts} department${heldDepts === 1 ? '' : 's'})</button></div>` : '') + d.departments.map(x => `
     <div data-dept="${escapeHtml(x.dept)}" style="border-top:1px solid var(--line); padding:8px 0;">
       <b>${escapeHtml(x.dept)}</b> <span class="reviewreason" style="display:inline;">${x.held} waiting · ${x.live} live · ${x.rejected} rejected${x.out ? ` · <b style="color:#b45309;">${x.out} out of stock</b>` : ''}</span>
       ${x.held ? '<details data-items><summary style="cursor:pointer;">Check the waiting items</summary><div style="margin-top:6px; font-size:14px;">Loading…</div></details>' : ''}
@@ -2232,6 +2239,13 @@ async function stockReview(card){
     b.disabled = true;
     try{ await stockCall('stock_dept', { id: card.dataset.src, dept, out }); box.dataset.loaded = ''; box.hidden = true; await stockReview(card); } catch(err){ alert(err.message); b.disabled = false; }
   }));
+  const allBtn = box.querySelector('[data-approve-all]');
+  if(allBtn) allBtn.addEventListener('click', async () => {
+    const until = (document.querySelector('[data-stock-until]') || {}).value;
+    if(!confirm(`Approve all ${heldAll} waiting items from ${card.dataset.name}, in every department? This includes any big price jumps held for a look. ${until ? `The business will be subscribed until ${until}, so they go live in AVA.` : 'Their subscription date is left as it is (items only show in AVA while it is current).'}`)) return;
+    allBtn.disabled = true;
+    try{ const r = await stockCall('approve_all', { id: card.dataset.src, subscribed_until: until || undefined }); alert(`Approved ${r.items} items.`); box.dataset.loaded = ''; box.hidden = true; await stockReview(card); loadStock(); } catch(err){ alert(err.message); allBtn.disabled = false; }
+  });
   box.querySelectorAll('[data-dact]').forEach(b => b.addEventListener('click', async () => {
     const dept = b.closest('[data-dept]').dataset.dept, approve = b.dataset.dact === 'approve_dept';
     const until = (document.querySelector('[data-stock-until]') || {}).value;

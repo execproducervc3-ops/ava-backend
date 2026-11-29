@@ -231,10 +231,11 @@ exports.handler = async (event) => {
       return json(200, { ok: true, items: changed });
     }
 
-    if (event.httpMethod === 'POST' && (action === 'approve_dept' || action === 'reject_dept')) {
+    if (event.httpMethod === 'POST' && (action === 'approve_dept' || action === 'reject_dept' || action === 'approve_all')) {
       const src = await getSource(body.id);
-      if (!src || !body.dept) return json(400, { error: 'Source and department are required.' });
-      const approve = action === 'approve_dept';
+      const all = action === 'approve_all';
+      if (!src || (!all && !body.dept)) return json(400, { error: 'Source and department are required.' });
+      const approve = action !== 'reject_dept';
       if (approve && body.subscribed_until) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(body.subscribed_until)) return json(400, { error: 'The date must look like 2026-12-31.' });
         const { error } = await supabase.from('directory_listings').update({ subscribed_until: body.subscribed_until }).eq('id', src.listing_id);
@@ -242,7 +243,7 @@ exports.handler = async (event) => {
       }
       const { data, error } = await supabase.from('retail_offers').update({ review_status: approve ? 'approved' : 'rejected' })
         .eq('listing_id', src.listing_id).eq('review_status', 'pending_review')
-        .filter('tags', 'cs', pgArr([stock.keyTag(src), `dept:${body.dept}`])).select('id');
+        .filter('tags', 'cs', pgArr(all ? [stock.keyTag(src)] : [stock.keyTag(src), `dept:${body.dept}`])).select('id');
       if (error) throw error;
       return json(200, { ok: true, items: (data || []).length });
     }
