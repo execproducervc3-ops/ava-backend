@@ -186,7 +186,7 @@ const rp = {
   async list() {
     const { status, data } = await getJson(`${RP_FEED}?list=1`);
     if (status !== 200 || !data || !Array.isArray(data.businesses)) throw new Error(`Restaurant Pal answered ${status}.`);
-    return data.businesses;
+    return data.businesses.filter(b => !/\b(demo|test|training|practice)\b/i.test(b.name || ''));   // practice restaurants never go on AVA
   },
   async menu(businessId, includeBar) {
     const { status, data } = await getJson(`${RP_FEED}?business=${encodeURIComponent(businessId)}`);
