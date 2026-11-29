@@ -49,7 +49,10 @@
   html,body{height:100%; overflow-x:hidden; max-width:100%; overscroll-behavior-x:none;}
   /* Chat view: the page itself never scrolls, only the conversation does. 100dvh is the screen actually visible
      (iPhone Safari's 100% includes the area behind its toolbar); the keyboard script below trims it further. */
-  html:has(body.results), body.results{overflow:hidden; overscroll-behavior:none;}
+  html.results, html:has(body.results), body.results{overflow:hidden; overscroll-behavior:none;}
+  html{-webkit-text-size-adjust:100%; text-size-adjust:100%;}
+  /* iPhone Safari zooms in on any box under 16px when it's tapped, and the page then drifts sideways. */
+  @media (hover:none) and (pointer:coarse){ input, textarea, select{font-size:16px !important;} }
   body.results{height:100vh; height:100dvh;}
   body{margin:0;background:var(--cream);color:var(--ink);font-family:'Inter',sans-serif;display:flex;flex-direction:column;}
   .disp{font-family:'Fraunces',serif;}
@@ -1203,7 +1206,7 @@ function refreshPalmDecoration(){
 
 // Initial render, then the original slower, ambient regeneration cycle.
 refreshPalmDecoration();
-setInterval(refreshPalmDecoration, 14000);
+setInterval(() => { if(document.body.classList.contains("home") && !document.hidden) refreshPalmDecoration(); }, 14000);
 
 // Dark mode — real toggle with persistence. This is a live, deployed site
 // (not a Claude.ai artifact), so localStorage is the correct, standard way
@@ -1464,17 +1467,24 @@ const STARTER_QUESTIONS = [
   'What should I pack for a trip to the Grenadines?',
 ];
 
+// iPhone keyboard: while typing, size the chat to the space above the keyboard. Only on a real size change
+// (keyboard opening or closing), never while you scroll, and never while you've pinch-zoomed.
 if(window.visualViewport){
+  let lastH = 0;
   const fitView = () => {
-    if(!document.body.classList.contains('results')) return;
-    document.body.style.height = Math.round(window.visualViewport.height) + 'px';
-    if(window.scrollY) window.scrollTo(0, 0);
+    const vv = window.visualViewport;
+    if(!document.body.classList.contains('results') || vv.scale > 1.01) return;
+    const h = Math.round(vv.height);
+    if(Math.abs(h - lastH) < 2) return;
+    lastH = h;
+    document.body.style.height = h + 'px';
+    if(window.scrollY && /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) window.scrollTo(0, 0);
   };
   window.visualViewport.addEventListener('resize', fitView);
-  window.visualViewport.addEventListener('scroll', fitView);
 }
 
 function enterResultsMode(){
+  document.documentElement.classList.add('results');
   document.body.classList.remove('home');
   document.body.classList.add('results');
 }
@@ -1534,6 +1544,7 @@ async function startNewChat(){
   document.getElementById('thread').innerHTML = '';
   try{ await storageShim.set('chat-history', JSON.stringify([])); } catch(e){}
   document.body.classList.remove('results');
+  document.documentElement.classList.remove('results');
   document.body.classList.add('home');
   document.body.style.height = '';
 }
@@ -1661,7 +1672,7 @@ loadHistory();
     }, dur+2200);
   }
   spawn();
-  setInterval(spawn, 2400);
+  setInterval(() => { if(document.body.classList.contains('home') && !document.hidden) spawn(); }, 2400);
 })();
 
 // ---- News reading panel: opens a news article's page inside AVA ----
