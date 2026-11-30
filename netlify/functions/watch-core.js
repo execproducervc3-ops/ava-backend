@@ -255,8 +255,8 @@ async function wordAlert(f, notes, claude) {
 
 // ---------------------------------------------------------------------------------------------- store
 // A store is { get(key) -> json|null, set(key, json), del(key), list(prefix) -> [keys] }.
-// Reads try strong consistency first. Where Netlify doesn't give the function what strong reads need
-// (the "uncachedEdgeURL" error), they fall back to normal reads, which catch up within about a minute.
+// Reads and writes try strong consistency first. Where Netlify doesn't give the function what strong reads need
+// (the "uncachedEdgeURL" error), they fall back to the normal store, which catch up within about a minute.
 // Without this every read failed: Pal Monitor showed no boxes and AVA's watch showed the error.
 function blobStore(getStore) {
   const strong = getStore({ name: 'pal-watch', consistency: 'strong' });
@@ -266,8 +266,8 @@ function blobStore(getStore) {
   const read = async fn => { try { return await fn(strong); } catch (e) { if (noStrong(e)) return fn(plain()); throw e; } };
   return {
     get: k => read(st => st.get(k, { type: 'json' })).catch(() => null),
-    set: (k, v) => strong.setJSON(k, v),
-    del: k => strong.delete(k),
+    set: (k, v) => read(st => st.setJSON(k, v)),
+    del: k => read(st => st.delete(k)),
     list: async p => (await read(st => st.list({ prefix: p }))).blobs.map(b => b.key),
   };
 }
