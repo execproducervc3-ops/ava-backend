@@ -570,7 +570,17 @@ let history = []; // {role, content: string}
 
 function escapeHtml(s){ return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
 
+// AVA's answers don't show source lines: drop a "Source: …" / "Sources: …" line or a [Source: …] / (Source: …) tag
+// that she sometimes adds from her tool results. Her news "Read more" links are kept.
+function stripSourceLines(text){
+  return String(text ?? '')
+    .replace(/\s*[\[(]\s*sources?\s*:[^\])\n]*[\])]/gi, '')
+    .split('\n').filter(l => !/^\s*(?:[-*\u2022]\s*)?(?:\*\*|_)?\s*sources?\s*(?:\*\*|_)?\s*[:\u2013\u2014-]/i.test(l)).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function renderMarkdownish(text){
+  text = stripSourceLines(text);
   // Extract markdown links [label](url) into placeholder tokens BEFORE escaping,
   // so URL characters (like & in query strings) aren't corrupted, and so the
   // brackets/parens don't get caught up in general escaping either.
@@ -1037,8 +1047,7 @@ document.addEventListener('click', async (e) => {
     if(!doc || !doc.body) throw new Error('empty');
     card.querySelectorAll('.deepdivebtn').forEach(b => { b.dataset.open = '0'; });
     const verified = doc.last_verified_at ? ' &middot; verified ' + escapeHtml(new Date(doc.last_verified_at).toLocaleDateString()) : '';
-    const src = /^https?:\/\//.test(doc.source_url || '') ? `<p><a class="inlinelink" href="${escapeHtml(doc.source_url)}" target="_blank" rel="noopener noreferrer">Source</a></p>` : '';
-    host.innerHTML = `<div class="deepdivedoc"><div class="deepdivedoc-cap"><span>Source text from AVA's knowledge base${verified}</span><button type="button" class="deepdivedoc-close">Close</button></div>${renderDocText(doc.body)}${src}</div>`;
+    host.innerHTML = `<div class="deepdivedoc"><div class="deepdivedoc-cap"><span>Source text from AVA's knowledge base${verified}</span><button type="button" class="deepdivedoc-close">Close</button></div>${renderDocText(doc.body)}</div>`;
     btn.dataset.open = '1';
   } catch(err){
     host.innerHTML = '<div class="deepdivecard-lbl" style="margin:8px 0 0">Couldn&rsquo;t load the full text just now &mdash; please try again in a moment.</div>';
