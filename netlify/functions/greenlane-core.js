@@ -98,7 +98,7 @@ const READ_SHAPE = `{
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
    "subtotal":0,"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null},"total":0,"packages":"","gross_kg":null},
  "transport":{"kind":"awb|bl|null","number":"","carrier":"","shipper":"","consignee":"","from":"","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
- "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires":[""]}],
+ "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
 }`;
 async function readDocuments(images) {
@@ -156,6 +156,9 @@ async function classifyB(items) {
 
 // ------------------------------------------------------------------ 3. checks
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+// Names match if one contains the other once spacing and punctuation are ignored (documents add addresses after the name).
+const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const nameMatch = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function checks(d) {
@@ -175,7 +178,7 @@ function checks(d) {
   if (!t.number) add('check', 'No air waybill or bill of lading read');
   else {
     if (t.invoice_ref && inv.number && !same(t.invoice_ref, inv.number)) add('stop', `${t.kind === 'bl' ? 'B/L' : 'AWB'} quotes invoice ${t.invoice_ref}, not ${inv.number}`);
-    if (t.consignee && inv.buyer && inv.buyer.name && !same(t.consignee, inv.buyer.name)) add('check', `Consignee differs: invoice "${inv.buyer.name}" / transport "${t.consignee}"`);
+    if (t.consignee && inv.buyer && inv.buyer.name && !nameMatch(t.consignee, inv.buyer.name)) add('check', `Consignee differs: invoice "${inv.buyer.name}" / transport "${t.consignee}"`);
     if (num(t.gross_kg) !== null && num(inv.gross_kg) !== null && Math.abs(num(t.gross_kg) - num(inv.gross_kg)) > 1) add('check', `Gross weight: invoice ${inv.gross_kg} kg / transport ${t.gross_kg} kg`);
   }
   // costs by Incoterm
@@ -191,11 +194,27 @@ function checks(d) {
   if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`);
   // permits
   for (const p of d.permits || []) {
-    if (p.importer && inv.buyer && !same(p.importer.split(',')[0], inv.buyer.name)) add('check', `Permit ${p.number}: importer "${p.importer}" vs consignee "${inv.buyer.name}"`);
-    else if (p.number) add('ok', `Permit ${p.number} names the importer`);
-    if (p.expires && inv.date && inv.date > p.expires) add('stop', `Permit ${p.number} expired ${p.expires}`);
-    if (p.issued && inv.date && inv.date < p.issued) add('check', `Invoice dated before permit ${p.number} was issued`);
-    for (const r of p.requires || []) if (r && !(d.documents || []).some(doc => doc.type === 'certificate')) add('stop', `Permit ${p.number} requires: ${r}`);
+    const name = `${p.type || 'Permit'} ${p.number || ''}`.trim();
+    if (p.importer && inv.buyer && inv.buyer.name && !nameMatch(p.importer, inv.buyer.name)) add('check', `${name}: importer "${p.importer}" vs consignee "${inv.buyer.name}"`);
+    else if (p.importer) add('ok', `${name} names the importer`);
+    if (p.invoice_ref && inv.number) nameMatch(p.invoice_ref, inv.number) ? add('ok', `${name} quotes this invoice`) : add('check', `${name} quotes invoice ${p.invoice_ref}, not ${inv.number}`);
+    if (p.expires && inv.date && inv.date > p.expires) add('stop', `${name} expired ${p.expires}`);
+    else if (p.issued && p.expires && inv.date && inv.date >= p.issued) add('ok', `${name} valid ${p.issued} to ${p.expires}`);
+    if (p.issued && inv.date && inv.date < p.issued) add('check', `Invoice dated before ${name} was issued`);
+    // quantity limits: match the permit's goods to invoice lines by shared words, compare like units
+    for (const g of p.goods || []) {
+      const max = num(g.max); if (max === null) continue;
+      const words = String(g.what || '').toLowerCase().match(/[a-z]{4,}/g) || [];
+      const hits = lines.filter(l => words.some(w => String(l.description || '').toLowerCase().includes(w.replace(/s$/, ''))));
+      if (!hits.length) continue;
+      const unit = String(g.unit || '').toLowerCase();
+      const qty = /kg|kilo/.test(unit) ? hits.reduce((a, l) => a + (num(l.net_kg) || 0), 0) : hits.reduce((a, l) => a + (num(l.quantity) || 0), 0);
+      if (/kg|kilo/.test(unit) && !hits.some(l => num(l.net_kg))) { add('check', `${name}: allows ${max} ${g.unit} of ${g.what} — weight not on the invoice, confirm`); continue; }
+      qty <= max ? add('ok', `${name}: ${g.what} — ${qty} of ${max} ${g.unit} allowed`) : add('stop', `${name}: ${g.what} — ${qty} exceeds the ${max} ${g.unit} allowed`);
+    }
+    const haveCert = (d.documents || []).some(doc => /certificate/i.test(`${doc.type} ${doc.title}`));
+    for (const r of [...(p.requires_documents || []), ...((p.requires || []).filter(x => /certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (r) haveCert ? add('ok', `${name}: required document supplied (${r})`) : add('stop', `${name} requires a document that wasn't uploaded: ${r}`);
+    for (const c of [...(p.conditions || []), ...((p.requires || []).filter(x => !/certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (c) add('check', `${name} condition: ${c}`);
   }
   // restricted goods without a permit (plants, seeds, animals, meat, fish, firearms, medicines)
   const restricted = [[/^0[1-4]|^0602|^0601|^1209|^0[6-8]/, 'plant/animal/food import permit'], [/^30/, 'pharmacy/medicine import approval'], [/^93/, 'firearms licence']];
