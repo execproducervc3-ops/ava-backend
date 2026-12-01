@@ -87,7 +87,8 @@ async function askJSON(system, content, opts = {}) {
     const left = budget - (Date.now() - t0);
     if (left < 5000) throw new Error('The AI reply was cut short; please try again');
     const retry = [...content, { type: 'text', text: 'Your previous reply was not valid JSON (' + e.message + '). Reply again with the same content as strictly valid JSON only. Escape any double quotes inside strings (write 8-10 in, not 8-10").' }];
-    return json(await claude(system, retry, { ...opts, ms: left }));
+    const t2 = await claude(system, retry, { ...opts, ms: left });
+    try { return json(t2); } catch (e2) { const m = /position (\d+)/.exec(e2.message); const at = m ? +m[1] + t2.indexOf('{') : 0; throw new Error(`${e2.message} | near: ${t2.slice(Math.max(0, at - 160), at + 60).replace(/\s+/g, ' ')}`); }
   }
 }
 // Take the first complete {...} object (replies sometimes add a second object or notes after it),
