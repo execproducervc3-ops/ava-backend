@@ -90,10 +90,17 @@ async function askJSON(system, content, opts = {}) {
     return json(await claude(system, retry, { ...opts, ms: left }));
   }
 }
+// Take the first complete {...} object (replies sometimes add a second object or notes after it),
+// then tolerate trailing commas.
 function json(text) {
-  const s = text.indexOf('{'), e = text.lastIndexOf('}');
-  if (s < 0 || e < 0) throw new Error('reader gave no JSON');
-  const raw = text.slice(s, e + 1);
+  const s = text.indexOf('{'); if (s < 0) throw new Error('reader gave no JSON');
+  let depth = 0, inStr = false, esc = false, end = -1;
+  for (let i = s; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) { end = i; break; }
+  }
+  const raw = text.slice(s, end > 0 ? end + 1 : text.lastIndexOf('}') + 1);
   try { return JSON.parse(raw); } catch (err) { return JSON.parse(raw.replace(/,\s*([}\]])/g, '$1')); }
 }
 
@@ -134,7 +141,8 @@ const CLASSIFY_B = `You are finishing tariff classification for St Vincent and t
 // Each item keeps its original n, so answers map back regardless of chunk.
 async function inChunks(list, ask, size = 2) {
   const parts = []; for (let i = 0; i < list.length; i += size) parts.push(list.slice(i, i + size));
-  const res = await Promise.all(parts.map(p => ask(p)));
+  const t0 = Date.now();
+  const res = await Promise.all(parts.map(p => ask(p).catch((e) => Date.now() - t0 > 13000 ? Promise.reject(e) : Promise.all(p.map(one => ask([one]).catch(() => ({ lines: [] })))).then(rs => ({ lines: rs.flatMap(r => r.lines || []) })))));
   return res.flatMap(r => (r && r.lines) || []);
 }
 // Stage A (parallel quick calls): memory hits, else HS 2022 six-digit picks + SVG candidate lines.
