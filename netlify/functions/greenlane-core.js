@@ -134,8 +134,8 @@ async function inChunks(list, ask, size = 2) {
 async function classifyA(items, getMemory) {
   const out = items.map(() => null), todo = [];
   for (let i = 0; i < items.length; i++) {
-    const m = (items[i].answers || []).length || (items[i].exclude || []).length ? null : await getMemory(items[i].description);
-    if (m && m.code && line(m.code)) out[i] = { final: { code: m.code, confidence: 1, source: m.source, reason: `${m.source === 'customs' ? 'Customs decided' : 'Broker confirmed'} this line for "${m.description}" on ${String(m.at).slice(0, 10)}.${m.note ? ' ' + m.note : ''}`, alternative: null, questions: [] } };
+    const m = items[i].fresh || (items[i].answers || []).length || (items[i].exclude || []).length ? null : await getMemory(items[i].description);
+    if (m && m.code && line(m.code)) out[i] = { final: { code: m.code, confidence: 1, source: m.source, reason: `${m.source === 'customs' ? 'Customs decided' : 'Broker confirmed'} this line for "${m.description}" on ${String(m.at).slice(0, 10)}.${m.note ? ' ' + m.note : ''}`, confirmedOn: m.answers || [], alternative: null, questions: [] } };
     else todo.push(i);
   }
   if (todo.length) {

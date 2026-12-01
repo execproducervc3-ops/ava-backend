@@ -98,6 +98,9 @@ td input{padding:5px 6px}.r{text-align:right}
 <section id="list" class="hide">
   <div class="card"><div class="row"><h2 style="margin:0">Entries</h2><span class="sp"></span><span id="stats" class="muted"></span><button class="btn sec sm" id="refresh">Refresh</button></div>
   <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Importer</th><th>Supplier / invoice</th><th class="r">Duty</th><th>Status</th><th>Lane</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="card"><div class="row"><h2 style="margin:0">Remembered tariff lines</h2><span class="sp"></span><span id="memCount" class="muted"></span><button class="btn sec sm" id="memRefresh">Refresh</button></div>
+    <p class="muted" style="margin:6px 0">Lines a broker confirmed or Customs decided. They're reused when the same description comes up again. Forget one to have it suggested fresh next time.</p>
+    <div style="overflow:auto"><table><thead><tr><th>Description</th><th>SVG line</th><th>By</th><th>Facts</th><th>Date</th><th></th></tr></thead><tbody id="memRows"></tbody></table></div></div>
   <div class="card hide" id="after">
     <h2>After lodging</h2><p class="muted" id="afterWho"></p>
     <div class="grid">
@@ -271,15 +274,16 @@ function renderCls() {
       <div class="row" style="margin-top:4px"><span class="code">${it.code || '—'}</span><span class="muted" data-desc="${i}"></span></div>
       <div class="muted" style="margin-top:4px">${it.reason || ''}</div>
       ${it.alternative ? `<div class="msg check">Alternative: <b>${it.alternative}</b><span data-altd="${i}">${alt !== null ? ` — would change this line by ${alt >= 0 ? '+' : ''}EC$${alt.toFixed(2)}` : ''}</span>. ${it.alt_reason || ''} <button class="btn sec sm" data-alt="${i}">Use it</button></div>` : ''}
+      ${(it.confirmedOn || []).length ? `<div class="msg check">Confirmed on these facts — check they still apply to this shipment:${it.confirmedOn.map(a => `<br>• ${a.q} <b>${a.a}</b>`).join('')}</div>` : ''}
       ${(it.answers || []).map(a => `<div class="msg ok">Answered: ${a.q} <b>${a.a}</b></div>`).join('')}
       ${(it.questions || []).map((q, k) => `<div class="msg check">Question: ${q}<input data-ans="${i}" data-k="${k}" placeholder="Your answer (leave blank if unknown)" style="margin-top:6px"></div>`).join('')}
       ${(it.questions || []).length ? `<div class="row"><button class="btn sec sm" data-re="${i}">Recheck with my answers</button></div>` : ''}
-      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">Suggest another tariff line</button><span class="muted" id="cm${i}"></span></div>
+      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">${it.source === 'broker' || it.source === 'customs' ? 'Suggest again' : 'Suggest another tariff line'}</button><span class="muted" id="cm${i}"></span></div>
       <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div></div>`;
   }).join('');
   S.draft.items.forEach((it, i) => it.code && api('tariff', null, '&ai=0&q=' + it.code).then(r => { const t = r.lines[0]; const el = document.querySelector(`[data-desc="${i}"]`); if (t && el) el.textContent = `${t.desc} · duty ${t.duty}% · CSC ${t.csc}% · VAT ${t.vat}%`; }).catch(() => {}));
   $('#clsOut').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const i = +b.dataset.ok, it = S.draft.items[i];
-    try { await api('decide', { description: L[i].description, code: it.code, source: 'broker' }); it.source = it.source === 'customs' ? 'customs' : 'broker'; it.confidence = 1; $('#cm' + i).textContent = 'Saved for next time'; renderCls(); refresh(); } catch (e) { $('#cm' + i).textContent = e.message; } });
+    try { await api('decide', { description: L[i].description, code: it.code, source: 'broker', answers: it.answers || it.confirmedOn || [] }); it.source = it.source === 'customs' ? 'customs' : 'broker'; it.confidence = 1; $('#cm' + i).textContent = 'Saved for next time'; renderCls(); refresh(); } catch (e) { $('#cm' + i).textContent = e.message; } });
   $('#clsOut').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { const i = +b.dataset.alt, it = S.draft.items[i]; [it.code, it.alternative] = [it.alternative, it.code]; it.reason = `Broker chose ${it.code} instead of ${it.alternative}. Earlier reasoning: ${it.reason || ''}`; it.confidence = 0.6; it.source = 'suggested'; renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = 'Switched. Press Confirm to remember it for next time.'; }, 50); });
   $('#clsOut').querySelectorAll('[data-re]').forEach(b => b.onclick = async () => { const i = +b.dataset.re, it = S.draft.items[i], l = L[i];
     const fresh = [...document.querySelectorAll(`[data-ans="${i}"]`)].map(x => ({ q: it.questions[+x.dataset.k], a: x.value.trim() })).filter(x => x.a);
@@ -294,15 +298,17 @@ function renderCls() {
     } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
   });
   $('#clsOut').querySelectorAll('[data-another]').forEach(b => b.onclick = async () => { const i = +b.dataset.another, it = S.draft.items[i], l = L[i];
-    const exclude = [...new Set([...(it.rejected || []), it.code].filter(Boolean))];
+    const remembered = it.source === 'broker' || it.source === 'customs';
+    const exclude = remembered ? [...(it.rejected || [])] : [...new Set([...(it.rejected || []), it.code].filter(Boolean))];
     b.disabled = true; $('#cm' + i).innerHTML = '<span class="spin"></span> Looking for another line…';
     try {
-      const one = { description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: S.draft.invoice.seller.name, answers: it.answers, exclude };
+      const one = { description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: S.draft.invoice.seller.name, answers: it.answers || it.confirmedOn, exclude, fresh: remembered };
       const a = (await api('classifyA', { items: [one] })).lines[0];
       const r = a && a.stageA ? (await api('classifyB', { items: [{ ...one, stageA: a.stageA }] })).lines[0] : null;
       if (!r || !r.code || exclude.includes(r.code)) { $('#cm' + i).textContent = 'No other likely line found. Use Change to search the tariff.'; b.disabled = false; return; }
-      S.draft.items[i] = { ...r, answers: it.answers, rejected: exclude, alternative: it.code, alt_reason: `The line shown before${it.source === 'broker' || it.source === 'customs' ? ' (previously confirmed)' : ''}.` };
-      renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = `Another option. The previous line ${it.code} is kept as the alternative; press "Use it" to go back.`; }, 50);
+      if (remembered && r.code === it.code) { S.draft.items[i] = { ...r, answers: it.answers || it.confirmedOn }; renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = `A fresh look agrees with the remembered line ${it.code}.`; }, 50); return; }
+      S.draft.items[i] = { ...r, answers: it.answers, rejected: remembered ? exclude : [...exclude], alternative: it.code, alt_reason: `The line shown before${it.source === 'broker' || it.source === 'customs' ? ' (previously confirmed)' : ''}.` };
+      renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = remembered ? `Fresh suggestion shown. The remembered line ${it.code} is the alternative; press "Use it" to keep it.` : `Another option. The previous line ${it.code} is kept as the alternative; press "Use it" to go back.`; }, 50);
     } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
   });
   $('#clsOut').querySelectorAll('[data-chg]').forEach(b => b.onclick = () => $('#pk' + b.dataset.chg).classList.toggle('hide'));
@@ -355,7 +361,14 @@ $('#save').onclick = async () => { try { const r = await api('save', { entry: { 
 
 // ---------- entries
 let CUR = null;
-async function loadList() {
+async function loadMem() {
+  try { const r = await api('memList', {}); $('#memCount').textContent = r.rows.length + ' remembered';
+    $('#memRows').innerHTML = r.rows.map((m, k) => `<tr><td>${m.description || ''}</td><td><span class="code">${m.code}</span><div class="muted">${m.desc || ''}</div></td><td>${m.source === 'customs' ? 'Customs' : 'Broker'}</td><td class="muted">${(m.answers || []).map(a => a.a).join('; ')}${m.note ? ' ' + m.note : ''}</td><td>${String(m.at || '').slice(0, 10)}</td><td><button class="btn sec sm" data-forget="${k}">Forget</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing remembered yet.</td></tr>';
+    $('#memRows').querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => { const m = r.rows[+b.dataset.forget]; if (!confirm(`Forget ${m.code} for "${m.description}"?`)) return; b.disabled = true; await api('forget', { key: m.key }); loadMem(); });
+  } catch (e) { $('#memRows').innerHTML = `<tr><td colspan="6">${e.message}</td></tr>`; }
+}
+$('#memRefresh').onclick = loadMem;
+async function loadList() { loadMem();
   const [r, s] = await Promise.all([api('list'), api('stats').catch(() => null)]);
   if (s) $('#stats').textContent = `${s.entries} entries · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
   $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td><button class="btn sec sm" data-open="${e.id}">Open</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';

@@ -91,11 +91,22 @@ exports.handler = async (event) => {
     // A broker confirms a line, or Customs changes one: remembered for next time.
     if (action === 'decide') {
       const { description, code, source, note } = body;
+      const answers = (body.answers || []).filter(a => a && a.q && a.a).slice(0, 8).map(a => ({ q: String(a.q).slice(0, 300), a: String(a.a).slice(0, 300) }));
       if (!gl.line(code)) return out(400, { error: 'Not an SVG tariff line: ' + code });
       const k = gl.memKey(description); const prev = await st.get(k);
       if (prev && prev.source === 'customs' && source !== 'customs') return out(200, { ok: true, kept: 'customs decision kept' });
-      await st.set(k, { description, code, source: source === 'customs' ? 'customs' : 'broker', note: note || '', at: new Date().toISOString(), history: [...((prev && prev.history) || []), prev ? { code: prev.code, source: prev.source, at: prev.at } : null].filter(Boolean).slice(-10) });
+      await st.set(k, { description, code, source: source === 'customs' ? 'customs' : 'broker', note: note || '', answers, at: new Date().toISOString(), history: [...((prev && prev.history) || []), prev ? { code: prev.code, source: prev.source, at: prev.at } : null].filter(Boolean).slice(-10) });
       return out(200, { ok: true });
+    }
+    // Remembered lines: list them, forget one.
+    if (action === 'memList') {
+      const keys = await st.list('memory/');
+      const rows = (await Promise.all(keys.map(async k => ({ key: k, ...((await st.get(k)) || {}) })))).filter(r => r.code).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      return out(200, { rows: rows.map(r => ({ key: r.key, description: r.description, code: r.code, desc: (gl.line(r.code) || {}).desc, source: r.source, at: r.at, note: r.note, answers: r.answers || [] })) });
+    }
+    if (action === 'forget') {
+      const k = String(body.key || ''); if (!k.startsWith('memory/')) return out(400, { error: 'bad key' });
+      await st.del(k); return out(200, { ok: true });
     }
     if (action === 'lane') {
       const e = await st.get('entries/' + body.id); if (!e) return out(404, { error: 'not found' });
