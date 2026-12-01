@@ -6,6 +6,11 @@
 //   CSC  = 6% x customs value
 //   VAT  = 16% x (customs value + ICD + CSC + excise)
 //   -> 2,248.42 value, 337.26 + 134.91 + 435.29 = 907.46 XCD, exactly as ASYCUDA assessed it.
+// Confirmed again on 108 lines of real live entries (Dec 2026, five SVG exports from a broker):
+//   ad valorem excise (EXT) = rate x customs value (not value + duty), e.g. aerated drinks 20%
+//   specific excise (EXT)   = rate x litres (supplementary unit LTR), e.g. beer 0.83, spirits 7.2 per litre
+//   VAT base                = value + ICD + CSC + excise
+//   bottle deposit levy (DBL, Environmental Levy Act Cap. 427) = 0.50 per bottle or can, outside the VAT base
 //
 // Rates change (budget measures, VAT reviews): keep them in RATES, never inline.
 
@@ -42,9 +47,12 @@ function assessItem(entry, item) {
 
   let excise = 0;
   if (item.exciseRate) {
-    // Excise base varies by product in practice; confirm per tariff line before relying on it.
-    excise = r2((value + icd) * item.exciseRate);
-    taxes.push({ type: 'EXC', base: r2(value + icd), rate: r2(item.exciseRate * 100), amount: excise });
+    excise = r2(value * item.exciseRate);
+    taxes.push({ type: 'EXT', base: value, rate: r2(item.exciseRate * 100), amount: excise });
+  } else if (item.exciseSpecific && item.exciseSpecific.qty) {
+    const { rate: er, qty } = item.exciseSpecific;
+    excise = r2(qty * er);
+    taxes.push({ type: 'EXT', base: qty, rate: er, unit: item.exciseSpecific.unit || 'LTR', amount: excise });
   }
 
   const cscRate = item.cscExempt ? 0 : (item.cscRate ?? RATES.CSC);
@@ -56,10 +64,15 @@ function assessItem(entry, item) {
   const vat = r2(vatBase * vatRate);
   taxes.push({ type: 'VAT', base: vatBase, rate: r2(vatRate * 100), amount: vat });
 
+  if (item.bottleLevy && item.bottleLevy.qty) {
+    const { rate: lr, qty } = item.bottleLevy;
+    taxes.push({ type: 'DBL', base: qty, rate: lr, unit: 'NMB', amount: r2(qty * lr) });
+  }
+
   // Concession relief: each tax is worked out in full, then the share the procedure code relieves is taken off
   // (item.relief = { ICD: 100, VAT: 75, ... } as percentages). Bases stay as worked out in full.
   if (item.relief) for (const t of taxes) {
-    const pct = Number(item.relief[t.type]) || 0;
+    const pct = Number(item.relief[t.type] ?? (t.type === 'EXT' ? item.relief.EXC : undefined)) || 0;   // rules name excise EXC; ASYCUDA's tax code is EXT
     if (pct > 0) { t.full = t.amount; t.relievedPct = pct; t.relieved = r2(t.amount * pct / 100); t.amount = r2(t.amount - t.relieved); }
   }
   const total = r2(taxes.reduce((s, t) => s + t.amount, 0));

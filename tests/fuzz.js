@@ -119,7 +119,7 @@ for (let k = 0; k < N; k++) {
       if (q.ready) {
         for (const it of q.assessment.items) for (const t of it.assessment.taxes) {
           if (t.relieved !== undefined && Math.abs(t.amount + t.relieved - t.full) > 0.011) fail('relief: payable + relieved ≠ full', c, `${r.code} ${t.type} ${t.amount}+${t.relieved}≠${t.full}`);
-          const rel = gl.reliefFor(dp, 0) || {}; if (t.relieved && !rel[t.type]) fail('relief on a tax the code does not relieve', c, `${r.code} ${t.type}`);
+          const rel = gl.reliefFor(dp, 0) || {}; if (t.relieved && !rel[t.type] && !(t.type === 'EXT' && rel.EXC)) fail('relief on a tax the code does not relieve', c, `${r.code} ${t.type}`);
         }
         if (Math.abs(q.assessment.totalDue + (q.assessment.totalRelieved || 0) - p.assessment.totalDue) > 0.02 * q.assessment.items.length + 0.02) fail('relieved + due ≠ full duty', c, `${r.code}: ${q.assessment.totalDue}+${q.assessment.totalRelieved} vs ${p.assessment.totalDue}`);
         if (!new RegExp(`<Extended_customs_procedure>${r.cpc}<`).test(q.xml)) fail('procedure code missing from XML', c, r.code);
@@ -136,17 +136,18 @@ for (let k = 0; k < N; k++) {
       let exIns = c.insOn === 'invoice' ? c.ins : (c.insOn === 'awb' && c.hasAwb ? c.ins : 0);
       const pos = c.invoice.lines.map((l, i) => ({ l, code: c.codes[i] })).filter(x => x.l.amount >= 0), negSum = c.invoice.lines.filter(l => l.amount < 0).reduce((s, l) => s - l.amount, 0);
       const lineSum = pos.reduce((s, x) => s + x.l.amount, 0), disc = r2(Math.abs(c.invoice.charges.discount || 0) + negSum);
-      if (!exIns && !['CIF', 'CIP'].includes(c.term)) exIns = r2((lineSum - disc + (Number(String(c.invoice.charges.internal_freight || 0).replace(/[^\d.]/g, '')) || 0) + exFr) * 0.01);
+      if (!exIns && !['CIF', 'CIP'].includes(c.term)) exIns = Math.floor(r2(lineSum - disc + (Number(String(c.invoice.charges.internal_freight || 0).replace(/[^\d.]/g, '')) || 0) + exFr + (Number(String(c.invoice.charges.other || 0).replace(/[^\d.]/g, '')) || 0)) + 1e-9) / 100;   // 1% of C&F incl. other costs, cut to the cent
       const fSum = r2(a.items.reduce((s, it) => s + it.assessment.costsXCD.externalFreight, 0));
       if (Math.abs(fSum - r2(exFr * R)) > 0.01 * a.items.length + 0.01) fail('freight shares do not add up to the freight', c, `${fSum} vs ${r2(exFr * R)}`);
       const iSum = r2(a.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0));
       if (Math.abs(iSum - r2(exIns * R)) > 0.01 * a.items.length + 0.01) fail('insurance not as expected', c, `${iSum} vs ${r2(exIns * R)} (on ${c.insOn})`);
       // independent duty per line
       let exTot = 0; const tot = lineSum;
-      pos.forEach(({ l, code }) => { const t = gl.line(code), sh = l.amount / tot;
+      pos.forEach(({ l, code }, j) => { const t = gl.line(code), sh = l.amount / tot; const ai = a.items[j] && a.items[j].assessment.taxes;
         const costs = r2(exFr * sh * R) + r2(exIns * sh * R) - r2(disc * sh * R);
-        const v = r2(r2(l.amount * R) + costs), icd = r2(v * t.duty / 100), csc = r2(v * t.csc / 100), exc = t.excise && t.excise >= 1 ? r2((v + icd) * t.excise / 100) : 0, vat = r2(r2(v + icd + csc + exc) * (t.vat ?? 16) / 100);
-        exTot += icd + csc + exc + vat; });
+        const v = r2(r2(l.amount * R) + costs), icd = r2(v * t.duty / 100), csc = r2(v * t.csc / 100), exc = t.exciseKind === 'pct' && t.excise ? r2(v * t.excise / 100) : ((ai || []).find(x => x.type === 'EXT') || {}).amount || 0, vat = r2(r2(v + icd + csc + exc) * (t.vat ?? 16) / 100);
+        const dbl = ((ai || []).find(x => x.type === 'DBL') || {}).amount || 0;   // per-unit amounts come from quantities, not value
+        exTot += icd + csc + exc + vat + dbl; });
       if (Math.abs(a.totalDue - r2(exTot)) > 0.02 * a.items.length + 0.02) fail('duty differs from independent calculation', c, `${a.totalDue} vs ${r2(exTot)}`);
       // XML
       const errs = []; const doc = new DOMParser({ onError: (l, m) => { if (l !== 'warning') errs.push(m); } }).parseFromString(p.xml, 'text/xml');

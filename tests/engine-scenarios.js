@@ -3,6 +3,7 @@
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x';
 const gl = require('../netlify/functions/greenlane-core.js');
 const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
+const ins1 = cf => Math.floor(r2(cf) + 1e-9) / 100;   // 1% of C&F cut down to the cent, as on real SVG entries
 let pass = 0, fail = 0; const fails = [];
 const ok = (name, cond, info = '') => { cond ? pass++ : (fail++, fails.push(name + (info ? ' — ' + info : ''))); };
 
@@ -21,9 +22,11 @@ function expected(d, costsInvCur) {
     const t = T(d.items[i].code), sh = l.amount / tot;
     const costs = ['externalFreight', 'internalFreight', 'insurance', 'otherCost'].reduce((s, k) => s + r2((costsInvCur[k] || 0) * sh * R), 0) - r2((costsInvCur.deduction || 0) * sh * R);
     const v = r2(r2(l.amount * R) + costs), icd = r2(v * t.duty / 100), csc = r2(v * t.csc / 100);
-    const exc = t.excise && t.excise >= 1 ? r2((v + icd) * t.excise / 100) : 0;
+    // excise as ASYCUDA charges it on real entries: % of value, or a rate per litre; bottle levy outside the VAT base
+    const exc = t.exciseKind === 'pct' && t.excise ? r2(v * t.excise / 100) : (t.exciseKind === 'per' && t.exciseUnit === 'LTR' && l.litres ? r2(l.litres * t.excise) : 0);
+    const dbl = t.dbl && l.containers ? r2(l.containers * t.dbl) : 0;
     const vat = r2(r2(v + icd + csc + exc) * (t.vat ?? 16) / 100);
-    return { v, icd, csc, exc, vat, total: r2(icd + csc + exc + vat) };
+    return { v, icd, csc, exc, vat, dbl, total: r2(icd + csc + exc + vat + dbl) };
   });
 }
 const P = d => gl.prepare(d);
@@ -52,7 +55,7 @@ for (const term of ['EXW', 'FOB', 'FCA', 'CFR', 'CPT', 'CIF', 'CIP', 'DAP', ''])
     const p = P(d);
     const freightIn = src === 'invoice' ? 85 : (src === 'awb' && ['EXW', 'FCA', 'FOB', 'FAS'].includes(term) ? 85 : 0);
     const sub3 = d.invoice.lines.reduce((a, l) => a + l.amount, 0);
-    const ins = src === 'invoice' ? 6.4 : (['CIF', 'CIP'].includes(term) ? 0 : r2((sub3 + freightIn) * 0.01));
+    const ins = src === 'invoice' ? 6.4 : (['CIF', 'CIP'].includes(term) ? 0 : ins1(sub3 + freightIn));
     const e = expected(d, { externalFreight: freightIn, insurance: ins });
     const tot = r2(e.reduce((s, x) => s + x.total, 0));
     ok(`${term || 'no term'} freight on ${src}: total`, p.ready && Math.abs(p.assessment.totalDue - tot) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${tot}` : 'not ready');
@@ -98,7 +101,7 @@ for (const [cur, rate] of [['USD', 2.717], ['GBP', 3.42], ['EUR', 2.93], ['CAD',
 const lines = Object.entries(require('../netlify/functions/greenlane-data/svg-tariff-hs2022.json').lines).map(([code, v]) => ({ code, ...v }));
 const combos = new Map(); for (const t of lines) { const k = `${t.import_duty}|${t.vat}|${t.excise}`; if (!combos.has(k)) combos.set(k, t.code); }
 for (const [k, code] of combos) {
-  const d = build([L('Test goods', 3, 41.37, code)]); const p = P(d); const e = expected(d, {});
+  const d = build([L('Test goods', 3, 41.37, code, T(code) && (T(code).dbl || T(code).exciseKind === 'per') ? { litres: 10, containers: 30 } : {})]); const p = P(d); const e = expected(d, {});
   ok(`rate combo ${k} (${code})`, p.ready && Math.abs(p.assessment.totalDue - e[0].total) <= 0.02, p.ready ? `${p.assessment.totalDue} vs ${e[0].total}` : 'not ready');
 }
 console.log('DATA:', lines.filter(t => t.vat == null).length, 'tariff lines with no VAT rate (flagged per line when used);', lines.filter(t => !t.desc).length, 'with no description'); if (0) ok('no tariff line has an unknown VAT rate', lines.filter(t => t.vat == null).length === 0, lines.filter(t => t.vat == null).length + ' lines with no VAT');
@@ -150,12 +153,12 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
 
 // ---------- 11b. insurance rule: 1% of C&F (goods + inland freight to port + freight to SVG) when none declared
 { const d = build(lines3(), { invoice: { incoterm: 'EXW', charges: { internal_freight: 40, external_freight: 200 } } }); const p = P(d);
-  const sub = d.invoice.lines.reduce((a, l) => a + l.amount, 0), ins = r2((sub + 40 + 200) * 0.01);
+  const sub = d.invoice.lines.reduce((a, l) => a + l.amount, 0), ins = ins1(sub + 40 + 200);
   const got = r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0));
   ok('no insurance: 1% of C&F incl. inland freight', Math.abs(got - r2(ins * 2.717)) <= 0.02, `${got} vs ${r2(ins * 2.717)}`);
   ok('message names the C&F rule', anyc(p, /1% of the C&F value/)); }
 { const d = build(lines3(), { invoice: { incoterm: 'CFR' } }); const p = P(d); const sub = d.invoice.lines.reduce((a, l) => a + l.amount, 0);
-  ok('CFR price is already C&F: 1% of the invoice', Math.abs(r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0)) - r2(r2(sub * 0.01) * 2.717)) <= 0.02); }
+  ok('CFR price is already C&F: 1% of the invoice', Math.abs(r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0)) - r2(ins1(sub) * 2.717)) <= 0.02); }
 
 { const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { internal_freight: 40 } }, transport: { freight: 486 } }); const p = P(d);
   ok('inland on invoice + freight from waybill: double-count question asked', anyc(p, /already in it/));

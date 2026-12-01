@@ -1,0 +1,1125 @@
+{
+ "_source": "Learned from real ASYCUDA World import entries; tariff facts only",
+ "lines": {
+  "01051120000": {
+   "csc": 6.0,
+   "desc": "For rearing",
+   "duty": 40.0,
+   "last": "7/21/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "01051220000": {
+   "csc": 6.0,
+   "desc": "For rearing",
+   "duty": 40.0,
+   "last": "7/21/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "03031300000": {
+   "csc": 6.0,
+   "desc": "Atlantic salmon (Salmo salar) and Danube salmon (Hucho hucho)",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "03061900000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "04022100100": {
+   "csc": 6.0,
+   "desc": "Milk not containing added sugar or other sweetening matter",
+   "duty": 0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 0.0
+  },
+  "04032000000": {
+   "csc": 6.0,
+   "desc": "Yogurt",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 2,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "04069000900": {
+   "csc": 6.0,
+   "desc": "Other cheese",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 2,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07019000000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07020000000": {
+   "csc": 6.0,
+   "desc": "Tomatoes, fresh or chilled.",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07031010000": {
+   "csc": 6.0,
+   "desc": "Onions",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 0.0
+  },
+  "07032000000": {
+   "csc": 6.0,
+   "desc": "Garlic",
+   "duty": 0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 0.0
+  },
+  "07049010000": {
+   "csc": 6.0,
+   "desc": "Cabbages",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07061010000": {
+   "csc": 6.0,
+   "desc": "Carrots",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07069010000": {
+   "csc": 6.0,
+   "desc": "Beets",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07070010000": {
+   "csc": 6.0,
+   "desc": "Cucumbers",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07082020000": {
+   "csc": 6.0,
+   "desc": "Bora (bodi) beans (Vigna spp.)",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07093000000": {
+   "csc": 6.0,
+   "desc": "Aubergines (egg-plants)",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07094000000": {
+   "csc": 6.0,
+   "desc": "Celery other than celeriac",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07096010000": {
+   "csc": 6.0,
+   "desc": "Sweet peppers",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07096090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07099310000": {
+   "csc": 6.0,
+   "desc": "Pumpkins",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07099920000": {
+   "csc": 6.0,
+   "desc": "Ochroes",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07099990000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07102190000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07103090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07104090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07109090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07131020000": {
+   "csc": 6.0,
+   "desc": "Split peas",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07132000000": {
+   "csc": 6.0,
+   "desc": "Chickpeas (Garbanzos)",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07133310000": {
+   "csc": 6.0,
+   "desc": "Red kidney beans",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07133910000": {
+   "csc": 6.0,
+   "desc": "Blackeye peas",
+   "duty": 15.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07133990000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "07134000000": {
+   "csc": 6.0,
+   "desc": "Lentils",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 0.0
+  },
+  "08011100000": {
+   "csc": 6.0,
+   "desc": "Desiccated",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "08043000000": {
+   "csc": 6.0,
+   "desc": "Pineapples",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "08134000000": {
+   "csc": 6.0,
+   "desc": "Other fruit",
+   "duty": 15.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09041200000": {
+   "csc": 6.0,
+   "desc": "Crushed or ground",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09042210000": {
+   "csc": 6.0,
+   "desc": "Paprika",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09061100000": {
+   "csc": 6.0,
+   "desc": "Cinnamon (Cinnamomum zeylanicum Blume)",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09083100000": {
+   "csc": 6.0,
+   "desc": "Neither crushed nor ground",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09083200000": {
+   "csc": 6.0,
+   "desc": "Crushed or ground",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09092200000": {
+   "csc": 6.0,
+   "desc": "Crushed or ground",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09093100000": {
+   "csc": 6.0,
+   "desc": "Neither crushed nor ground",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09096100000": {
+   "csc": 6.0,
+   "desc": "Neither crushed nor ground",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09101200000": {
+   "csc": 6.0,
+   "desc": "Crushed or ground",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09103000000": {
+   "csc": 6.0,
+   "desc": "Turmeric (curcuma)",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "09109990000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "10063041000": {
+   "csc": 6.0,
+   "desc": "In packages for retail sale",
+   "duty": 25.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "11061000000": {
+   "csc": 6.0,
+   "desc": "Of the dried leguminous vegetables of heading 07.13",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "12074090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "12075090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "12077090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "15149900000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "15159090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 40.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "15179090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "17049090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 2,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "18061000000": {
+   "csc": 6.0,
+   "desc": "Cocoa powder, containing added sugar or other sweetening matter",
+   "duty": 20.0,
+   "last": "10/9/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "19023000000": {
+   "csc": 6.0,
+   "desc": "Other pasta",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "19059090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "20041090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "20082000000": {
+   "csc": 6.0,
+   "desc": "Pineapples",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "20086010000": {
+   "csc": 6.0,
+   "desc": "Maraschino cherries",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "21012000000": {
+   "csc": 6.0,
+   "desc": "Extracts, essences and concentrates, of tea or mat\u00e9, and preparations with a basis of these extracts, essences, or concentrates or with a basis of tea or mate",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "21032010000": {
+   "csc": 6.0,
+   "desc": "Tomato ketchup",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "21032020000": {
+   "csc": 6.0,
+   "desc": "Other tomato sauces",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "21039020000": {
+   "csc": 6.0,
+   "desc": "Mayonnaise",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "21039090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "22011020300": {
+   "csc": 6.0,
+   "dbl": {
+    "rate": 0.5,
+    "unit": "NMB"
+   },
+   "desc": "Aerated Waters: Packed In Bottles Or Cans (Third Countries - International Region)",
+   "duty": 100.0,
+   "last": "10/9/26",
+   "seen": 1,
+   "units": [
+    "NMB",
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "22019010300": {
+   "csc": 6.0,
+   "dbl": {
+    "rate": 0.5,
+    "unit": "NMB"
+   },
+   "desc": "Ordinary Natural Waters: Packed In Bottles Or Cans (Third Countries- Int'L Region)",
+   "duty": 100.0,
+   "last": "10/9/26",
+   "seen": 3,
+   "units": [
+    "NMB",
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "22021010300": {
+   "csc": 6.0,
+   "dbl": {
+    "rate": 0.5,
+    "unit": "NMB"
+   },
+   "desc": "Aerated Beverages: Packed In Bottles Or Cans (Third Countries- International Region)",
+   "duty": 100.0,
+   "excise": {
+    "kind": "pct",
+    "rate": 20.0
+   },
+   "last": "11/20/26",
+   "seen": 4,
+   "units": [
+    "NMB",
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "22021090900": {
+   "csc": 6.0,
+   "desc": "Other waters packed in Other Containers",
+   "duty": 20.0,
+   "excise": {
+    "kind": "pct",
+    "rate": 20.0
+   },
+   "last": "10/9/26",
+   "seen": 1,
+   "units": [
+    "NMB",
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "22030010200": {
+   "csc": 6.0,
+   "dbl": {
+    "rate": 0.5,
+    "unit": "NMB"
+   },
+   "desc": "Beer (Third Countries- International Region)",
+   "duty": 100.0,
+   "excise": {
+    "kind": "per",
+    "rate": 0.83,
+    "unit": "LTR"
+   },
+   "last": "11/20/26",
+   "seen": 3,
+   "units": [
+    "NMB",
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "22089000100": {
+   "dbl": {
+    "rate": 0.5,
+    "unit": "NMB"
+   },
+   "desc": "CARBONATED SPIRITUOUS BEVERAGES/DRINK :PACKED IN BOTTLES OR CANS",
+   "excise": {
+    "kind": "per",
+    "rate": 7.2,
+    "unit": "LTR"
+   },
+   "seen": 0,
+   "units": [
+    "NMB",
+    "LTR"
+   ]
+  },
+  "22090000000": {
+   "csc": 6.0,
+   "desc": "Vinegar and Substitutes for vinegar obtained from acetic acid",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB",
+    "LTR"
+   ],
+   "vat": 16.0
+  },
+  "34029090900": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "38089130000": {
+   "csc": 6.0,
+   "desc": "Other, put up in forms or packings for retail sale or as preparations or articles",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "38099100000": {
+   "csc": 6.0,
+   "desc": "Of a kind used in the textile or like industries",
+   "duty": 5.0,
+   "last": "10/9/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "39219000000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 15.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "39235010900": {
+   "csc": 6.0,
+   "desc": "Other Lids And Caps",
+   "duty": 15.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "39239090900": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "39241010000": {
+   "csc": 6.0,
+   "desc": "Cups, forks, knives, plates, spoons and tumblers",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "39249010000": {
+   "csc": 6.0,
+   "desc": "Ashtrays, buckets, coat-hangers and dustbins",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "40159090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 10.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "44219990000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "48183020000": {
+   "csc": 6.0,
+   "desc": "Serviettes",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "62171000000": {
+   "csc": 6.0,
+   "desc": "Accessories",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "63071000000": {
+   "csc": 6.0,
+   "desc": "Floor-cloths, dish-cloths, dusters and similar cleaning cloths",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "70071110000": {
+   "csc": 6.0,
+   "desc": "Motor car windscreens",
+   "duty": 10.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB",
+    "MTK"
+   ],
+   "vat": 16.0
+  },
+  "76071900000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "85122000000": {
+   "csc": 6.0,
+   "desc": "OTHER LIGHTING OR VISUAL SIGNALLING EQUIPMENT",
+   "duty": 25.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "87081000000": {
+   "csc": 6.0,
+   "desc": "Bumpers and parts thereof",
+   "duty": 30.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "87087090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 30.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "87088090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 30.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "87089190000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 30.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "87089500000": {
+   "csc": 6.0,
+   "desc": "Safety airbags with inflator system; parts thereof",
+   "duty": 30.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "94012090000": {
+   "csc": 6.0,
+   "desc": "Other seats of a kind used for motor vehicles",
+   "duty": 20.0,
+   "last": "1/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "96039030000": {
+   "csc": 6.0,
+   "desc": "Brooms and mops for sweeping roads and floors",
+   "duty": 20.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  },
+  "96039090000": {
+   "csc": 6.0,
+   "desc": "Other",
+   "duty": 5.0,
+   "last": "11/20/26",
+   "seen": 1,
+   "units": [
+    "NMB"
+   ],
+   "vat": 16.0
+  }
+ }
+}

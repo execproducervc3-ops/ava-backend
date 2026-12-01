@@ -26,13 +26,33 @@ function hsDesc(code) {
   if (!HSD) { try { HSD = JSON.parse(fs.readFileSync(path.join(__dirname, 'greenlane-data', 'hs2022-desc.json'), 'utf8')); } catch (e) { try { HSD = JSON.parse(fs.readFileSync(path.join(process.env.LAMBDA_TASK_ROOT || '', 'netlify/functions/greenlane-data/hs2022-desc.json'), 'utf8')); } catch (e2) { HSD = {}; } } }
   const c = String(code || ''); return { heading: HSD[c.slice(0, 4)] || '', subheading: HSD[c.slice(0, 6)] || '' };
 }
-function line(code) {
-  const t = tariff()[code];
-  if (!t) return null;
-  const h = hsDesc(code);
-  return { code, desc: t.desc || h.subheading || '', hs: [h.heading, h.subheading].filter(Boolean).join(' › '), duty: t.import_duty ?? 0, excise: t.excise, surcharge: t.surcharge, csc: t.csc ?? 6, vat: t.vat ?? 16, epa: t.epa };
+// Facts learned from real ASYCUDA entries (tools/asycuda-learn): ASYCUDA's live tariff is the authority where the
+// published PDF lags (national lines it lacks, changed rates, excise kind, bottle levy, supplementary units).
+let AW = null;
+const awLines = () => AW || (AW = (dataFile('svg-tariff-asycuda.json').lines) || {});
+// Excise kind where no entry has shown it yet: beverages of 2203-2208 are charged per litre, fuels per unit; the rest % of value.
+const SPECIFIC_EXCISE = /^(220[3-8]|2710|2711)/;
+function exciseOf(code, rate, aw) {
+  if (aw && aw.excise) return aw.excise;
+  if (rate == null) return null;
+  if (SPECIFIC_EXCISE.test(code) || (/^2402/.test(code) && rate < 1)) return { kind: 'per', rate, unit: /^22/.test(code) ? 'LTR' : null };
+  return { kind: 'pct', rate };
 }
-function linesUnder(hs6) { return Object.keys(tariff()).filter(k => k.startsWith(hs6)).map(line); }
+function line(code) {
+  const t = tariff()[code], aw = awLines()[code];
+  if (!t && !aw) return null;
+  const h = hsDesc(code), b = t || {}, seen = aw && aw.seen > 0;
+  const duty = seen && aw.duty != null ? aw.duty : (b.import_duty ?? 0), vat = seen && aw.vat != null ? aw.vat : (b.vat ?? 16);
+  const ex = exciseOf(code, aw && aw.excise ? aw.excise.rate : b.excise, aw);
+  const differs = seen && t && ((b.import_duty ?? 0) !== aw.duty || (b.vat ?? 16) !== aw.vat);
+  return { code, desc: (aw && aw.desc) || b.desc || h.subheading || '', hs: [h.heading, h.subheading].filter(Boolean).join(' › '), duty, excise: ex ? ex.rate : null, exciseKind: ex ? ex.kind : null, exciseUnit: ex ? ex.unit : null,
+    surcharge: b.surcharge, csc: seen && aw.csc != null ? aw.csc : (b.csc ?? 6), vat, epa: b.epa, dbl: aw && aw.dbl ? aw.dbl.rate : (BOTTLE_LINE.test(code + ' ' + (b.desc || '')) ? 0.5 : null),
+    units: (aw && aw.units) || ['NMB'], fromAsycuda: !!seen, notInPdf: !t, pdfDuty: differs ? (b.import_duty ?? 0) : undefined, pdfVat: differs ? (b.vat ?? 16) : undefined };
+}
+// Bottle deposit levy (Environmental Levy Act Cap. 427: beer, stout, malt, ale, aerated drinks, juices, water in non-returnable
+// bottles or cans), EC$0.50 a container as ASYCUDA charges it: tariff lines that say bottles or cans, and beer (2203).
+const BOTTLE_LINE = /^2203|^22\d{9} .*bottles or cans/i;
+function linesUnder(hs6) { return [...new Set([...Object.keys(tariff()), ...Object.keys(awLines())])].filter(k => k.startsWith(hs6)).sort().map(line); }
 
 // ------------------------------------------------------------------ store (Netlify Blobs)
 // Strong consistency first; where Netlify can't serve it ("uncachedEdgeURL"), the normal store (catches up within a minute).
@@ -209,11 +229,36 @@ const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') =
 
 // Location of goods codes (box 30): Customs doesn't publish them, so Green Lane learns them from the waybills and manifests it reads.
 // Seeds: KTNCPA and TSHED (Customs' sample manifests), AIACS (a UAT entry). A new code is confirmed once by the broker, then remembered.
-const SEED_LOCATIONS = ['KTNCPA', 'TSHED', 'AIACS'];
+// From Customs' location list (via a broker, Dec 2026) and real entries.
+const LOCATION_NAMES = { TSHED: 'Transit shed, Kingstown', UISAP: 'Union Island airport shed', ACGQN1: 'Queens1 goods at air cargo', AIACS: 'Argyle air cargo shed', AIACS1: 'Argyle air cargo shed (1)',
+  AIPSBG: 'Argyle passenger baggage', BAGRM: 'Baggage room, Kingstown', BEQPE: 'Bequia, Port Elizabeth shed', BEQPF: 'Bequia, Paget Farm', BEQTK: 'Bequia bay tankers', BLATS: 'Blue Lagoon transit shed',
+  CANAP: 'Canouan airport', CANGB: 'Canouan transit shed, Grand Bay', CANOU: 'Canouan transit shed', CANTK: 'Canouan bay tankers', KTNCPA: 'Kingstown / Campden Park port' };
+const SEED_LOCATIONS = Object.keys(LOCATION_NAMES);
 const locCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const knownLocations = (d) => new Set([...SEED_LOCATIONS, ...(d.knownLocations || []).map(locCode)]);
 // the location code this entry confirms (the broker acknowledged it), if it's new
 function locationToLearn(d) { const lc = locCode((d.manifest || {}).location_code); return lc && (d.acks || {})['loc-' + lc] && !knownLocations(d).has(lc) ? lc : null; }
+// Containers and litres on an invoice line, for the bottle levy and per-litre excise. Broker figures win (line.containers, line.litres).
+const VOL = { ml: 0.001, cl: 0.01, l: 1, lt: 1, ltr: 1, litre: 1, liter: 1, litres: 1, liters: 1, oz: 0.0295735, floz: 0.0295735 };
+const SINGLE_UNIT = /^(btl|bottle|bottles|can|cans|ea|each|pc|pcs|piece|unit|units|nmb)$/i;
+const CASE_UNIT = /^(cs|case|cases|ctn|carton|cartons|box|boxes|pk|pack|packs|tray|trays|crate|crates)$/i;
+function packInfo(l) {
+  const q = num(l.quantity), out = { containers: num(l.containers), litres: num(l.litres) };
+  const txt = String(l.description || '').toLowerCase().replace(/fl\.?\s*oz/g, 'floz');
+  const m = txt.match(/(\d+)\s*(?:x|×|\/|\*)\s*(\d+(?:\.\d+)?)\s*(ml|cl|ltr|litres?|liters?|lt|l|floz|oz)\b/) || txt.match(/(\d+(?:\.\d+)?)\s*(ml|cl|ltr|litres?|liters?|lt|l|floz|oz)\b\s*(?:x|×|\*)\s*(\d+)/);
+  let per = null, each = null;
+  if (m && /^\d+$/.test(m[1]) && m[3] && VOL[m[3]]) { per = Number(m[1]); each = Number(m[2]) * VOL[m[3]]; }
+  else if (m && m[2] && VOL[m[2]]) { per = Number(m[3]); each = Number(m[1]) * VOL[m[2]]; }
+  else { const v = txt.match(/(\d+(?:\.\d+)?)\s*(ml|cl|ltr|litres?|liters?|lt|l|floz|oz)\b/); if (v && VOL[v[2]]) each = Number(v[1]) * VOL[v[2]]; const k = txt.match(/(?:(\d+)\s*(?:pk|pack|ct|count)\b|case of (\d+)|(\d+)\s*per case)/); if (k) per = Number(k[1] || k[2] || k[3]); }
+  const unit = String(l.unit || '').trim();
+  if (out.containers === null && q !== null) {
+    if (SINGLE_UNIT.test(unit)) out.containers = q;
+    else if (per) out.containers = q * per;
+    else if (!CASE_UNIT.test(unit) && each) out.containers = q;
+  }
+  if (out.litres === null && out.containers !== null && each) out.litres = Math.round(out.containers * each * 100) / 100;
+  return out;
+}
 function checks(d) {
   // Every amber check can be dealt with: a figure to enter (fix), a line to look at (go), or "Noted" (ack).
   // A noted check turns green and says so; a stop can only be noted where opt.ack says how (e.g. original presented at Customs).
@@ -297,8 +342,10 @@ function checks(d) {
   // No insurance declared: Customs charges 1% of the C&F value (cost of the goods to the port of shipment + freight to St Vincent).
   // Confirmed with a broker, Dec 2026; also the "Auto-Calculation" on Customs' online duty calculator.
   if (!costs.insurance && !['CIF', 'CIP'].includes(term)) {
-    const cf = r2(sub - Math.abs(num(ch.discount) || 0) + costs.internalFreight + costs.externalFreight);
-    costs.insurance = r2(cf * 0.01);
+    // Real SVG entries (Dec 2026) show the base takes in every cost on the entry (freight, inland freight, other costs),
+    // and the 1% is cut down to the cent, not rounded: 2,423.83 -> 24.23, 9,409.50 -> 94.09.
+    const cf = r2(sub - Math.abs(num(ch.discount) || 0) + costs.internalFreight + costs.externalFreight + (costs.otherCost || 0));
+    costs.insurance = Math.floor(cf + 1e-9) / 100;   // 1% of cf, in cents, cut down
     add('check', `No insurance declared: ${costs.insurance.toFixed(2)} added — 1% of the C&F value (${cf.toFixed(2)}), as Customs charges. Enter the real figure if insurance was paid`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' }, ack: 'Use 1% of C&F' });
   }
   if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
@@ -340,8 +387,17 @@ function checks(d) {
   (d.items || []).forEach((it, i) => {
     for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`, { go: 'docs', ack: 'Not needed for these goods' });
     if (it.code && tariff()[it.code] && tariff()[it.code].vat == null) add('check', `Line ${i + 1}: the tariff gives no VAT rate for ${it.code}; 16% is used — confirm`, { go: 'line' + i });
-    if (it.code && line(it.code) && line(it.code).excise && line(it.code).excise < 1) add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${line(it.code).excise} per unit) — not included in the estimate; add it from the quantity`, { go: 'line' + i });
-    else if (it.code && line(it.code) && line(it.code).excise) add('check', `Line ${i + 1}: excise line (${line(it.code).excise}) — confirm how excise is charged on this product`, { go: 'line' + i });
+    const T = it.code && line(it.code), l = ((d.invoice || {}).lines || [])[i] || {};
+    if (T && T.pdfDuty !== undefined) add('check', `Line ${i + 1}: ASYCUDA charges ${T.duty}% duty${T.vat !== T.pdfVat ? ` and ${T.vat}% VAT` : ''} on ${it.code} (seen on a real entry); the published tariff says ${T.pdfDuty}%${T.vat !== T.pdfVat ? ` and ${T.pdfVat}% VAT` : ''}. Green Lane uses ASYCUDA's`, { id: 'awrate' + i, ack: 'Noted' });
+    if (T && (T.exciseKind === 'per' || T.dbl)) {
+      const p = packInfo(l);
+      if (T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres === null) add('stop', `Line ${i + 1}: excise on ${it.code} is EC$${T.excise} a litre — enter the total litres (e.g. 48 × 330 ml = 15.84)`, { fix: { path: `invoice.lines.${i}.litres`, label: 'Total litres' }, go: 'line' + i });
+      else if (T.exciseKind === 'per' && T.exciseUnit === 'LTR') add('ok', `Line ${i + 1}: excise ${T.excise}/litre on ${p.litres} litres`);
+      if (T.dbl && p.containers === null) add('stop', `Line ${i + 1}: bottle deposit levy (EC$${T.dbl} a bottle or can) — enter the number of bottles or cans`, { fix: { path: `invoice.lines.${i}.containers`, label: 'Bottles or cans' }, go: 'line' + i });
+      else if (T.dbl) add('ok', `Line ${i + 1}: bottle deposit levy on ${p.containers} bottles or cans`);
+    }
+    if (T && T.exciseKind === 'per' && T.exciseUnit !== 'LTR') add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${T.excise} per unit) — not in the estimate; ASYCUDA adds it from the quantity`, { go: 'line' + i, ack: 'Noted' });
+    if (T && T.exciseKind === 'pct' && /^87/.test(it.code)) add('check', `Line ${i + 1}: vehicle excise depends on engine size, age and fuel — check the rate against Customs' vehicle calculator`, { go: 'line' + i, ack: 'Checked' });
     if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`, { go: 'line' + i });
     if (it.questions && it.questions.length && it.source === 'suggested') add('check', `Line ${i + 1} has ${it.questions.length === 1 ? 'a question' : it.questions.length + ' questions'} that could change the tariff line`, { go: 'line' + i });
   });
@@ -352,7 +408,10 @@ function checks(d) {
   // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
   lines.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
-    if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) if a CARICOM invoice or certificate of origin is presented; CSC and VAT are still payable`, { id: 'pref' + i, ack: 'Claim CARICOM preference' });
+    // Some headings (waters, aerated drinks, beer) have their own CARICOM lines - "(Mdc's)" at 70% - instead of a 0% preference
+    const mdc = CARICOM.has(o) && it.code && linesUnder(it.code.slice(0, 8)).find(x => x && /mdc/i.test(x.desc) && x.code !== it.code);
+    if (mdc) add('check', `Line ${i + 1}: origin ${o} is CARICOM, and this heading has its own CARICOM line: ${mdc.code} (${mdc.desc}, ${mdc.duty}% duty) — use it with a certificate of origin`, { id: 'mdc' + i, go: 'line' + i, ack: 'Keep this line' });
+    else if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) if a CARICOM invoice or certificate of origin is presented; CSC and VAT are still payable`, { id: 'pref' + i, ack: 'Claim CARICOM preference' });
     else if (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty) add('check', `Line ${i + 1}: origin ${o} is EU — EPA rate ${T.epa}% instead of ${T.duty}% with an EUR.1 or origin declaration`, { id: 'pref' + i, ack: 'Claim EPA rate' });
   });
   return { checks: out, costs };
@@ -404,6 +463,15 @@ const pkgCode = (p) => { const raw = String(p || '').trim(), up = raw.toUpperCas
   const x = raw.toLowerCase(); if (!x) return undefined;
   for (const [re, c] of [[/pallet|skid|plt/, 'PX'], [/carton|ctn/, 'CT'], [/\bbox|boxes|bx\b/, 'BX'], [/crate/, 'CR'], [/case/, 'CS'], [/drum/, 'DR'], [/barrel/, 'BA'], [/sack/, 'SA'], [/bag/, 'BG'], [/bale/, 'BL'], [/bundle/, 'BE'], [/roll/, 'RO'], [/envelope|env\b/, 'EN'], [/parcel/, 'PC'], [/packet/, 'PA'], [/pail|bucket/, 'PL'], [/tin\b|tins/, 'TN'], [/can\b|cans/, 'CA'], [/bottle/, 'BO'], [/jar/, 'JR'], [/tank/, 'TK'], [/container/, 'CN'], [/unit|piece|pcs|each/, 'UN'], [/unpacked|loose/, 'NE']]) if (re.test(x)) return c;
   return 'PK'; };
+// Box 44 documents as SVG entries list them (codes seen on real entries, Dec 2026), on the first item.
+const awDate = (x) => { const m = String(x || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[2]}/${+m[3]}/${m[1].slice(2)}` : undefined; };
+function attachedDocs(d) {
+  const inv = d.invoice || {}, t = d.transport || {}, out = [];
+  if (inv.number) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(inv.number).slice(0, 35), date: awDate(inv.date) });
+  if (t.number) out.push(t.kind === 'bl' ? { code: 'BL10', name: 'BILL OF LADING COPY', reference: String(t.number).slice(0, 35) } : { code: 'BL07', name: 'AIR WAY BILL COPY', reference: String(t.number).slice(0, 35) });
+  for (const p of d.permits || []) if (p.number && /animal|livestock|poultry|chick/i.test(`${p.type} ${JSON.stringify(p.goods || [])}`)) out.push({ code: 'PM13', name: 'PERMIT TO IMPORT ANIMALS', reference: String(p.number).slice(0, 35), date: awDate(p.issued) });
+  return out;
+}
 function toEntry(d, costs) {
   const inv = d.invoice || {}, t = d.transport || {}, W = itemWeights(d);
   const air = t.kind !== 'bl';
@@ -421,14 +489,19 @@ function toEntry(d, costs) {
     items: (inv.lines || []).map((l, i) => {
       const it = (d.items || [])[i] || {}; const T = line(it.code) || {};
       return {
+        documents: i === 0 ? attachedDocs(d) : undefined,
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
         price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
         packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : pkgCode(t.packaging), kindName: t.packaging || undefined, marks: i === 0 ? ((d.manifest || {}).marks || undefined) : undefined },
-        supUnits: { code: 'NMB', qty: num(l.quantity) || 0 },
+        ...(() => { const p = packInfo(l), bev = T.dbl || T.exciseKind === 'per'; const nmb = bev && p.containers !== null ? p.containers : (num(l.quantity) || 0);
+          const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : null }));
+          return { supUnits: list[0], supUnitsList: list,
+            exciseSpecific: T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres !== null ? { rate: T.excise, qty: p.litres, unit: 'LTR' } : undefined,
+            bottleLevy: T.dbl && p.containers !== null ? { rate: T.dbl, qty: p.containers } : undefined }; })(),
         dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.duty || 0)) / 100,
         preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 'CARICOM' : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
-        exciseRate: T.excise && T.excise >= 1 ? T.excise / 100 : undefined,
+        exciseRate: T.exciseKind === 'pct' && T.excise ? T.excise / 100 : undefined,
       };
     }),
   };
@@ -575,4 +648,4 @@ const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' 
 const searchText = (r) => { const head = (String(r.description).match(/^\s*(\w+:)/) || [])[1]; const raw = `${r.code} ${r.cpc}${r.add} ${r.description} ${head ? ABBR[head.toLowerCase()] || '' : ''} ${r.relief_text} ${r.regime} ${r.route}`.replace(/\bi\.?\s?duty\b|\bimp\.?\s?duty\b|\bicd\b/gi, 'import duty');
   return ' ' + raw.toLowerCase().replace(/[.,;:()&\/-]/g, ' ').split(/\s+/).map(stem).join(' ') + ' '; };
 const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
-module.exports = { locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

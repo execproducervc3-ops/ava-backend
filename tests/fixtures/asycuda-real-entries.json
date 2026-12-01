@@ -1,0 +1,1812 @@
+{
+ "_note": "Real SVG ASYCUDA import entries (Dec 2026), reduced to codes and figures only: no names, TINs or references.",
+ "entries": [
+  {
+   "label": "drinks, TTD, sea",
+   "currency": "TTD",
+   "rate": 0.4313,
+   "terms": "FOB",
+   "invoice": 2228.0,
+   "costs": {
+    "Gs_external_freight": {
+     "nat": 217.36,
+     "foreign": 80.0,
+     "cur": "USD",
+     "rate": 2.717
+    },
+    "Gs_internal_freight": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    },
+    "Gs_insurance": {
+     "nat": 11.78,
+     "foreign": 11.78,
+     "cur": "XCD",
+     "rate": 1.0
+    },
+    "Gs_other_cost": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    },
+    "Gs_deduction": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    }
+   },
+   "totalTaxes": 1921.95,
+   "items": [
+    {
+     "code": "04069000900",
+     "price": 280.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 149.55,
+     "taxes": {
+      "ICD": 7.48,
+      "CSC": 8.97,
+      "VAT": 26.56
+     },
+     "total": 43.01
+    },
+    {
+     "code": "22021090900",
+     "price": 108.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 72.0,
+     "ltr": 14.47,
+     "cif": 57.69,
+     "taxes": {
+      "ICD": 11.54,
+      "EXT": 11.54,
+      "CSC": 3.46,
+      "VAT": 13.48
+     },
+     "total": 40.02
+    },
+    {
+     "code": "18061000000",
+     "price": 225.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 5.0,
+     "ltr": null,
+     "cif": 120.18,
+     "taxes": {
+      "ICD": 24.04,
+      "CSC": 7.21,
+      "VAT": 24.23
+     },
+     "total": 55.48
+    },
+    {
+     "code": "04032000000",
+     "price": 150.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 80.13,
+     "taxes": {
+      "ICD": 16.03,
+      "CSC": 4.81,
+      "VAT": 16.16
+     },
+     "total": 37.0
+    },
+    {
+     "code": "22089000100",
+     "price": 210.0,
+     "origin": "JM",
+     "pref": "MDC",
+     "nmb": 48.0,
+     "ltr": 13.2,
+     "cif": 112.17,
+     "taxes": {
+      "ICD": 33.65,
+      "EXT": 95.04,
+      "CSC": 6.73,
+      "VAT": 39.61,
+      "DBL": 24.0
+     },
+     "total": 199.03
+    },
+    {
+     "code": "22030010200",
+     "price": 190.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 48.0,
+     "ltr": 12.0,
+     "cif": 101.48,
+     "taxes": {
+      "ICD": 101.48,
+      "EXT": 9.96,
+      "CSC": 6.09,
+      "VAT": 35.04,
+      "DBL": 24.0
+     },
+     "total": 176.57
+    },
+    {
+     "code": "22021010300",
+     "price": 125.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 120.0,
+     "ltr": 70.97,
+     "cif": 66.77,
+     "taxes": {
+      "ICD": 66.77,
+      "EXT": 13.35,
+      "CSC": 4.01,
+      "VAT": 24.14,
+      "DBL": 60.0
+     },
+     "total": 168.27
+    },
+    {
+     "code": "22021010300",
+     "price": 125.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 120.0,
+     "ltr": 70.97,
+     "cif": 66.77,
+     "taxes": {
+      "ICD": 66.77,
+      "EXT": 13.35,
+      "CSC": 4.01,
+      "VAT": 24.14,
+      "DBL": 60.0
+     },
+     "total": 168.27
+    },
+    {
+     "code": "22019010300",
+     "price": 300.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 600.0,
+     "ltr": 246.0,
+     "cif": 160.24,
+     "taxes": {
+      "ICD": 160.24,
+      "CSC": 9.61,
+      "VAT": 52.81,
+      "DBL": 300.0
+     },
+     "total": 522.66
+    },
+    {
+     "code": "22019010300",
+     "price": 75.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 120.0,
+     "ltr": 60.0,
+     "cif": 40.06,
+     "taxes": {
+      "ICD": 40.06,
+      "CSC": 2.4,
+      "VAT": 13.2,
+      "DBL": 60.0
+     },
+     "total": 115.66
+    },
+    {
+     "code": "22019010300",
+     "price": 125.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 60.0,
+     "ltr": 90.0,
+     "cif": 66.77,
+     "taxes": {
+      "ICD": 66.77,
+      "CSC": 4.01,
+      "VAT": 22.01,
+      "DBL": 30.0
+     },
+     "total": 122.79
+    },
+    {
+     "code": "22011020300",
+     "price": 280.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 120.0,
+     "ltr": 60.0,
+     "cif": 149.55,
+     "taxes": {
+      "ICD": 149.55,
+      "CSC": 8.97,
+      "VAT": 49.29,
+      "DBL": 60.0
+     },
+     "total": 267.81
+    },
+    {
+     "code": "38099100000",
+     "price": 35.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 18.71,
+     "taxes": {
+      "ICD": 0.94,
+      "CSC": 1.12,
+      "VAT": 3.32
+     },
+     "total": 5.38
+    }
+   ]
+  },
+  {
+   "label": "live chicks, BBD, air",
+   "currency": "BBD",
+   "rate": 1.3568,
+   "terms": "FOB",
+   "invoice": 341.0,
+   "costs": {
+    "Gs_external_freight": {
+     "nat": 719.69,
+     "foreign": 530.43,
+     "cur": "BBD",
+     "rate": 1.3568
+    },
+    "Gs_internal_freight": {
+     "nat": 725.89,
+     "foreign": 535.0,
+     "cur": "BBD",
+     "rate": 1.3568
+    },
+    "Gs_insurance": {
+     "nat": 24.23,
+     "foreign": 24.23,
+     "cur": "XCD",
+     "rate": 1.0
+    },
+    "Gs_other_cost": {
+     "nat": 515.58,
+     "foreign": 380.0,
+     "cur": "BBD",
+     "rate": 1.3568
+    },
+    "Gs_deduction": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    }
+   },
+   "totalTaxes": 1697.96,
+   "items": [
+    {
+     "code": "01051120000",
+     "price": 121.0,
+     "origin": "BB",
+     "pref": null,
+     "nmb": 50.0,
+     "ltr": null,
+     "cif": 868.67,
+     "taxes": {
+      "ICD": 347.47,
+      "CSC": 52.12,
+      "VAT": 202.92
+     },
+     "total": 602.51
+    },
+    {
+     "code": "01051220000",
+     "price": 220.0,
+     "origin": "BB",
+     "pref": null,
+     "nmb": 22.0,
+     "ltr": null,
+     "cif": 1579.38,
+     "taxes": {
+      "ICD": 631.75,
+      "CSC": 94.76,
+      "VAT": 368.94
+     },
+     "total": 1095.45
+    }
+   ]
+  },
+  {
+   "label": "groceries 85 lines, TTD, sea",
+   "currency": "TTD",
+   "rate": 0.432,
+   "terms": "FOB",
+   "invoice": 9209.5,
+   "costs": {
+    "Gs_external_freight": {
+     "nat": 86.4,
+     "foreign": 200.0,
+     "cur": "TTD",
+     "rate": 0.432
+    },
+    "Gs_internal_freight": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    },
+    "Gs_insurance": {
+     "nat": 40.65,
+     "foreign": 94.09,
+     "cur": "TTD",
+     "rate": 0.432
+    },
+    "Gs_other_cost": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    },
+    "Gs_deduction": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    }
+   },
+   "totalTaxes": 2511.53,
+   "items": [
+    {
+     "code": "07069010000",
+     "price": 40.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 17.84,
+     "taxes": {
+      "ICD": 7.14,
+      "CSC": 1.07,
+      "VAT": 4.17
+     },
+     "total": 12.38
+    },
+    {
+     "code": "07082020000",
+     "price": 30.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 13.37,
+     "taxes": {
+      "ICD": 5.35,
+      "CSC": 0.8,
+      "VAT": 3.12
+     },
+     "total": 9.27
+    },
+    {
+     "code": "07049010000",
+     "price": 95.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 3.0,
+     "ltr": null,
+     "cif": 42.35,
+     "taxes": {
+      "ICD": 16.94,
+      "CSC": 2.54,
+      "VAT": 9.89
+     },
+     "total": 29.37
+    },
+    {
+     "code": "07061010000",
+     "price": 65.0,
+     "origin": "CR",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 28.98,
+     "taxes": {
+      "ICD": 11.59,
+      "CSC": 1.74,
+      "VAT": 6.77
+     },
+     "total": 20.1
+    },
+    {
+     "code": "07094000000",
+     "price": 12.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 5.34,
+     "taxes": {
+      "ICD": 2.14,
+      "CSC": 0.32,
+      "VAT": 1.25
+     },
+     "total": 3.71
+    },
+    {
+     "code": "07070010000",
+     "price": 60.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 20.0,
+     "ltr": null,
+     "cif": 26.74,
+     "taxes": {
+      "ICD": 10.7,
+      "CSC": 1.6,
+      "VAT": 6.25
+     },
+     "total": 18.55
+    },
+    {
+     "code": "07093000000",
+     "price": 15.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 6.68,
+     "taxes": {
+      "ICD": 2.67,
+      "CSC": 0.4,
+      "VAT": 1.56
+     },
+     "total": 4.63
+    },
+    {
+     "code": "07032000000",
+     "price": 320.0,
+     "origin": "CA",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 142.65,
+     "taxes": {
+      "CSC": 8.56,
+      "VAT": 0.0
+     },
+     "total": 8.56
+    },
+    {
+     "code": "07099920000",
+     "price": 50.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 100.0,
+     "ltr": null,
+     "cif": 22.29,
+     "taxes": {
+      "ICD": 8.92,
+      "CSC": 1.34,
+      "VAT": 5.21
+     },
+     "total": 15.47
+    },
+    {
+     "code": "07031010000",
+     "price": 300.0,
+     "origin": "CA",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 133.74,
+     "taxes": {
+      "ICD": 53.5,
+      "CSC": 8.02,
+      "VAT": 0.0
+     },
+     "total": 61.52
+    },
+    {
+     "code": "07096090000",
+     "price": 90.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 40.12,
+     "taxes": {
+      "ICD": 16.05,
+      "CSC": 2.41,
+      "VAT": 9.37
+     },
+     "total": 27.83
+    },
+    {
+     "code": "08043000000",
+     "price": 45.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 15.0,
+     "ltr": null,
+     "cif": 20.06,
+     "taxes": {
+      "ICD": 8.02,
+      "CSC": 1.2,
+      "VAT": 4.68
+     },
+     "total": 13.9
+    },
+    {
+     "code": "07019000000",
+     "price": 240.0,
+     "origin": "CA",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 106.99,
+     "taxes": {
+      "ICD": 21.4,
+      "CSC": 6.42,
+      "VAT": 21.57
+     },
+     "total": 49.39
+    },
+    {
+     "code": "07099310000",
+     "price": 40.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 20.0,
+     "ltr": null,
+     "cif": 17.84,
+     "taxes": {
+      "ICD": 7.14,
+      "CSC": 1.07,
+      "VAT": 4.17
+     },
+     "total": 12.38
+    },
+    {
+     "code": "07099990000",
+     "price": 100.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 26.0,
+     "ltr": null,
+     "cif": 44.58,
+     "taxes": {
+      "ICD": 17.83,
+      "CSC": 2.67,
+      "VAT": 10.41
+     },
+     "total": 30.91
+    },
+    {
+     "code": "07096010000",
+     "price": 60.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 20.0,
+     "ltr": null,
+     "cif": 26.74,
+     "taxes": {
+      "ICD": 10.7,
+      "CSC": 1.6,
+      "VAT": 6.25
+     },
+     "total": 18.55
+    },
+    {
+     "code": "07020000000",
+     "price": 10.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 5.0,
+     "ltr": null,
+     "cif": 4.46,
+     "taxes": {
+      "ICD": 1.78,
+      "CSC": 0.27,
+      "VAT": 1.04
+     },
+     "total": 3.09
+    },
+    {
+     "code": "21032020000",
+     "price": 100.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 44.58,
+     "taxes": {
+      "ICD": 8.92,
+      "CSC": 2.67,
+      "VAT": 8.99
+     },
+     "total": 20.58
+    },
+    {
+     "code": "19059090000",
+     "price": 50.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 22.29,
+     "taxes": {
+      "ICD": 4.46,
+      "CSC": 1.34,
+      "VAT": 4.49
+     },
+     "total": 10.29
+    },
+    {
+     "code": "21032010000",
+     "price": 180.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 80.24,
+     "taxes": {
+      "ICD": 16.05,
+      "CSC": 4.81,
+      "VAT": 16.18
+     },
+     "total": 37.04
+    },
+    {
+     "code": "04022100100",
+     "price": 85.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 37.9,
+     "taxes": {
+      "CSC": 2.27,
+      "VAT": 0.0
+     },
+     "total": 2.27
+    },
+    {
+     "code": "20082000000",
+     "price": 64.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 28.53,
+     "taxes": {
+      "ICD": 5.71,
+      "CSC": 1.71,
+      "VAT": 5.75
+     },
+     "total": 13.17
+    },
+    {
+     "code": "19023000000",
+     "price": 180.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 80.24,
+     "taxes": {
+      "ICD": 16.05,
+      "CSC": 4.81,
+      "VAT": 16.18
+     },
+     "total": 37.04
+    },
+    {
+     "code": "10063041000",
+     "price": 685.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 9.0,
+     "ltr": null,
+     "cif": 305.37,
+     "taxes": {
+      "ICD": 76.34,
+      "CSC": 18.32,
+      "VAT": 64.0
+     },
+     "total": 158.66
+    },
+    {
+     "code": "11061000000",
+     "price": 24.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 10.7,
+     "taxes": {
+      "ICD": 0.54,
+      "CSC": 0.64,
+      "VAT": 1.9
+     },
+     "total": 3.08
+    },
+    {
+     "code": "21012000000",
+     "price": 88.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 39.24,
+     "taxes": {
+      "ICD": 7.85,
+      "CSC": 2.35,
+      "VAT": 7.91
+     },
+     "total": 18.11
+    },
+    {
+     "code": "12074090000",
+     "price": 25.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 11.14,
+     "taxes": {
+      "ICD": 0.56,
+      "CSC": 0.67,
+      "VAT": 1.98
+     },
+     "total": 3.21
+    },
+    {
+     "code": "15159090000",
+     "price": 380.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": null,
+     "ltr": 68.0,
+     "cif": 169.4,
+     "taxes": {
+      "ICD": 67.76,
+      "CSC": 10.16,
+      "VAT": 39.57
+     },
+     "total": 117.49
+    },
+    {
+     "code": "08011100000",
+     "price": 40.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 10.0,
+     "ltr": null,
+     "cif": 17.84,
+     "taxes": {
+      "ICD": 7.14,
+      "CSC": 1.07,
+      "VAT": 4.17
+     },
+     "total": 12.38
+    },
+    {
+     "code": "09042210000",
+     "price": 14.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 6.24,
+     "taxes": {
+      "ICD": 0.31,
+      "CSC": 0.37,
+      "VAT": 1.11
+     },
+     "total": 1.79
+    },
+    {
+     "code": "09083200000",
+     "price": 11.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 4.9,
+     "taxes": {
+      "ICD": 0.25,
+      "CSC": 0.29,
+      "VAT": 0.87
+     },
+     "total": 1.41
+    },
+    {
+     "code": "09109990000",
+     "price": 8.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 3.56,
+     "taxes": {
+      "ICD": 0.18,
+      "CSC": 0.21,
+      "VAT": 0.63
+     },
+     "total": 1.02
+    },
+    {
+     "code": "09092200000",
+     "price": 30.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 5.0,
+     "ltr": null,
+     "cif": 13.37,
+     "taxes": {
+      "ICD": 0.67,
+      "CSC": 0.8,
+      "VAT": 2.37
+     },
+     "total": 3.84
+    },
+    {
+     "code": "09093100000",
+     "price": 10.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 4.46,
+     "taxes": {
+      "ICD": 0.22,
+      "CSC": 0.27,
+      "VAT": 0.79
+     },
+     "total": 1.28
+    },
+    {
+     "code": "09096100000",
+     "price": 8.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 3.56,
+     "taxes": {
+      "ICD": 0.18,
+      "CSC": 0.21,
+      "VAT": 0.63
+     },
+     "total": 1.02
+    },
+    {
+     "code": "12077090000",
+     "price": 80.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 10.0,
+     "ltr": null,
+     "cif": 35.66,
+     "taxes": {
+      "ICD": 1.78,
+      "CSC": 2.14,
+      "VAT": 6.33
+     },
+     "total": 10.25
+    },
+    {
+     "code": "07133990000",
+     "price": 40.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 10.0,
+     "ltr": null,
+     "cif": 17.84,
+     "taxes": {
+      "ICD": 0.89,
+      "CSC": 1.07,
+      "VAT": 3.17
+     },
+     "total": 5.13
+    },
+    {
+     "code": "09061100000",
+     "price": 25.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 11.14,
+     "taxes": {
+      "ICD": 4.46,
+      "CSC": 0.67,
+      "VAT": 2.6
+     },
+     "total": 7.73
+    },
+    {
+     "code": "12075090000",
+     "price": 30.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 13.37,
+     "taxes": {
+      "ICD": 0.67,
+      "CSC": 0.8,
+      "VAT": 2.37
+     },
+     "total": 3.84
+    },
+    {
+     "code": "09101200000",
+     "price": 10.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 4.46,
+     "taxes": {
+      "ICD": 1.78,
+      "CSC": 0.27,
+      "VAT": 1.04
+     },
+     "total": 3.09
+    },
+    {
+     "code": "09041200000",
+     "price": 10.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 4.46,
+     "taxes": {
+      "ICD": 1.78,
+      "CSC": 0.27,
+      "VAT": 1.04
+     },
+     "total": 3.09
+    },
+    {
+     "code": "09083100000",
+     "price": 25.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 11.14,
+     "taxes": {
+      "ICD": 0.56,
+      "CSC": 0.67,
+      "VAT": 1.98
+     },
+     "total": 3.21
+    },
+    {
+     "code": "08134000000",
+     "price": 90.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 40.12,
+     "taxes": {
+      "ICD": 6.02,
+      "CSC": 2.41,
+      "VAT": 7.77
+     },
+     "total": 16.2
+    },
+    {
+     "code": "07133910000",
+     "price": 25.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 10.0,
+     "ltr": null,
+     "cif": 11.14,
+     "taxes": {
+      "ICD": 1.67,
+      "CSC": 0.67,
+      "VAT": 2.16
+     },
+     "total": 4.5
+    },
+    {
+     "code": "15149900000",
+     "price": 130.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": null,
+     "ltr": 16.8,
+     "cif": 57.95,
+     "taxes": {
+      "ICD": 23.18,
+      "CSC": 3.48,
+      "VAT": 13.54
+     },
+     "total": 40.2
+    },
+    {
+     "code": "22090000000",
+     "price": 50.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": 30.28,
+     "cif": 22.29,
+     "taxes": {
+      "ICD": 4.46,
+      "CSC": 1.34,
+      "VAT": 4.49
+     },
+     "total": 10.29
+    },
+    {
+     "code": "04069000900",
+     "price": 720.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 16.0,
+     "ltr": null,
+     "cif": 320.98,
+     "taxes": {
+      "ICD": 16.05,
+      "CSC": 19.26,
+      "VAT": 57.01
+     },
+     "total": 92.32
+    },
+    {
+     "code": "07134000000",
+     "price": 20.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 10.0,
+     "ltr": null,
+     "cif": 8.92,
+     "taxes": {
+      "ICD": 0.45,
+      "CSC": 0.54,
+      "VAT": 0.0
+     },
+     "total": 0.99
+    },
+    {
+     "code": "21039090000",
+     "price": 110.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 49.03,
+     "taxes": {
+      "ICD": 9.81,
+      "CSC": 2.94,
+      "VAT": 9.88
+     },
+     "total": 22.63
+    },
+    {
+     "code": "07109090000",
+     "price": 80.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 35.66,
+     "taxes": {
+      "ICD": 14.26,
+      "CSC": 2.14,
+      "VAT": 8.33
+     },
+     "total": 24.73
+    },
+    {
+     "code": "07102190000",
+     "price": 85.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 37.9,
+     "taxes": {
+      "ICD": 15.16,
+      "CSC": 2.27,
+      "VAT": 8.85
+     },
+     "total": 26.28
+    },
+    {
+     "code": "07103090000",
+     "price": 85.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 37.9,
+     "taxes": {
+      "ICD": 15.16,
+      "CSC": 2.27,
+      "VAT": 8.85
+     },
+     "total": 26.28
+    },
+    {
+     "code": "07104090000",
+     "price": 85.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 37.9,
+     "taxes": {
+      "ICD": 15.16,
+      "CSC": 2.27,
+      "VAT": 8.85
+     },
+     "total": 26.28
+    },
+    {
+     "code": "20041090000",
+     "price": 65.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 28.98,
+     "taxes": {
+      "ICD": 5.8,
+      "CSC": 1.74,
+      "VAT": 5.84
+     },
+     "total": 13.38
+    },
+    {
+     "code": "20086010000",
+     "price": 85.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 37.9,
+     "taxes": {
+      "ICD": 7.58,
+      "CSC": 2.27,
+      "VAT": 7.64
+     },
+     "total": 17.49
+    },
+    {
+     "code": "15179090000",
+     "price": 52.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 23.18,
+     "taxes": {
+      "ICD": 4.64,
+      "CSC": 1.39,
+      "VAT": 4.67
+     },
+     "total": 10.7
+    },
+    {
+     "code": "76071900000",
+     "price": 85.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 37.9,
+     "taxes": {
+      "ICD": 1.9,
+      "CSC": 2.27,
+      "VAT": 6.73
+     },
+     "total": 10.9
+    },
+    {
+     "code": "39219000000",
+     "price": 130.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 57.95,
+     "taxes": {
+      "ICD": 8.69,
+      "CSC": 3.48,
+      "VAT": 11.22
+     },
+     "total": 23.39
+    },
+    {
+     "code": "34029090900",
+     "price": 355.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 5.0,
+     "ltr": null,
+     "cif": 158.26,
+     "taxes": {
+      "ICD": 31.65,
+      "CSC": 9.5,
+      "VAT": 31.91
+     },
+     "total": 73.06
+    },
+    {
+     "code": "39239090900",
+     "price": 240.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 106.99,
+     "taxes": {
+      "ICD": 5.35,
+      "CSC": 6.42,
+      "VAT": 19.0
+     },
+     "total": 30.77
+    },
+    {
+     "code": "03061900000",
+     "price": 240.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 106.99,
+     "taxes": {
+      "ICD": 42.8,
+      "CSC": 6.42,
+      "VAT": 24.99
+     },
+     "total": 74.21
+    },
+    {
+     "code": "03031300000",
+     "price": 195.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 86.93,
+     "taxes": {
+      "ICD": 34.77,
+      "CSC": 5.22,
+      "VAT": 20.31
+     },
+     "total": 60.3
+    },
+    {
+     "code": "07133310000",
+     "price": 62.5,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 25.0,
+     "ltr": null,
+     "cif": 27.87,
+     "taxes": {
+      "ICD": 11.15,
+      "CSC": 1.67,
+      "VAT": 6.51
+     },
+     "total": 19.33
+    },
+    {
+     "code": "09103000000",
+     "price": 17.5,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 5.0,
+     "ltr": null,
+     "cif": 7.8,
+     "taxes": {
+      "ICD": 3.12,
+      "CSC": 0.47,
+      "VAT": 1.82
+     },
+     "total": 5.41
+    },
+    {
+     "code": "21039020000",
+     "price": 95.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 42.35,
+     "taxes": {
+      "ICD": 8.47,
+      "CSC": 2.54,
+      "VAT": 8.54
+     },
+     "total": 19.55
+    },
+    {
+     "code": "17049090000",
+     "price": 112.5,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 150.0,
+     "ltr": null,
+     "cif": 50.15,
+     "taxes": {
+      "ICD": 10.03,
+      "CSC": 3.01,
+      "VAT": 10.11
+     },
+     "total": 23.15
+    },
+    {
+     "code": "07131020000",
+     "price": 95.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 42.35,
+     "taxes": {
+      "ICD": 2.12,
+      "CSC": 2.54,
+      "VAT": 7.52
+     },
+     "total": 12.18
+    },
+    {
+     "code": "07132000000",
+     "price": 125.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 55.72,
+     "taxes": {
+      "ICD": 2.79,
+      "CSC": 3.34,
+      "VAT": 9.9
+     },
+     "total": 16.03
+    },
+    {
+     "code": "39241010000",
+     "price": 310.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 4.0,
+     "ltr": null,
+     "cif": 138.2,
+     "taxes": {
+      "ICD": 27.64,
+      "CSC": 8.29,
+      "VAT": 27.86
+     },
+     "total": 63.79
+    },
+    {
+     "code": "39235010900",
+     "price": 225.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 3.0,
+     "ltr": null,
+     "cif": 100.3,
+     "taxes": {
+      "ICD": 15.05,
+      "CSC": 6.02,
+      "VAT": 19.42
+     },
+     "total": 40.49
+    },
+    {
+     "code": "39249010000",
+     "price": 50.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 22.29,
+     "taxes": {
+      "ICD": 4.46,
+      "CSC": 1.34,
+      "VAT": 4.49
+     },
+     "total": 10.29
+    },
+    {
+     "code": "96039030000",
+     "price": 60.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 26.74,
+     "taxes": {
+      "ICD": 5.35,
+      "CSC": 1.6,
+      "VAT": 5.39
+     },
+     "total": 12.34
+    },
+    {
+     "code": "17049090000",
+     "price": 72.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 32.09,
+     "taxes": {
+      "ICD": 6.42,
+      "CSC": 1.93,
+      "VAT": 6.47
+     },
+     "total": 14.82
+    },
+    {
+     "code": "40159090000",
+     "price": 90.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 40.12,
+     "taxes": {
+      "ICD": 4.01,
+      "CSC": 2.41,
+      "VAT": 7.45
+     },
+     "total": 13.87
+    },
+    {
+     "code": "38089130000",
+     "price": 60.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 6.0,
+     "ltr": null,
+     "cif": 26.74,
+     "taxes": {
+      "ICD": 5.35,
+      "CSC": 1.6,
+      "VAT": 5.39
+     },
+     "total": 12.34
+    },
+    {
+     "code": "44219990000",
+     "price": 20.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 8.92,
+     "taxes": {
+      "ICD": 1.78,
+      "CSC": 0.54,
+      "VAT": 1.8
+     },
+     "total": 4.12
+    },
+    {
+     "code": "48183020000",
+     "price": 50.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 22.29,
+     "taxes": {
+      "ICD": 4.46,
+      "CSC": 1.34,
+      "VAT": 4.49
+     },
+     "total": 10.29
+    },
+    {
+     "code": "96039090000",
+     "price": 30.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 13.37,
+     "taxes": {
+      "ICD": 0.67,
+      "CSC": 0.8,
+      "VAT": 2.37
+     },
+     "total": 3.84
+    },
+    {
+     "code": "63071000000",
+     "price": 55.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 24.51,
+     "taxes": {
+      "ICD": 4.9,
+      "CSC": 1.47,
+      "VAT": 4.94
+     },
+     "total": 11.31
+    },
+    {
+     "code": "04032000000",
+     "price": 99.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 44.14,
+     "taxes": {
+      "ICD": 8.83,
+      "CSC": 2.65,
+      "VAT": 8.9
+     },
+     "total": 20.38
+    },
+    {
+     "code": "62171000000",
+     "price": 35.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 15.61,
+     "taxes": {
+      "ICD": 3.12,
+      "CSC": 0.94,
+      "VAT": 3.15
+     },
+     "total": 7.21
+    },
+    {
+     "code": "22021010300",
+     "price": 240.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 144.0,
+     "ltr": 47.52,
+     "cif": 106.99,
+     "taxes": {
+      "ICD": 106.99,
+      "EXT": 21.4,
+      "CSC": 6.42,
+      "VAT": 38.69,
+      "DBL": 72.0
+     },
+     "total": 245.5
+    },
+    {
+     "code": "22021010300",
+     "price": 330.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 144.0,
+     "ltr": 85.1,
+     "cif": 147.12,
+     "taxes": {
+      "ICD": 147.12,
+      "EXT": 29.42,
+      "CSC": 8.83,
+      "VAT": 53.2,
+      "DBL": 72.0
+     },
+     "total": 310.57
+    },
+    {
+     "code": "22030010200",
+     "price": 155.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 24.0,
+     "ltr": 7.92,
+     "cif": 69.1,
+     "taxes": {
+      "ICD": 69.1,
+      "EXT": 6.57,
+      "CSC": 4.15,
+      "VAT": 23.83,
+      "DBL": 12.0
+     },
+     "total": 115.65
+    },
+    {
+     "code": "22030010200",
+     "price": 120.0,
+     "origin": "TT",
+     "pref": null,
+     "nmb": 24.0,
+     "ltr": 8.52,
+     "cif": 53.5,
+     "taxes": {
+      "ICD": 53.5,
+      "EXT": 7.07,
+      "CSC": 3.21,
+      "VAT": 18.76,
+      "DBL": 12.0
+     },
+     "total": 94.54
+    }
+   ]
+  },
+  {
+   "label": "vehicle parts, TTD, sea",
+   "currency": "TTD",
+   "rate": 0.4319,
+   "terms": "FOB",
+   "invoice": 5600.0,
+   "costs": {
+    "Gs_external_freight": {
+     "nat": 312.46,
+     "foreign": 115.0,
+     "cur": "USD",
+     "rate": 2.717
+    },
+    "Gs_internal_freight": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    },
+    "Gs_insurance": {
+     "nat": 27.31,
+     "foreign": 27.31,
+     "cur": "XCD",
+     "rate": 1.0
+    },
+    "Gs_other_cost": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    },
+    "Gs_deduction": {
+     "nat": 0.0,
+     "foreign": 0.0,
+     "cur": null,
+     "rate": 0.0
+    }
+   },
+   "totalTaxes": 1336.17,
+   "items": [
+    {
+     "code": "70071110000",
+     "price": 1900.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 5.0,
+     "ltr": null,
+     "cif": 935.9,
+     "taxes": {
+      "ICD": 93.59,
+      "CSC": 56.15,
+      "VAT": 173.7
+     },
+     "total": 323.44
+    },
+    {
+     "code": "94012090000",
+     "price": 500.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 246.29,
+     "taxes": {
+      "ICD": 49.26,
+      "CSC": 14.78,
+      "VAT": 49.65
+     },
+     "total": 113.69
+    },
+    {
+     "code": "87087090000",
+     "price": 1000.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 492.59,
+     "taxes": {
+      "ICD": 147.78,
+      "CSC": 29.56,
+      "VAT": 107.19
+     },
+     "total": 284.53
+    },
+    {
+     "code": "87089500000",
+     "price": 800.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 394.06,
+     "taxes": {
+      "ICD": 118.22,
+      "CSC": 23.64,
+      "VAT": 85.75
+     },
+     "total": 227.61
+    },
+    {
+     "code": "87081000000",
+     "price": 300.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 147.77,
+     "taxes": {
+      "ICD": 44.33,
+      "CSC": 8.87,
+      "VAT": 32.16
+     },
+     "total": 85.36
+    },
+    {
+     "code": "85122000000",
+     "price": 400.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 197.02,
+     "taxes": {
+      "ICD": 49.26,
+      "CSC": 11.82,
+      "VAT": 41.3
+     },
+     "total": 102.38
+    },
+    {
+     "code": "87089190000",
+     "price": 400.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 2.0,
+     "ltr": null,
+     "cif": 197.02,
+     "taxes": {
+      "ICD": 59.11,
+      "CSC": 11.82,
+      "VAT": 42.87
+     },
+     "total": 113.8
+    },
+    {
+     "code": "87088090000",
+     "price": 300.0,
+     "origin": "JP",
+     "pref": null,
+     "nmb": 1.0,
+     "ltr": null,
+     "cif": 147.77,
+     "taxes": {
+      "ICD": 44.33,
+      "CSC": 8.87,
+      "VAT": 32.16
+     },
+     "total": 85.36
+    }
+   ]
+  }
+ ]
+}

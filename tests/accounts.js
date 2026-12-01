@@ -1,4 +1,5 @@
 // Green Lane accounts: companies, users, roles, sessions, data separation, activity log and monitor — no network.
+process.env.GL_SESSION_SECRET = process.env.GL_SESSION_SECRET || 'test-secret';
 const A = require('../netlify/functions/greenlane-auth.js');
 let pass = 0, fail = 0; const fails = [];
 const ok = (n, c, info = '') => { c ? pass++ : (fail++, fails.push(n + (info ? ' — ' + info : ''))); };

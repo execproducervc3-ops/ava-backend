@@ -156,8 +156,9 @@ function item(e, it, n) {
 // item_external_freight, Weight_itm, and ASYCUDA's own misspellings (Suppplementary_unit_code,
 // Rate_of_adjustement, Alpha_coeficient_of_apportionment, Deffered_payment_reference) are kept as is.
 // Empty text fields are written <Tag><null/></Tag> and empty numbers <Tag/>, as ASYCUDA exports them.
-// TO VERIFY against Tae's SVG export: Mode_of_payment default (CASH), where Attached_documents sits
-// in an item, Currency_name values, whether item cost lines should be filled or left for ASYCUDA to share.
+// Checked against five real SVG exports (Dec 2026): same tags and order; Attached_documents first in the item;
+// Precision_1 three digits; item cost lines filled (ASYCUDA shares them by invoice value); Mode_of_payment CASH or
+// ACCOUNT PAYMENT (prepayment account, with Deffered_payment_reference).
 const NULL = { tag: 'null', empty: true };
 const S = (tag, v) => (v === undefined || v === null || v === '' ? { tag, children: [NULL] } : { tag, text: String(v) });
 const N = (tag, v, dp) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? { tag, empty: true } : { tag, text: dp === undefined ? String(v) : Number(v).toFixed(dp) });
@@ -260,8 +261,10 @@ function generalA(e) {
 
 function itemA(e, it) {
   const a = it.assessment || {}, k = a.costsXCD || {}, rate = Number(e.exchangeRate) || 0;
-  const su = it.supUnits ? [it.supUnits] : [];
+  const su = it.supUnitsList || (it.supUnits ? [it.supUnits] : []);
   return G('Item', [
+    // as on real SVG exports: each attached document is its own <Attached_documents> group, first in the item
+    ...(it.documents || []).map((d) => G('Attached_documents', [S('Attached_document_code', d.code), S('Attached_document_name', d.name), S('Attached_document_reference', d.reference), S('Attached_document_date', d.date)])),
     G('Packages', [N('Number_of_packages', it.packages?.number ?? 0), S('Marks1_of_packages', it.packages?.marks), S('Marks2_of_packages', it.packages?.marks2),
       S('Kind_of_packages_code', it.packages?.kind), S('Kind_of_packages_name', it.packages?.kindName)]),
     G('IncoTerms', [S('Code'), S('Place')]),
@@ -272,7 +275,7 @@ function itemA(e, it) {
       S('Extended_customs_procedure', it.cpc || '4000'), S('National_customs_procedure', it.nationalProcedure || '000'),
       G('Quota', [S('QuotaCode')]),
       ...[0, 1, 2].map((r) => G('Supplementary_unit', [N('Supplementary_unit_rank', r + 1), S('Suppplementary_unit_code', su[r]?.code),
-        S('Suppplementary_unit_name', su[r] ? ({ NMB: 'Number', KG: 'Kilogram', LTR: 'Litre', MTR: 'Metre', M2: 'Square metre' }[su[r].code] || su[r].code) : undefined),
+        S('Suppplementary_unit_name', su[r] ? ({ NMB: 'Number', KGM: 'Kilogram', LTR: 'Litre (1 dm3)', MTR: 'Metre', MTK: 'Square metre' }[su[r].code] || su[r].code) : undefined),
         N('Suppplementary_unit_quantity', su[r]?.qty)])),
       S('Valuation_method_code', it.valuationMethod), S('A.I._code'),
     ]),
@@ -280,13 +283,11 @@ function itemA(e, it) {
     G('Previous_doc', [S('Summary_declaration', it.billOfLading || e.billOfLading), S('Summary_declaration_sl'), S('Previous_document_reference'), S('Previous_warehouse_code')]),
     S('Licence_number', it.licence), N('Amount_deducted_from_licence'), N('Quantity_deducted_from_licence'),
     S('Free_text_1', it.freeText1), S('Free_text_2', it.freeText2),
-    // position to verify against Tae's export
-    (it.documents || []).length ? G('Attached_documents', it.documents.map((d) => G('Attached_document', [S('Attached_document_code', d.code), S('Attached_document_name', d.name), S('Attached_document_reference', d.reference), N('Attached_document_date', d.date)]))) : null,
     G('Taxation', [N('Item_taxes_amount'), N('Item_taxes_guaranted_amount'), S('Item_taxes_mode_of_payment'), N('Counter_of_normal_mode_of_payment'), N('Displayed_item_taxes_amount'), ...Array.from({ length: 8 }, taxLine)]),
     G('Valuation_item', [
       G('Weight_itm', [N('Gross_weight_itm', it.grossKg ?? 0, 2), N('Net_weight_itm', it.netKg ?? 0, 2)]),
       N('Total_cost_itm', r2((k.externalFreight || 0) + (k.internalFreight || 0) + (k.insurance || 0) + (k.otherCost || 0) - (k.deduction || 0)), 2),
-      N('Total_CIF_itm', a.customsValue, 2), N('Rate_of_adjustement', it.adjustment), N('Statistical_value', a.customsValue, 2),
+      N('Total_CIF_itm', a.customsValue, 2), N('Rate_of_adjustement', it.adjustment ?? 1), N('Statistical_value', a.customsValue, 2),
       N('Alpha_coeficient_of_apportionment', e.invoiceTotal ? (it.price / e.invoiceTotal).toFixed(6) : undefined),
       moneyA('Item_Invoice', it.price, e),
       moneyA('item_external_freight', undefined, e, k.externalFreight || 0),
