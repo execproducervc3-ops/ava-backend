@@ -338,7 +338,8 @@ function checks(d) {
     if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
-  if (d.overrides && num(d.overrides.insurance) !== null) { costs.insurance = num(d.overrides.insurance); add('ok', `Insurance set by broker: ${costs.insurance.toFixed(2)}`); }
+  // 0 entered means none was paid: Customs then charges the 1% below
+  if (d.overrides && num(d.overrides.insurance) > 0) { costs.insurance = num(d.overrides.insurance); add('ok', `Insurance set by broker: ${costs.insurance.toFixed(2)}`); }
   // No insurance declared: Customs charges 1% of the C&F value (cost of the goods to the port of shipment + freight to St Vincent).
   // Confirmed with a broker, Dec 2026; also the "Auto-Calculation" on Customs' online duty calculator.
   if (!costs.insurance && !['CIF', 'CIP'].includes(term)) {
