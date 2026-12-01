@@ -255,12 +255,14 @@ $('#doCls').onclick = async () => {
   try {
     const items = inv.lines.map(l => ({ description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: inv.seller.name }));
     $('#clsState').innerHTML = '<span class="spin"></span> Finding headings…';
-    const A = (await pool(chunks(items, 6), 2, c => api('classifyA', { items: c }))).flatMap(x => x.lines);
+    // a batch that fails (slow reply) is retried one item at a time
+    const tryEach = (fn, c) => fn(c).catch(() => Promise.all(c.map(x => fn([x]).catch(() => ({ lines: [null] })))).then(rs => ({ lines: rs.flatMap(r => r.lines) })));
+    const A = (await pool(chunks(items, 6), 2, c => tryEach(cc => api('classifyA', { items: cc }), c))).flatMap(x => x.lines);
     const need = A.map((a, i) => ({ a, i })).filter(x => x.a && x.a.stageA);
     $('#clsState').innerHTML = '<span class="spin"></span> Choosing SVG tariff lines…';
-    const B = (await pool(chunks(need, 6), 2, c => api('classifyB', { items: c.map(x => ({ ...items[x.i], stageA: x.a.stageA })) }))).flatMap(x => x.lines);
+    const B = (await pool(chunks(need, 6), 2, c => tryEach(cc => api('classifyB', { items: cc.map(x => ({ ...items[x.i], stageA: x.a.stageA })) }), c))).flatMap(x => x.lines);
     const res = A.map(a => a && a.final ? a.final : null); need.forEach((x, k) => res[x.i] = B[k]);
-    S.draft.items = res.map(r => r || { code: null, confidence: 0, reason: 'No suggestion', source: 'suggested' });
+    S.draft.items = res.map(r => r || { code: null, confidence: 0, reason: 'No suggestion came back for this line — press "Suggest another tariff line" or use Change', source: 'suggested' });
     $('#clsState').textContent = ''; renderCls(); refresh();
   } catch (e) { $('#clsState').textContent = 'Problem: ' + e.message; }
   $('#doCls').disabled = false;
