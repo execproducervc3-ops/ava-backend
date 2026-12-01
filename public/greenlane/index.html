@@ -51,7 +51,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <h2><span class="n">1</span>Documents</h2>
     <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
     <div class="row"><button class="btn sec" id="phone">Use my phone's camera</button><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
-    <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide">
+    <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv,.xml,text/xml" multiple class="hide">
     <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="reset">Start a new entry</button></div>
     <div id="pairBox" style="display:none;margin-top:12px;gap:16px;align-items:center;flex-wrap:wrap;border:1px dashed var(--g);border-radius:12px;padding:12px">
       <img id="pairQr" alt="QR code" width="170" height="170" style="border-radius:8px">
@@ -68,6 +68,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <div id="unc"></div>
     <div class="grid" id="hdr"></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Transport document</h3><div class="grid" id="trn"></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Manifest (ASYCUDA waybill or manifest XML)</h3><div class="grid" id="mfn"></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Charges on the invoice (invoice currency)</h3><div class="grid" id="chg"></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Invoice lines</h3>
     <div style="overflow:auto"><table class="lines-table"><thead><tr><th>#</th><th>Description</th><th>Origin</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody id="lines"></tbody></table></div>
@@ -128,14 +129,45 @@ async function api(action, body, q = '') {
   return j;
 }
 // Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
+// Manifest or bill-of-lading XML (ASYCUDA Awmds / Awbolds, as carriers and consolidators send Customs): one entry per waybill.
+S.manifestBols = [];
+function readManifestXml(f) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    const x = new DOMParser().parseFromString(rd.result, 'application/xml');
+    const g = (el, tag) => { const n = el && el.getElementsByTagName(tag)[0]; return n ? n.textContent.trim() : ''; };
+    const gen = x.getElementsByTagName('General_segment_id')[0] || x.getElementsByTagName('Master_bol')[0];
+    const voy = g(gen, 'Voyage_number'), office = g(gen, 'Customs_office_code'), dep = g(gen, 'Date_of_departure');
+    const master = g(x.getElementsByTagName('Master_bol')[0], 'Reference_number');
+    const bols = [...x.getElementsByTagName('Bol_segment')].map(b => {
+      const goods = b.getElementsByTagName('Goods_segment')[0], fr = b.getElementsByTagName('Freight_segment')[0];
+      return { source: f.name, manifest_ref: '', office, voyage_or_flight: voy, arrival_date: g(gen, 'Date_of_arrival') || dep, bol_reference: g(b, 'Bol_reference'), line_number: Number(g(b, 'Line_number')) || null, bol_nature: g(b, 'Bol_nature'), master_bol: master || g(b, 'Master_bol_ref_number') || undefined,
+        consignee: g(b.getElementsByTagName('Consignee')[0], 'Consignee_name'), exporter: g(b.getElementsByTagName('Exporter')[0], 'Exporter_name'),
+        packages: Number(g(goods, 'Number_of_packages')) || null, package_code: g(goods, 'Package_type_code'), gross_kg: Number(g(goods, 'Gross_mass')) || null, marks: g(goods, 'Shipping_marks'), description: g(goods, 'Goods_description'),
+        location_code: g(b.getElementsByTagName('Location')[0], 'Location_code'), departure_code: g(b, 'Place_of_loading_code'), destination_code: g(b, 'Place_of_unloading_code'),
+        freight: Number(g(fr, 'Freight_value')) || null, freight_currency: g(fr, 'Freight_currency'), freight_terms: g(fr, 'PC_indicator') || null };
+    }).filter(b => b.bol_reference);
+    if (x.getElementsByTagName('parsererror').length || !bols.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
+    S.manifestBols = S.manifestBols.concat(bols);
+    $('#readState').textContent = `Manifest XML: ${bols.length} waybill(s) from ${f.name}.`;
+    if (S.draft) { const m = pickManifest(S.draft.transport, S.draft.invoice); if (m) { S.draft.manifest = m; renderReview(); refresh(); } else renderReview(); }
+  };
+  rd.readAsText(f);
+}
+// the waybill in an uploaded manifest that belongs to this shipment: same waybill number, else same consignee
+function pickManifest(t, inv) {
+  const key = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), n = key(t && t.number), who = key(inv && inv.buyer && inv.buyer.name);
+  return S.manifestBols.find(b => n && (key(b.bol_reference) === n || n.endsWith(key(b.bol_reference)) || key(b.bol_reference).endsWith(n))) || (who ? S.manifestBols.find(b => key(b.consignee).includes(who.slice(0, 10))) : null) || null;
+}
 function merge(reads) {
-  const m = { invoice: null, transport: null, permits: [], documents: [], uncertain: [] };
+  const m = { invoice: null, transport: null, manifest: null, permits: [], documents: [], uncertain: [] };
   reads.forEach((r, i) => {
     if (!r) return;
     (r.documents || []).forEach(d => m.documents.push({ ...d, photo: i + 1 }));
     (r.uncertain || []).forEach(u => m.uncertain.push(u));
     const inv = r.invoice; if (inv && (inv.lines || []).length) { if (!m.invoice) m.invoice = inv; else { m.invoice.lines = m.invoice.lines.concat(inv.lines); m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' }); } }
     const t = r.transport; if (t && t.number && !m.transport) m.transport = t;
+    const mf = r.manifest; if (mf && (mf.bol_reference || mf.manifest_ref) && !m.manifest) m.manifest = mf;
     (r.permits || []).forEach(p => p && p.number && m.permits.push(p));
   });
   return m;
@@ -185,6 +217,7 @@ async function pollPair() {
 } $('#upl').onclick = () => $('#files').click();
 async function addFiles(e) {
   for (const f of [...e.target.files]) {
+    if (/\.xml$/i.test(f.name) || f.type === 'text/xml') { readManifestXml(f); continue; }
     if (f.size > 4.2e6 && !f.type.startsWith('image/')) { alert(`${f.name} is too large (${(f.size / 1e6).toFixed(1)} MB). Please upload files under 4 MB, or photograph the pages.`); continue; }
     S.photos.push(await shrink(f));
   }
@@ -203,7 +236,7 @@ $('#read').onclick = async () => {
     const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; });
     const r = merge(reads);
     const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
-    S.draft = { invoice: inv, transport: r.transport || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
+    S.draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || pickManifest(r.transport) || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
     // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values
     const noise = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
     const seen = new Set(); S.uncertain = (r.uncertain || []).filter(u => !noise.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
@@ -231,6 +264,12 @@ function renderReview() {
     field(t, 'number', 'Number', 'transport.number'), field(t, 'carrier', 'Carrier', 'transport.carrier'), field(t, 'consignee', 'Consignee on document', 'transport.consignee'),
     field(t, 'pieces', 'Pieces', 'transport.pieces', 'number'), field(t, 'gross_kg', 'Gross kg', 'transport.gross_kg', 'number'), field(t, 'freight', 'Freight on document', 'transport.freight', 'number'),
     field(t, 'insurance', 'Insurance on document', 'transport.insurance', 'number'), field(t, 'freight_terms', 'Prepaid / collect', 'transport.freight_terms'), field(t, 'invoice_ref', 'Invoice quoted', 'transport.invoice_ref')].join('');
+  const mf = d.manifest = d.manifest || {};
+  $('#mfn').innerHTML = [field(mf, 'manifest_ref', 'Manifest reference (e.g. 2026 38)', 'manifest.manifest_ref'), field(mf, 'bol_reference', 'Waybill / B-L on the manifest (box 40)', 'manifest.bol_reference'),
+    field(mf, 'packages', 'Packages manifested', 'manifest.packages', 'number'), field(mf, 'package_code', 'Package code (PX, CT, BX…)', 'manifest.package_code'), field(mf, 'gross_kg', 'Gross kg manifested', 'manifest.gross_kg', 'number'),
+    field(mf, 'marks', 'Marks', 'manifest.marks'), field(mf, 'location_code', 'Location of goods (box 30)', 'manifest.location_code'), field(mf, 'departure_code', 'Place of loading (UN/LOCODE)', 'manifest.departure_code'), field(mf, 'consignee', 'Consignee on the manifest', 'manifest.consignee')].join('')
+    + (S.manifestBols.length > 1 ? `<div><label>Waybill from the manifest XML</label><select id="mfPick"><option value="">—</option>${S.manifestBols.map((b, k) => `<option value="${k}" ${b.bol_reference === mf.bol_reference ? 'selected' : ''}>${b.bol_reference} · ${b.consignee || ''} · ${b.packages || '?'} ${b.package_code || ''}</option>`).join('')}</select></div>` : '');
+  const pk = document.getElementById('mfPick'); if (pk) pk.onchange = () => { if (pk.value !== '') { d.manifest = { ...S.manifestBols[+pk.value] }; renderReview(); refresh(); } };
   const c = inv.charges;
   $('#chg').innerHTML = [field(c, 'external_freight', 'Freight to St Vincent', 'invoice.charges.external_freight', 'number'), field(c, 'internal_freight', 'Inland freight (abroad)', 'invoice.charges.internal_freight', 'number'),
     field(c, 'insurance', 'Insurance', 'invoice.charges.insurance', 'number'), field(c, 'other', c.other_label || 'Other costs', 'invoice.charges.other', 'number'),

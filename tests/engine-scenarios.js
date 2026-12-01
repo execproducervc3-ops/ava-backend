@@ -148,4 +148,24 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
 { const d = build(lines3(), { exchangeRate: 2.5 }); ok('odd US$ rate flagged', anyc(P(d), /unusual/)); }
 { const d = build(lines3(), { transport: { gross_kg: 90 } }); const p = P(d); const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1])); ok('item gross weights add up to the waybill gross', Math.abs(g.reduce((a, b) => a + b, 0) - 90) < 0.01, g.join('+')); }
 
+// ---------- 12. manifest matching
+{ const mf = { manifest_ref: '2026 38', bol_reference: '001-1234', packages: 2, package_code: 'PX', gross_kg: 850, marks: 'Gibson', location_code: 'AIACS', departure_code: 'AIAXA', consignee: 'Island Traders Ltd', bol_nature: '23' };
+  let d = build(lines3(), { transport: { pieces: 2, gross_kg: 850, packaging: '2 pallets' }, manifest: mf }); let p = P(d);
+  ok('manifest matches: no manifest stops', !p.checks.some(c => c.level === 'stop' && /anifest/.test(c.msg)), p.checks.filter(c => /anifest/.test(c.msg)).map(c => c.level + ' ' + c.msg).join('|'));
+  ok('manifest ref in XML', /<Manifest_reference_number>2026 38</.test(p.xml));
+  ok('waybill from manifest in box 40', /<Summary_declaration>001-1234</.test(p.xml));
+  ok('location of goods in XML', /<Location_of_goods>AIACS</.test(p.xml));
+  ok('package code from manifest (PX) and marks', /<Kind_of_packages_code>PX</.test(p.xml) && /<Marks1_of_packages>Gibson</.test(p.xml));
+  ok('total packages from manifest', /<Total_number_of_packages>2</.test(p.xml));
+  d = build(lines3(), { transport: { number: '001-9999', pieces: 2 }, manifest: mf }); ok('different waybill number is a stop', has(P(d), 'stop', /Manifest waybill 001-1234 is not/));
+  d = build(lines3(), { transport: { number: '1234', pieces: 2 }, manifest: mf }); ok('waybill without prefix still matches', !has(P(d), 'stop', /Manifest waybill/));
+  d = build(lines3(), { transport: { pieces: 3 }, manifest: mf }); ok('packages differ from manifest is a stop', has(P(d), 'stop', /Packages: manifest 2/));
+  d = build(lines3(), { transport: { pieces: 2, gross_kg: 900 }, manifest: mf }); ok('weight differs from manifest flagged', anyc(P(d), /Gross weight: manifest 850/));
+  d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, consignee: 'Other Importer Inc' } }); ok('manifest consignee differs flagged', anyc(P(d), /Consignee on the manifest/));
+  d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, bol_nature: '28' } }); ok('transhipment waybill is a stop', has(P(d), 'stop', /transhipment/));
+  d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, manifest_ref: '', location_code: '' } }); const pp = P(d); ok('missing manifest ref and location asked for', anyc(pp, /Manifest reference/) && anyc(pp, /Location of goods/));
+  d = build(lines3(), { transport: { pieces: 2 } }); ok('no manifest read: prompt to add ASYCUDA waybill', anyc(P(d), /No ASYCUDA waybill/));
+  d = build(lines3(), { transport: { pieces: 2, gross_kg: 840 }, manifest: mf }); p = P(d); const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1])); ok('item gross weights follow the manifest (850)', Math.abs(g.reduce((a, b) => a + b, 0) - 850) < 0.01, g.join('+'));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`); for (const f of fails) console.log('FAIL', f);

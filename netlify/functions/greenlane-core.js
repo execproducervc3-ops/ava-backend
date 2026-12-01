@@ -106,13 +106,14 @@ function json(text) {
 }
 
 // ------------------------------------------------------------------ 1. read the documents
-const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing, use null. Each call may receive only ONE of the shipment's documents, so never report other documents as missing (no "no air waybill photographed", no "permit not provided"). Put in "uncertain" ONLY values that are printed on THIS document but are hard to read or ambiguous (blurred digits, cut-off text, unclear decimal point, conflicting totals). Do not list values that simply aren't on the document, and ignore watermarks, TEST/SPECIMEN marks, stamps and blank signature lines. Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. Reply with ONE JSON object only, no prose.`;
+const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing, use null. Each call may receive only ONE of the shipment's documents, so never report other documents as missing (no "no air waybill photographed", no "permit not provided"). Put in "uncertain" ONLY values that are printed on THIS document but are hard to read or ambiguous (blurred digits, cut-off text, unclear decimal point, conflicting totals). Do not list values that simply aren't on the document, and ignore watermarks, TEST/SPECIMEN marks, stamps and blank signature lines. Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. An "ASYCUDA waybill" is Customs' own printout of a manifested waybill or bill of lading (from ASYCUDA World: manifest/registration reference, office, voyage or flight, waybill/B-L reference and line number, packages and package code, gross mass, marks, location of goods): put it in "manifest", not "transport" — the carrier's own air waybill or bill of lading goes in "transport". Reply with ONE JSON object only, no prose.`;
 const READ_SHAPE = `{
- "documents":[{"photo":1,"type":"invoice|awb|bl|permit|certificate|other","title":"..."}],
+ "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|certificate|other","title":"..."}],
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
    "subtotal":0,"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
  "transport":{"kind":"awb|bl|null","number":"","carrier":"","shipper":"","consignee":"","from":"","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
+ "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
 }`;
@@ -243,6 +244,25 @@ function checks(d) {
     if (num(t.pieces) !== null && invPk !== null && num(t.pieces) !== invPk) add('check', `Packages: invoice ${invPk} / ${t.kind === 'bl' ? 'bill of lading' : 'waybill'} ${num(t.pieces)}`);
     if (num(t.gross_kg) !== null && num(inv.gross_kg) !== null && Math.abs(num(t.gross_kg) - num(inv.gross_kg)) > 1) add('check', `Gross weight: invoice ${inv.gross_kg} kg / transport ${t.gross_kg} kg`);
   }
+  // manifest (ASYCUDA waybill or manifest XML) against the carrier's document and the invoice
+  const mf = d.manifest || {};
+  if (mf.bol_reference || mf.manifest_ref) {
+    const key = x => String(x || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    if (t.number && mf.bol_reference && key(t.number) !== key(mf.bol_reference) && !key(t.number).endsWith(key(mf.bol_reference)) && !key(mf.bol_reference).endsWith(key(t.number)))
+      add('stop', `Manifest waybill ${mf.bol_reference} is not the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} ${t.number}`, { fix: { path: 'manifest.bol_reference', label: 'Waybill/B-L number on the manifest', text: true } });
+    else if (mf.bol_reference) add('ok', `Manifest waybill ${mf.bol_reference}${mf.master_bol ? ' (house waybill under master ' + mf.master_bol + ')' : ''}${mf.manifest_ref ? ' on manifest ' + mf.manifest_ref : ''} matches`);
+    if (!mf.manifest_ref) add('check', 'Manifest reference (year and number, e.g. 2026 38) not read — needed for the entry', { fix: { path: 'manifest.manifest_ref', label: 'Manifest reference, e.g. 2026 38', text: true } });
+    const mp = num(mf.packages), tp = num(t.pieces);
+    if (mp !== null && tp !== null && mp !== tp) add('stop', `Packages: manifest ${mp} / ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} ${tp} — the entry must declare what is manifested`, { fix: { path: 'transport.pieces', label: 'Packages to declare', text: false } });
+    else if (mp !== null) add('ok', `Packages match the manifest (${mp})`);
+    const mg = num(mf.gross_kg), tg = num(t.gross_kg);
+    if (mg !== null && tg !== null && Math.abs(mg - tg) > Math.max(1, mg * 0.01)) add('check', `Gross weight: manifest ${mg} kg / ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} ${tg} kg`, { ack: 'Use the manifest weight' });
+    if (mf.consignee && inv.buyer && inv.buyer.name && !nameMatch(mf.consignee, inv.buyer.name)) add('check', `Consignee on the manifest "${mf.consignee}" / invoice "${inv.buyer.name}"`, { ack: 'Same importer' });
+    if (mf.package_code && t.packaging && pkgCode(t.packaging) !== String(mf.package_code).toUpperCase()) add('check', `Package kind: manifest ${String(mf.package_code).toUpperCase()} / document "${t.packaging}" (${pkgCode(t.packaging)}) — the entry uses the manifest's`);
+    if (mf.package_code && codes().packages && !codes().packages[String(mf.package_code).toUpperCase()]) add('check', `Manifest package code ${mf.package_code} isn't a UN/ECE Rec 21 code — check it`);
+    if (mf.bol_nature && String(mf.bol_nature) !== '23') add('stop', `The manifest marks this waybill as ${({ 22: 'export', 24: 'transit', 28: 'transhipment' })[mf.bol_nature] || 'nature ' + mf.bol_nature}, not an import (23)`);
+    if (!mf.location_code) add('check', 'Location of goods (box 30) not on the manifest read — enter the shed code', { fix: { path: 'manifest.location_code', label: 'Location code, e.g. AIACS', text: true } });
+  } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
   // costs by Incoterm
   const term = String(inv.incoterm || '').toUpperCase();
   const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: Math.abs(num(ch.discount) || 0) };
@@ -320,7 +340,7 @@ const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 
 function itemWeights(d) {
   const inv = d.invoice || {}, t = d.transport || {}, lines = inv.lines || [];
   const net = lines.map(l => num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null));
-  const G = num(t.gross_kg) ?? num(inv.gross_kg), byNet = net.every(x => x), base = byNet ? net : lines.map(l => Math.max(num(l.amount) || 0, 0));
+  const G = num((d.manifest || {}).gross_kg) ?? num(t.gross_kg) ?? num(inv.gross_kg), byNet = net.every(x => x), base = byNet ? net : lines.map(l => Math.max(num(l.amount) || 0, 0));
   const tot = base.reduce((a, b) => a + (b || 0), 0);
   return lines.map((l, i) => ({ net: net[i] ?? undefined, gross: G && tot ? Math.round(G * (base[i] || 0) / tot * 1000) / 1000 : net[i] ?? undefined }));
 }
@@ -340,21 +360,22 @@ function toEntry(d, costs) {
   const air = t.kind !== 'bl';
   return {
     office: d.office || (air ? { code: 'VCAIA', name: 'ARGYLE INTERNATIONAL AIRPORT' } : { code: d.seaOffice || 'VCKTN', name: 'KINGSTOWN' }),
-    type: 'IM', generalProcedure: '4', totalPackages: num(t.pieces) || undefined,
+    type: 'IM', generalProcedure: '4', totalPackages: num((d.manifest || {}).packages) ?? (num(t.pieces) || undefined),
     exporter: { name: inv.seller && inv.seller.name },
     consignee: { code: d.consigneeCode, name: inv.buyer && inv.buyer.name },
     declarant: { code: d.declarantCode, name: d.declarantName },
     countries: { trading: inv.seller && inv.seller.country, export: { code: inv.seller && inv.seller.country } },
-    transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier },
+    transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier || (d.manifest || {}).voyage_or_flight,
+      locationOfGoods: (d.manifest || {}).location_code || undefined, placeOfLoadingCode: (d.manifest || {}).departure_code || undefined },
     currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
-    costs, billOfLading: t.number,
+    costs, billOfLading: (d.manifest || {}).bol_reference || t.number, manifestRef: (d.manifest || {}).manifest_ref || undefined,
     items: (inv.lines || []).map((l, i) => {
       const it = (d.items || [])[i] || {}; const T = line(it.code) || {};
       return {
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: it.cpc || '4000', nationalProcedure: it.nationalProcedure || '000',
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
         price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
-        packages: { number: i === 0 ? (num(t.pieces) || 1) : 0, kind: pkgCode(t.packaging), kindName: t.packaging || undefined },
+        packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : pkgCode(t.packaging), kindName: t.packaging || undefined, marks: i === 0 ? ((d.manifest || {}).marks || undefined) : undefined },
         supUnits: { code: 'NMB', qty: num(l.quantity) || 0 },
         dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.duty || 0)) / 100,
         preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 'CARICOM' : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
