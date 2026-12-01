@@ -89,7 +89,7 @@ for (const [cur, rate] of [['USD', 2.717], ['GBP', 3.42], ['EUR', 2.93], ['CAD',
 { const d = build(lines3()); d.invoice.charges = { discount: 25 }; const p = P(d); const e = expected(d, { deduction: 25 }); ok('invoice discount deducted from value', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${r2(e.reduce((s, x) => s + x.total, 0))}` : ''); }
 
 // ---------- 5. insurance
-{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } } }); ok('FOB no insurance asks', anyc(P(d), /No insurance/)); const p = P(d), e = expected(d, { externalFreight: 60, insurance: r2((d.invoice.lines.reduce((a, l) => a + l.amount, 0) + 60) * 0.01) }); ok('FOB no insurance: 1% of invoice + freight added', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((a, x) => a + x.total, 0))) <= 0.03, p.ready ? p.assessment.totalDue + ' vs ' + r2(e.reduce((a, x) => a + x.total, 0)) : ''); }
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } } }); ok('FOB no insurance asks', anyc(P(d), /No insurance/)); const p = P(d), e = expected(d, { externalFreight: 60, insurance: r2((d.invoice.lines.reduce((a, l) => a + l.amount, 0) + 60) * 0.01) }); ok('FOB no insurance: 1% of C&F added', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((a, x) => a + x.total, 0))) <= 0.03, p.ready ? p.assessment.totalDue + ' vs ' + r2(e.reduce((a, x) => a + x.total, 0)) : ''); }
 { const d = build(lines3(), { invoice: { incoterm: 'CIF' } }); ok('CIF no insurance does not ask', !anyc(P(d), /No insurance/)); }
 { const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } }, overrides: { insurance: 10 } }); const p = P(d); const e = expected(d, { externalFreight: 60, insurance: 10 }); ok('broker insurance used', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03); }
 { const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } }, transport: { insurance: 7 } }); const p = P(d); const e = expected(d, { externalFreight: 60, insurance: 7 }); ok('AWB insurance used', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03); }
@@ -147,6 +147,15 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
 { const d = build(lines3(), { invoice: { currency: 'XCD' }, exchangeRate: 2.717 }); ok('EC$ invoice with rate ≠ 1 is a stop', has(P(d), 'stop', /must be 1/)); }
 { const d = build(lines3(), { exchangeRate: 2.5 }); ok('odd US$ rate flagged', anyc(P(d), /unusual/)); }
 { const d = build(lines3(), { transport: { gross_kg: 90 } }); const p = P(d); const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1])); ok('item gross weights add up to the waybill gross', Math.abs(g.reduce((a, b) => a + b, 0) - 90) < 0.01, g.join('+')); }
+
+// ---------- 11b. insurance rule: 1% of C&F (goods + inland freight to port + freight to SVG) when none declared
+{ const d = build(lines3(), { invoice: { incoterm: 'EXW', charges: { internal_freight: 40, external_freight: 200 } } }); const p = P(d);
+  const sub = d.invoice.lines.reduce((a, l) => a + l.amount, 0), ins = r2((sub + 40 + 200) * 0.01);
+  const got = r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0));
+  ok('no insurance: 1% of C&F incl. inland freight', Math.abs(got - r2(ins * 2.717)) <= 0.02, `${got} vs ${r2(ins * 2.717)}`);
+  ok('message names the C&F rule', anyc(p, /1% of the C&F value/)); }
+{ const d = build(lines3(), { invoice: { incoterm: 'CFR' } }); const p = P(d); const sub = d.invoice.lines.reduce((a, l) => a + l.amount, 0);
+  ok('CFR price is already C&F: 1% of the invoice', Math.abs(r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0)) - r2(r2(sub * 0.01) * 2.717)) <= 0.02); }
 
 // ---------- 12. manifest matching
 { const mf = { manifest_ref: '2026 38', bol_reference: '001-1234', packages: 2, package_code: 'PX', gross_kg: 850, marks: 'Gibson', location_code: 'AIACS', departure_code: 'AIAXA', consignee: 'Island Traders Ltd', bol_nature: '23' };

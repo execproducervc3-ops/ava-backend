@@ -121,7 +121,7 @@ for (let k = 0; k < N; k++) {
       let exIns = c.insOn === 'invoice' ? c.ins : (c.insOn === 'awb' && c.hasAwb ? c.ins : 0);
       const pos = c.invoice.lines.map((l, i) => ({ l, code: c.codes[i] })).filter(x => x.l.amount >= 0), negSum = c.invoice.lines.filter(l => l.amount < 0).reduce((s, l) => s - l.amount, 0);
       const lineSum = pos.reduce((s, x) => s + x.l.amount, 0), disc = r2(Math.abs(c.invoice.charges.discount || 0) + negSum);
-      if (!exIns && !['CIF', 'CIP'].includes(c.term)) exIns = r2((lineSum - disc + exFr) * 0.01);
+      if (!exIns && !['CIF', 'CIP'].includes(c.term)) exIns = r2((lineSum - disc + (Number(String(c.invoice.charges.internal_freight || 0).replace(/[^\d.]/g, '')) || 0) + exFr) * 0.01);
       const fSum = r2(a.items.reduce((s, it) => s + it.assessment.costsXCD.externalFreight, 0));
       if (Math.abs(fSum - r2(exFr * R)) > 0.01 * a.items.length + 0.01) fail('freight shares do not add up to the freight', c, `${fSum} vs ${r2(exFr * R)}`);
       const iSum = r2(a.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0));

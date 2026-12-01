@@ -281,10 +281,12 @@ function checks(d) {
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
   if (d.overrides && num(d.overrides.insurance) !== null) { costs.insurance = num(d.overrides.insurance); add('ok', `Insurance set by broker: ${costs.insurance.toFixed(2)}`); }
-  // No insurance declared: use Customs' published method (online General Duty Calculator, "Auto-Calculation"): 1% of (invoice value + shipping).
+  // No insurance declared: Customs charges 1% of the C&F value (cost of the goods to the port of shipment + freight to St Vincent).
+  // Confirmed with a broker, Dec 2026; also the "Auto-Calculation" on Customs' online duty calculator.
   if (!costs.insurance && !['CIF', 'CIP'].includes(term)) {
-    costs.insurance = r2((sub - Math.abs(num(ch.discount) || 0) + costs.externalFreight) * 0.01);
-    add('check', `No insurance on any document: ${costs.insurance.toFixed(2)} added — 1% of invoice + freight, the method on Customs' online duty calculator. Enter the real figure if there is one`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance amount (invoice currency)' }, ack: 'Use 1%' });
+    const cf = r2(sub - Math.abs(num(ch.discount) || 0) + costs.internalFreight + costs.externalFreight);
+    costs.insurance = r2(cf * 0.01);
+    add('check', `No insurance declared: ${costs.insurance.toFixed(2)} added — 1% of the C&F value (${cf.toFixed(2)}), as Customs charges. Enter the real figure if insurance was paid`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' }, ack: 'Use 1% of C&F' });
   }
   if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
   // permits
