@@ -189,7 +189,7 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
   d.procedure = { cpc: '4300', add: 'T01' }; let p = P(d);
   ok('4300 T01 without reference is a stop', has(p, 'stop', /needs the approval reference/));
   ok('4300 T01 relieves exactly the import duty', Math.abs(p.assessment.totalRelieved - duty) < 0.02 && Math.abs(p.assessment.totalDue - (full - duty)) < 0.02, `${p.assessment.totalRelieved} vs ${duty}`);
-  ok('4300 T01 asks about CSC', anyc(p, /says nothing of CSC/));
+  ok('4300 T01 charges CSC in full and says why', has(p, 'ok', /CSC is charged in full/));
   ok('XML carries 4300 / T01', /<Extended_customs_procedure>4300</.test(p.xml) && /<National_customs_procedure>T01</.test(p.xml));
   d.procedure.ref = 'HA-2026-14'; p = P(d); ok('reference given: no reference stop', !has(p, 'stop', /needs the approval reference/));
   ok('approval not among documents: flagged', anyc(p, /isn't among the documents read/));
