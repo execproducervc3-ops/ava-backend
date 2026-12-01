@@ -274,7 +274,7 @@ function renderCls() {
       ${(it.answers || []).map(a => `<div class="msg ok">Answered: ${a.q} <b>${a.a}</b></div>`).join('')}
       ${(it.questions || []).map((q, k) => `<div class="msg check">Question: ${q}<input data-ans="${i}" data-k="${k}" placeholder="Your answer (leave blank if unknown)" style="margin-top:6px"></div>`).join('')}
       ${(it.questions || []).length ? `<div class="row"><button class="btn sec sm" data-re="${i}">Recheck with my answers</button></div>` : ''}
-      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><span class="muted" id="cm${i}"></span></div>
+      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">Suggest another tariff line</button><span class="muted" id="cm${i}"></span></div>
       <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div></div>`;
   }).join('');
   S.draft.items.forEach((it, i) => it.code && api('tariff', null, '&ai=0&q=' + it.code).then(r => { const t = r.lines[0]; const el = document.querySelector(`[data-desc="${i}"]`); if (t && el) el.textContent = `${t.desc} · duty ${t.duty}% · CSC ${t.csc}% · VAT ${t.vat}%`; }).catch(() => {}));
@@ -291,6 +291,18 @@ function renderCls() {
       const r = (await api('classifyB', { items: [{ ...one, stageA: a.stageA }] })).lines[0];
       const was = it.code; S.draft.items[i] = { ...r, answers };
       renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = r.code === was ? `Your answers support ${r.code}. Press Confirm to remember it.` : `Changed from ${was} to ${r.code} on your answers. Check it, then Confirm.`; }, 50);
+    } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
+  });
+  $('#clsOut').querySelectorAll('[data-another]').forEach(b => b.onclick = async () => { const i = +b.dataset.another, it = S.draft.items[i], l = L[i];
+    const exclude = [...new Set([...(it.rejected || []), it.code].filter(Boolean))];
+    b.disabled = true; $('#cm' + i).innerHTML = '<span class="spin"></span> Looking for another line…';
+    try {
+      const one = { description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: S.draft.invoice.seller.name, answers: it.answers, exclude };
+      const a = (await api('classifyA', { items: [one] })).lines[0];
+      const r = a && a.stageA ? (await api('classifyB', { items: [{ ...one, stageA: a.stageA }] })).lines[0] : null;
+      if (!r || !r.code || exclude.includes(r.code)) { $('#cm' + i).textContent = 'No other likely line found. Use Change to search the tariff.'; b.disabled = false; return; }
+      S.draft.items[i] = { ...r, answers: it.answers, rejected: exclude, alternative: it.code, alt_reason: `The line shown before${it.source === 'broker' || it.source === 'customs' ? ' (previously confirmed)' : ''}.` };
+      renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = `Another option. The previous line ${it.code} is kept as the alternative; press "Use it" to go back.`; }, 50);
     } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
   });
   $('#clsOut').querySelectorAll('[data-chg]').forEach(b => b.onclick = () => $('#pk' + b.dataset.chg).classList.toggle('hide'));
