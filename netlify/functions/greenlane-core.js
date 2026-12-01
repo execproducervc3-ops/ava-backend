@@ -301,6 +301,9 @@ function checks(d) {
     if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`, { go: 'line' + i });
     if (it.questions && it.questions.length && it.source === 'suggested') add('check', `Line ${i + 1} has ${it.questions.length === 1 ? 'a question' : it.questions.length + ' questions'} that could change the tariff line`, { go: 'line' + i });
   });
+  // codes the entry will carry must be on the official lists, or ASYCUDA rejects the box
+  const pk = pkgCode(t.packaging); if (t.packaging && pk === 'PK' && !/package|pkg|pcs/i.test(t.packaging)) add('check', `Package kind "${t.packaging}" isn't a standard name: entered as PK (package) — pick the right code`, { fix: { path: 'transport.packaging', label: 'Package kind or code, e.g. PX, CT, BX', text: true } });
+  (d.items || []).forEach((it, i) => { if (it.cpc && !validCpc(it.cpc, it.nationalProcedure || '000')) add('stop', `Line ${i + 1}: procedure ${it.cpc} ${it.nationalProcedure || '000'} isn't on Customs' procedure code list`, { go: 'line' + i }); });
   // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
   lines.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
@@ -321,7 +324,17 @@ function itemWeights(d) {
   const tot = base.reduce((a, b) => a + (b || 0), 0);
   return lines.map((l, i) => ({ net: net[i] ?? undefined, gross: G && tot ? Math.round(G * (base[i] || 0) / tot * 1000) / 1000 : net[i] ?? undefined }));
 }
-const pkgCode = (p) => { const x = String(p || '').toLowerCase(); return /carton|ctn|box/.test(x) ? 'CT' : /pallet|plt/.test(x) ? 'PX' : /bag/.test(x) ? 'BG' : /drum/.test(x) ? 'DR' : /crate/.test(x) ? 'CR' : /envelope|env/.test(x) ? 'EN' : /piece|pcs|pkg|package/.test(x) ? 'PK' : x ? 'PK' : undefined; };
+// Official code lists: UN/ECE Rec 21 package codes, UN/LOCODE places, SVG procedure codes (customs.gov.vc).
+const dataFile = (f) => { for (const p of [path.join(__dirname, 'greenlane-data', f), path.join(process.env.LAMBDA_TASK_ROOT || '', 'netlify/functions/greenlane-data/' + f)]) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) {} } return {}; };
+let CODES = null, CPC = null;
+const codes = () => CODES || (CODES = dataFile('codes.json'));
+const cpcList = () => CPC || (CPC = dataFile('svg-cpc.json'));
+const validCpc = (c, a) => (cpcList().codes || []).some(r => r.cpc === String(c) && r.add === String(a));
+// a written package description → its Rec 21 code (a 2-character code typed on the document is used as is when valid)
+const pkgCode = (p) => { const raw = String(p || '').trim(), up = raw.toUpperCase(); if (/^[A-Z0-9]{2}$/.test(up) && codes().packages && codes().packages[up]) return up;
+  const x = raw.toLowerCase(); if (!x) return undefined;
+  for (const [re, c] of [[/pallet|skid|plt/, 'PX'], [/carton|ctn/, 'CT'], [/\bbox|boxes|bx\b/, 'BX'], [/crate/, 'CR'], [/case/, 'CS'], [/drum/, 'DR'], [/barrel/, 'BA'], [/sack/, 'SA'], [/bag/, 'BG'], [/bale/, 'BL'], [/bundle/, 'BE'], [/roll/, 'RO'], [/envelope|env\b/, 'EN'], [/parcel/, 'PC'], [/packet/, 'PA'], [/pail|bucket/, 'PL'], [/tin\b|tins/, 'TN'], [/can\b|cans/, 'CA'], [/bottle/, 'BO'], [/jar/, 'JR'], [/tank/, 'TK'], [/container/, 'CN'], [/unit|piece|pcs|each/, 'UN'], [/unpacked|loose/, 'NE']]) if (re.test(x)) return c;
+  return 'PK'; };
 function toEntry(d, costs) {
   const inv = d.invoice || {}, t = d.transport || {}, W = itemWeights(d);
   const air = t.kind !== 'bl';
@@ -392,4 +405,4 @@ async function searchHeadings(q) {
   return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
 }
 
-module.exports = { hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

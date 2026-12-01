@@ -53,6 +53,8 @@ exports.handler = async (event) => {
     if (action === 'prepare') return out(200, gl.prepare(body.draft || {}));
     if (action === 'note') return out(200, { text: gl.note(body.draft || {}, Number(body.i) || 0) });
 
+    if (action === 'codes') { const c = gl.codes(); return out(200, { packages: c.packages, cpc: gl.cpcList().codes, models: gl.cpcList().models }); }
+    if (action === 'place') { const P = gl.codes().places || {}, s = String(q.q || '').toLowerCase(); const hits = Object.entries(P).filter(([k, v]) => k.toLowerCase().startsWith(s) || v.toLowerCase().includes(s)).slice(0, 20); return out(200, { places: hits.map(([code, name]) => ({ code, name })) }); }
     if (action === 'tariff') {
       const s = String(q.q || '').toLowerCase().trim();
       const T = gl.tariff(); const res = [];
