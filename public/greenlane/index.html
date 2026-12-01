@@ -162,13 +162,21 @@ function pickManifest(t, inv) {
   const L = BOLS();
   return L.find(b => n && (key(b.bol_reference) === n || n.endsWith(key(b.bol_reference)) || key(b.bol_reference).endsWith(n))) || (who ? L.find(b => key(b.consignee).includes(who.slice(0, 10))) : null) || null;
 }
+// readers sometimes return "1,240.00", "US$ 486" or "268 KG": turn them into plain numbers so the form shows them
+function toNum(v) { if (v === null || v === undefined || v === '' || typeof v === 'number') return v; let t = String(v).trim(); const neg = /^\(.*\)$/.test(t); t = t.replace(/[()]/g, '').replace(/^[A-Za-z$€£\s.:]*?(?=[\d\-])/, '').replace(/\s?[A-Za-z$€£]+\.?$/, ''); return /^-?\d{1,3}(,\d{3})+(\.\d+)?$|^-?\d+(\.\d+)?$/.test(t) ? (neg ? -1 : 1) * Number(t.replace(/,/g, '')) : v; }
+function tidyNumbers(r) {
+  const fix = (o, keys) => { if (o) for (const k of keys) if (k in o) o[k] = toNum(o[k]); };
+  if (r.invoice) { fix(r.invoice, ['subtotal', 'total', 'gross_kg']); fix(r.invoice.charges, ['external_freight', 'internal_freight', 'insurance', 'other', 'discount']); (r.invoice.lines || []).forEach(l => fix(l, ['quantity', 'unit_price', 'amount', 'net_kg'])); }
+  fix(r.transport, ['pieces', 'gross_kg', 'freight', 'insurance']); fix(r.manifest, ['packages', 'gross_kg', 'freight', 'line_number']);
+  return r;
+}
 function merge(reads) {
   const m = { invoice: null, transport: null, manifest: null, permits: [], documents: [], uncertain: [] };
   reads.forEach((r, i) => {
     if (!r) return;
     (r.documents || []).forEach(d => m.documents.push({ ...d, photo: i + 1 }));
     (r.uncertain || []).forEach(u => m.uncertain.push(u));
-    const inv = r.invoice; if (inv && (inv.lines || []).length) { if (!m.invoice) m.invoice = inv; else { m.invoice.lines = m.invoice.lines.concat(inv.lines); m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' }); } }
+    const inv = r.invoice; if (inv && ((inv.lines || []).length || inv.number)) (m._i = m._i || []).push(inv);
     // transport and manifest: gather every read, then combine (an invoice that only quotes the waybill number must not hide the waybill itself)
     if (r.transport && (r.transport.number || r.transport.freight || r.transport.gross_kg)) (m._t = m._t || []).push({ t: r.transport, isDoc: (r.documents || []).some(x => /^(awb|bl)$/.test(x.type)) });
     if (r.manifest && (r.manifest.bol_reference || r.manifest.manifest_ref)) (m._m = m._m || []).push(r.manifest);
@@ -176,6 +184,14 @@ function merge(reads) {
   });
   const fill = (list) => { const out = {}; for (const o of list) for (const [k, v] of Object.entries(o || {})) if ((out[k] === undefined || out[k] === null || out[k] === '') && v !== null && v !== undefined && v !== '') out[k] = v; return out; };
   const richness = t => ['freight', 'pieces', 'gross_kg', 'carrier', 'consignee', 'packaging'].filter(k => t[k] !== null && t[k] !== undefined && t[k] !== '').length;
+  // invoice pages: lines in photo order; header, totals and charges combined (charges are often only on the last page)
+  if (m._i) {
+    const pages = m._i; delete m._i;
+    const head = fill(pages.map(p => ({ ...p, lines: undefined, charges: undefined, seller: undefined, buyer: undefined })));
+    m.invoice = { ...head, lines: pages.flatMap(p => p.lines || []), charges: fill(pages.map(p => p.charges || {})), seller: fill(pages.map(p => p.seller || {})), buyer: fill(pages.map(p => p.buyer || {})) };
+    delete m.invoice.lines_undefined;
+    if (pages.filter(p => (p.lines || []).length).length > 1) m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' });
+  }
   if (m._t) { m.transport = fill(m._t.sort((a, b) => (b.isDoc - a.isDoc) || (richness(b.t) - richness(a.t))).map(x => x.t)); delete m._t; }
   if (m._m) { m.manifest = fill(m._m); delete m._m; }
   return m;
@@ -242,7 +258,7 @@ $('#read').onclick = async () => {
   try {
     let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} photo(s)…`;
     const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; });
-    const r = merge(reads);
+    const r = tidyNumbers(merge(reads));
     const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
     S.draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || pickManifest(r.transport) || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
     // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values

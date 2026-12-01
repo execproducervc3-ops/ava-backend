@@ -186,7 +186,15 @@ async function classifyB(items) {
 }
 
 // ------------------------------------------------------------------ 3. checks
-const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+// numbers as documents print them: "1,240.00", "US$ 486", "(20.00)" for a credit, "2 095,5" stays unread rather than guessed
+const num = (v) => {
+  if (v === null || v === undefined || v === '' || typeof v === 'boolean') return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  let t = String(v).trim(); const neg = /^\(.*\)$/.test(t) || /^-/.test(t.replace(/^[^\d\-(]+/, ''));
+  t = t.replace(/[()]/g, '').replace(/^[A-Za-z$€£\s.:]*?(?=[\d\-])/, '').replace(/\s?[A-Za-z$€£]+\.?$/, '');
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) || /^-?\d+(\.\d+)?$/.test(t)) { const n = Number(t.replace(/,/g, '')); return Number.isFinite(n) ? (neg && n > 0 ? -n : n) : null; }
+  return null;
+};
 // Names match if one contains the other once spacing and punctuation are ignored (documents add addresses after the name).
 const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const GENERIC = new Set(['seed', 'plant', 'live', 'fresh', 'frozen', 'other', 'good', 'product', 'assorted', 'mixed', 'item', 'various', 'general', 'material', 'sterile', 'base', 'based']);
@@ -235,7 +243,7 @@ function checks(d) {
   const today = new Date().toISOString().slice(0, 10);
   if (inv.date && inv.date > today) add('check', `Invoice dated ${inv.date}, which is in the future`, { fix: { path: 'invoice.date', label: 'Invoice date (YYYY-MM-DD)', text: true } });
   // discounts: a negative line or a discount charge is deducted from the value
-  if (lines.some(l => (num(l.amount) || 0) < 0)) add('check', 'The invoice has a negative line (discount or credit): it is taken off the value. Customs accepts a discount only if it is genuine and shown on the invoice', { ack: 'Discount is on the invoice' });
+  if (d._negLines) add('check', `The invoice has a discount or credit line (${d._negLines.toFixed(2)}): it is taken off the value as a deduction, not entered as an item. Customs accepts a discount only if it is genuine and shown on the invoice`, { ack: 'Discount is on the invoice' });
   if (!t.number) add('check', 'No air waybill or bill of lading read');
   else {
     if (t.invoice_ref && inv.number && !same(t.invoice_ref, inv.number)) add('stop', `${t.kind === 'bl' ? 'B/L' : 'AWB'} quotes invoice ${t.invoice_ref}, not ${inv.number}`);
@@ -261,7 +269,7 @@ function checks(d) {
     if (mf.package_code && t.packaging && pkgCode(t.packaging) !== String(mf.package_code).toUpperCase()) add('check', `Package kind: manifest ${String(mf.package_code).toUpperCase()} / document "${t.packaging}" (${pkgCode(t.packaging)}) — the entry uses the manifest's`);
     if (mf.package_code && codes().packages && !codes().packages[String(mf.package_code).toUpperCase()]) add('check', `Manifest package code ${mf.package_code} isn't a UN/ECE Rec 21 code — check it`);
     const nat = String(mf.bol_nature || '').match(/\d{2}/)?.[0] || (/import/i.test(mf.bol_nature) ? '23' : /export/i.test(mf.bol_nature) ? '22' : /transit/i.test(mf.bol_nature) ? '24' : /tranship/i.test(mf.bol_nature) ? '28' : '');
-    if (nat && nat !== '23') add('stop', `The manifest marks this waybill as ${({ 22: 'export', 24: 'transit', 28: 'transhipment' })[nat] || 'nature ' + nat}, not an import (23)`);
+    if (nat && nat !== '23') add('stop', `The manifest marks this waybill as ${({ 22: 'export', 24: 'transit', 28: 'transhipment' })[nat] || 'nature ' + nat}, not an import (23) — it can't be entered for home use until the carrier amends the manifest`, { fix: { path: 'manifest.bol_nature', label: 'Nature as now manifested (23 = import)', text: true }, go: 'docs' });
     if (!mf.location_code) add('check', 'Location of goods (box 30) not on the manifest read — enter the shed code', { fix: { path: 'manifest.location_code', label: 'Location code, e.g. AIACS', text: true } });
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
   // costs by Incoterm
@@ -285,7 +293,7 @@ function checks(d) {
     if (p.importer && inv.buyer && inv.buyer.name && !nameMatch(p.importer, inv.buyer.name)) add('check', `${name}: importer "${p.importer}" vs consignee "${inv.buyer.name}"`);
     else if (p.importer) add('ok', `${name} names the importer`);
     if (p.invoice_ref && inv.number) nameMatch(p.invoice_ref, inv.number) ? add('ok', `${name} quotes this invoice`) : add('check', `${name} quotes invoice ${p.invoice_ref}, not ${inv.number}`);
-    if (p.expires && inv.date && inv.date > p.expires) add('stop', `${name} expired ${p.expires}`);
+    if (p.expires && inv.date && inv.date > p.expires) add('stop', `${name} expired ${p.expires}`, { go: 'docs', ack: 'Renewed or extended permit attached' });
     else if (p.issued && p.expires && inv.date && inv.date >= p.issued) add('ok', `${name} valid ${p.issued} to ${p.expires}`);
     if (p.issued && inv.date && inv.date < p.issued) add('check', `Invoice dated before ${name} was issued`);
     // quantity limits: match the permit's goods to invoice lines by shared words, compare like units
@@ -305,8 +313,8 @@ function checks(d) {
       const how = /kg|kilo/.test(unit) && hits.some(l => num(l.net_kg) === null && lineKg(l) !== null) ? ' (worked out from ' + hits.filter(l => num(l.net_kg) === null && lineKg(l) !== null).map(l => `${num(l.quantity)} × ${String(l.description).match(PACK)[0].trim()}`).join(', ') + ')' : '';
       const qk = 'pq_' + norm(name + g.what).slice(0, 40), given = num((d.permitQty || {})[qk]);
       if (/kg|kilo/.test(unit) && !hits.some(l => lineKg(l)) && given === null) { add('check', `${name}: allows ${max} ${g.unit} of ${g.what} — weight not on the invoice${(() => { const v = hits.map(l => String(l.description).match(/\d+(?:\.\d+)?\s*(qt|quarts?|l|litres?|liters?|gal|gallons?|cu\.? ?ft)\b/i)).find(Boolean); return v ? ` (${v[0].trim()} is a volume, not a weight)` : ''; })()}`, { id: qk, fix: { path: 'permitQty.' + qk, label: 'kg in this shipment (from the waybill or packing list)' } }); continue; }
-      if (given !== null) { given <= max ? add('ok', `${name}: ${g.what} — ${given} of ${max} ${g.unit} allowed (weight entered by broker)`) : add('stop', `${name}: ${g.what} — ${given} ${g.unit} exceeds the ${max} allowed`, { fix: { path: 'permitQty.' + qk, label: 'kg in this shipment' } }); continue; }
-      qty <= max ? add('ok', `${name}: ${g.what} — ${qty} of ${max} ${g.unit} allowed${how}`) : add('stop', `${name}: ${g.what} — ${qty} exceeds the ${max} ${g.unit} allowed${how}`);
+      if (given !== null) { given <= max ? add('ok', `${name}: ${g.what} — ${given} of ${max} ${g.unit} allowed (weight entered by broker)`) : add('stop', `${name}: ${g.what} — ${given} ${g.unit} exceeds the ${max} allowed`, { fix: { path: 'permitQty.' + qk, label: 'kg in this shipment' }, go: 'docs', ack: 'Amended permit attached' }); continue; }
+      qty <= max ? add('ok', `${name}: ${g.what} — ${qty} of ${max} ${g.unit} allowed${how}`) : add('stop', `${name}: ${g.what} — ${qty} exceeds the ${max} ${g.unit} allowed${how}`, { go: 'docs', ack: 'Amended permit attached', ...(/kg|kilo/.test(unit) ? { fix: { path: 'permitQty.' + qk, label: 'Actual kg in this shipment' } } : {}) });
     }
     const haveCert = (d.documents || []).some(doc => /certificate/i.test(`${doc.type} ${doc.title}`));
     for (const r of [...(p.requires_documents || []), ...((p.requires || []).filter(x => /certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (r) haveCert ? add('ok', `${name}: required document supplied (${r})`) : add('stop', `${name} requires a document that wasn't uploaded: ${r}`, { go: 'docs', ack: 'Original will be presented to Customs' });
@@ -386,7 +394,17 @@ function toEntry(d, costs) {
   };
 }
 
+// A negative invoice line (discount, credit) is not an item: it comes off the value as a deduction.
+function foldDiscounts(d) {
+  const L = (d.invoice || {}).lines || [];
+  if (!L.some(l => (num(l.amount) || 0) < 0)) return d;
+  const keep = [], items = []; let neg = 0;
+  L.forEach((l, i) => { if ((num(l.amount) || 0) < 0) neg += Math.abs(num(l.amount)); else { keep.push(l); items.push((d.items || [])[i]); } });
+  const ch = { ...(d.invoice.charges || {}) }; ch.discount = r2(Math.abs(num(ch.discount) || 0) + neg);
+  return { ...d, _negLines: r2(neg), invoice: { ...d.invoice, lines: keep, charges: ch, subtotal: null }, items: (d.items || []).length ? items : [] };
+}
 function prepare(d) {
+  d = foldDiscounts(d);
   const { checks: c, costs } = checks(d);
   const ready = (d.items || []).length === ((d.invoice || {}).lines || []).length && (d.items || []).every(it => it.code && line(it.code));
   if (!ready || !num(d.exchangeRate)) {
