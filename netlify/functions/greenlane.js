@@ -38,11 +38,6 @@ exports.handler = async (event) => {
     const who = await A.identify(event, st, gl);
     if (!who) return out(401, { error: 'Wrong password, or your session has ended — sign in again' });
     const os = A.scoped(st, who.org);   // this company's own entries, memory and choices
-    if (action === 'storeDiag' && who.role === 'owner') {
-      const r = {}; try { const s2 = getStore({ name: 'greenlane', consistency: 'strong' }); await s2.setJSON('diag/x', { t: Date.now() }); r.strongGet = await s2.get('diag/x', { type: 'json' }); } catch (e) { r.strongError = String(e && e.message || e).slice(0, 400); }
-      try { const ctx = JSON.parse(Buffer.from(process.env.NETLIFY_BLOBS_CONTEXT || '', 'base64').toString() || '{}'); r.ctxKeys = Object.keys(ctx); } catch (e) { r.ctxErr = e.message; }
-      r.eventBlobs = !!event.blobs; return out(200, r);
-    }
     if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who });
     if (action === 'signout') { await A.signOut(st, event); return out(200, { ok: true }); }
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
@@ -56,10 +51,12 @@ exports.handler = async (event) => {
       else if (action === 'adminUsers') r = { users: await A.listUsers(st, who, q.org) };
       else if (action === 'adminUserCreate') r = await A.createUser(st, who, b);
       else if (action === 'adminUserUpdate') r = await A.updateUser(st, who, b);
+      else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
+      else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
       else return out(400, { error: 'unknown action' });
       if (r.error) return out(400, r);
-      if (/Create|Update/.test(action)) await A.log(st, who, 'admin', { what: action.replace('admin', ''), target: b.email || b.id || b.name || null });
+      if (/Create|Update|Delete/.test(action)) await A.log(st, who, 'admin', { what: action.replace('admin', ''), target: b.email || b.id || b.name || null });
       return out(200, r);
     }
     if (action === 'logExport') { const b = JSON.parse(event.body || '{}'); await A.log(st, who, 'export', { invoice: String(b.invoice || '').slice(0, 40), lines: Number(b.lines) || 0, totalDue: Number(b.totalDue) || null, layout: b.layout || null }); return out(200, { ok: true }); }

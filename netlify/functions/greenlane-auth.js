@@ -18,6 +18,27 @@ const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').re
 const tempPassword = () => crypto.randomBytes(9).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 10);
 const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 
+// Sessions are signed tokens (HMAC), not records: the Blobs store this runs on is only eventually consistent,
+// so a session written at sign-in might not read back for a few seconds. The token carries who, which company,
+// the role and an expiry; each request still checks the person's record for being switched off or reset (tokenVersion).
+function sessionKey() {
+  const base = process.env.GL_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ANTHROPIC_API_KEY;
+  if (!base) throw new Error('No session secret configured');
+  return crypto.createHash('sha256').update('greenlane-session:' + base).digest();
+}
+function makeToken(u) {
+  const payload = Buffer.from(JSON.stringify({ e: u.email, o: u.org, r: u.role, n: u.name, v: u.tokenVersion || 0, x: Date.now() + SESSION_DAYS * 864e5 })).toString('base64url');
+  const mac = crypto.createHmac('sha256', sessionKey()).update(payload).digest('base64url');
+  return payload + '.' + mac;
+}
+function readToken(tok) {
+  const [payload, mac] = String(tok || '').split('.');
+  if (!payload || !mac) return null;
+  const good = crypto.createHmac('sha256', sessionKey()).update(payload).digest('base64url');
+  if (mac.length !== good.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good))) return null;
+  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); return p.x > Date.now() ? p : null; } catch (e) { return null; }
+}
+
 // The company's own slice of the store.
 function scoped(st, org) {
   if (!org || org === MAIN) return st;
@@ -35,13 +56,13 @@ async function identify(event, st, gl) {
   const h = event.headers || {};
   const tok = h['x-gl-session'] || h['X-GL-Session'];
   if (tok) {
-    const s = await st.get('auth/session/' + sha(tok));
-    if (!s || s.exp < Date.now()) return null;
-    const u = await st.get('auth/user/' + s.email);
-    if (!u || u.active === false) return null;
-    const o = u.org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + u.org);
-    if (!o || o.active === false) return null;
-    return { email: u.email, name: u.name, org: u.org, orgName: o.name, role: u.role, mustChange: !!u.mustChange };
+    const p = readToken(tok); if (!p) return null;
+    const u = await st.get('auth/user/' + p.e);   // may briefly be missing just after the account was made
+    if (u && (u.active === false || (u.tokenVersion || 0) !== (p.v || 0))) return null;
+    const org = u ? u.org : p.o;
+    const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
+    if (o && o.active === false) return null;
+    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false };
   }
   if (await gl.authed(event)) return { email: 'owner', name: 'Green Lane admin', org: MAIN, orgName: 'Green Lane', role: 'owner' };
   return null;
@@ -77,16 +98,12 @@ async function signIn(st, email, password) {
   }
   if (u.org !== MAIN) { const o = await st.get('auth/org/' + u.org); if (!o || o.active === false) return { error: 'This company account is suspended. Contact Green Lane.' }; }
   if (f.n) await st.del(failKey);
-  const token = crypto.randomBytes(24).toString('base64url');
-  await st.set('auth/session/' + sha(token), { email, exp: Date.now() + SESSION_DAYS * 864e5, at: new Date().toISOString() });
+  const token = makeToken(u);
   u.lastLogin = new Date().toISOString(); await st.set('auth/user/' + email, u);
   return { token, user: { email, name: u.name, org: u.org, role: u.role, mustChange: !!u.mustChange } };
 }
 
-async function signOut(st, event) {
-  const tok = (event.headers || {})['x-gl-session'];
-  if (tok) await st.del('auth/session/' + sha(tok));
-}
+async function signOut() { /* tokens are dropped by the browser; switching a person off or resetting their password ends all their sessions */ }
 
 async function changePassword(st, who, oldPw, newPw) {
   if (who.role === 'owner' && who.email === 'owner') return { error: 'The owner signs in with the AVA admin password, which is changed in AVA' };
@@ -161,12 +178,27 @@ async function updateUser(st, who, { email, active, role, resetPassword }) {
   if (active !== undefined) u.active = !!active;
   if (role && ROLES.includes(role)) u.role = role;
   if (resetPassword) { const pw = tempPassword(); u.hash = bcrypt.hashSync(pw, 10); u.mustChange = true; out.tempPassword = pw; }
+  if (active === false || resetPassword) u.tokenVersion = (u.tokenVersion || 0) + 1;   // ends their sessions
   await st.set('auth/user/' + email, u);
-  if (u.active === false || resetPassword) {
-    // end that person's sessions
-    for (const k of await st.list('auth/session/')) { const s = await st.get(k); if (s && s.email === email) await st.del(k); }
-  }
   return out;
+}
+
+// Removing: a person (owner, or their company's admin), or an empty company (owner only).
+async function deleteUser(st, who, { email }) {
+  email = norm(email); const u = await st.get('auth/user/' + email); if (!u) return { error: 'No such user' };
+  if (!canManage(who, u.org)) return { error: 'Not allowed' };
+  if (who.email === email) return { error: 'You can\'t remove your own account' };
+  await st.del('auth/user/' + email);
+  const ix = ((await st.get('auth/index/users')) || []).filter((e) => e !== email); await st.set('auth/index/users', ix);
+  return { ok: true };
+}
+async function deleteOrg(st, who, { id }) {
+  if (who.role !== 'owner') return { error: 'Only the Green Lane owner can remove companies' };
+  if (!id || id === MAIN) return { error: 'Not allowed' };
+  if ((await listUsers(st, who, id)).length) return { error: 'Remove the company\'s people first' };
+  await st.del('auth/org/' + id);
+  const ix = ((await st.get('auth/index/orgs')) || []).filter((x) => x !== id); await st.set('auth/index/orgs', ix);
+  return { ok: true };
 }
 
 // Usage for a month: counts per company from the log keys; the latest events with their details.
@@ -195,4 +227,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };

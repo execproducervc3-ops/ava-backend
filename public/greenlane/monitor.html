@@ -66,6 +66,8 @@ const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 let SESS = ''; try { SESS = localStorage.getItem('gl.session') || ''; } catch (e) {}
 const PW = sessionStorage.getItem('glpw') || '';
 let WHO = null, ORGS = [];
+// just-added companies and people: shown at once, before the store's listing catches up (it can lag a few seconds)
+const EXTRA = { orgs: [], users: [] }, GONE = { orgs: new Set(), users: new Set() };
 async function api(action, body, q = '') {
   const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status })); if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j;
@@ -79,6 +81,9 @@ async function load() {
   try {
     const m = $('#month').value;
     const [mon, us] = await Promise.all([api('adminMonitor', null, m ? '&month=' + m : ''), api('adminUsers')]);
+    for (const o of EXTRA.orgs) if (!mon.companies.some(c => c.id === o.id)) mon.companies.push({ ...o, signIns: 0, photosRead: 0, linesClassified: 0, entriesSaved: 0, xmlExports: 0, activeUsers: 0, lastActive: null });
+    for (const u of EXTRA.users) if (!us.users.some(x => x.email === u.email)) us.users.push(u);
+    mon.companies = mon.companies.filter(c => !GONE.orgs.has(c.id)); us.users = us.users.filter(u => !GONE.users.has(u.email));
     ORGS = mon.companies;
     const sum = k => mon.companies.reduce((s, c) => s + (c[k] || 0), 0);
     $('#tiles').innerHTML = [['Companies', mon.companies.filter(c => c.id !== 'main').length], ['People', us.users.filter(u => u.active).length], ['Entry files (XML)', sum('xmlExports')], ['Entries saved', sum('entriesSaved')], ['Photos read', sum('photosRead')], ['Lines classified', sum('linesClassified')]]
@@ -86,14 +91,14 @@ async function load() {
     const owner = WHO.role === 'owner';
     $('#orgs').innerHTML = mon.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.plan || '')}</td><td><span class="pill ${c.active ? 'on' : 'off'}">${c.active ? 'Active' : 'Suspended'}</span></td>
       <td class="r">${c.activeUsers}</td><td class="r">${c.signIns}</td><td class="r">${c.photosRead}</td><td class="r">${c.linesClassified}</td><td class="r">${c.entriesSaved}</td><td class="r"><b>${c.xmlExports}</b></td><td>${when(c.lastActive)}</td>
-      <td>${owner && c.id !== 'main' ? `<button class="btn sec sm" data-org="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Suspend' : 'Reactivate'}</button>` : ''}</td></tr>`).join('');
+      <td class="row">${owner && c.id !== 'main' ? `<button class="btn sec sm" data-org="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Suspend' : 'Reactivate'}</button><button class="btn sec sm" data-orgdel="${esc(c.id)}">Remove</button>` : ''}</td></tr>`).join('');
     const opts = mon.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
     const f = $('#uFilter').value; $('#uFilter').innerHTML = `<option value="">All companies</option>` + opts; $('#uFilter').value = f;
     const uo = $('#uOrg').value; $('#uOrg').innerHTML = opts; if (uo) $('#uOrg').value = uo; $('#uOrg').classList.toggle('hide', !owner);
     const shown = us.users.filter(u => !$('#uFilter').value || u.org === $('#uFilter').value);
     $('#users').innerHTML = shown.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(orgName(u.org))}</td><td>${u.role === 'admin' ? 'Company admin' : 'Broker'}</td>
       <td><span class="pill ${u.active ? 'on' : 'off'}">${u.active ? 'Active' : 'Switched off'}</span>${u.mustChange ? ' <span class="pill warn">Temp password</span>' : ''}</td><td>${when(u.lastLogin)}</td>
-      <td class="row"><button class="btn sec sm" data-u="${esc(u.email)}" data-a="reset">Reset password</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.active ? 'off' : 'on'}">${u.active ? 'Switch off' : 'Switch on'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.role === 'admin' ? 'broker' : 'admin'}">${u.role === 'admin' ? 'Make broker' : 'Make admin'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No people yet.</td></tr>';
+      <td class="row"><button class="btn sec sm" data-u="${esc(u.email)}" data-a="reset">Reset password</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.active ? 'off' : 'on'}">${u.active ? 'Switch off' : 'Switch on'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.role === 'admin' ? 'broker' : 'admin'}">${u.role === 'admin' ? 'Make broker' : 'Make admin'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="remove">Remove</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No people yet.</td></tr>';
     $('#recent').innerHTML = mon.recent.map(r => `<tr><td>${when(r.at)}</td><td>${esc(orgName(r.org))}</td><td>${esc(r.name || r.user)}</td><td>${ACT[r.action] || esc(r.action)}</td>
       <td class="muted">${esc([r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item, r.what && (r.what + (r.target ? ': ' + r.target : ''))].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing this month yet.</td></tr>';
     $('#err').classList.add('hide');
@@ -102,12 +107,14 @@ async function load() {
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   try {
+    if (b.dataset.orgdel) { if (!confirm('Remove this company? Only possible once it has no people.')) return; await api('adminOrgDelete', { id: b.dataset.orgdel }); EXTRA.orgs = EXTRA.orgs.filter(o => o.id !== b.dataset.orgdel); GONE.orgs.add(b.dataset.orgdel); return load(); }
     if (b.dataset.org) { await api('adminOrgUpdate', { id: b.dataset.org, active: b.dataset.on === '1' }); return load(); }
     if (b.dataset.u) {
       const a = b.dataset.a, email = b.dataset.u;
       if (a === 'reset') { if (!confirm('Give ' + email + ' a new temporary password? Their current password stops working.')) return; const r = await api('adminUserUpdate', { email, resetPassword: true }); showTemp(email, r.tempPassword); }
       if (a === 'off' || a === 'on') await api('adminUserUpdate', { email, active: a === 'on' });
       if (a === 'admin' || a === 'broker') await api('adminUserUpdate', { email, role: a });
+      if (a === 'remove') { if (!confirm('Remove ' + email + '? They can no longer sign in. Their company\'s entries stay.')) return; await api('adminUserDelete', { email }); EXTRA.users = EXTRA.users.filter(x => x.email !== email); GONE.users.add(email); }
       return load();
     }
   } catch (e) { alert(e.message); }
@@ -115,11 +122,11 @@ document.addEventListener('click', async ev => {
 function showTemp(email, pw) { $('#temp').classList.remove('hide'); $('#temp').innerHTML = `Temporary password for ${esc(email)}: <code style="font-size:15px">${esc(pw)}</code> <button class="btn sec sm" id="cp">Copy</button><div class="muted" style="margin-top:4px">Shown once. Give it to them privately; they choose their own password when they first sign in.</div>`;
   $('#cp').onclick = () => navigator.clipboard && navigator.clipboard.writeText(pw); }
 $('#uAdd').onclick = async () => {
-  try { const r = await api('adminUserCreate', { org: $('#uOrg').value, name: $('#uName').value, email: $('#uEmail').value, role: $('#uRole').value }); showTemp(r.user.email, r.tempPassword); $('#uName').value = $('#uEmail').value = ''; load(); }
+  try { const r = await api('adminUserCreate', { org: $('#uOrg').value, name: $('#uName').value, email: $('#uEmail').value, role: $('#uRole').value }); EXTRA.users.push({ ...r.user, active: true, mustChange: true, lastLogin: null }); showTemp(r.user.email, r.tempPassword); $('#uName').value = $('#uEmail').value = ''; load(); }
   catch (e) { alert(e.message); }
 };
 $('#oAdd').onclick = async () => {
-  try { await api('adminOrgCreate', { name: $('#oName').value, plan: $('#oPlan').value, contact: $('#oContact').value }); $('#oName').value = $('#oContact').value = ''; load(); }
+  try { const r = await api('adminOrgCreate', { name: $('#oName').value, plan: $('#oPlan').value, contact: $('#oContact').value }); EXTRA.orgs.push(r.org); $('#oName').value = $('#oContact').value = ''; load(); }
   catch (e) { alert(e.message); }
 };
 $('#uFilter').onchange = load; $('#reload').onclick = load; $('#month').onchange = load;

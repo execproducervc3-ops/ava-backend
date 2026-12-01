@@ -25,7 +25,10 @@ const ev = h => ({ headers: h });
   const s1 = await A.signIn(st, 'ADMIN@swift.test', ua.tempPassword); ok('sign in (email any case)', !!s1.token && s1.user.mustChange === true);
   const admin = await A.identify(ev({ 'x-gl-session': s1.token }), st, gl);
   ok('session identifies company admin', admin && admin.role === 'admin' && admin.org === 'swift-test-freight' && admin.orgName === 'Swift Test Freight');
-  ok('session stored hashed, not the token', ![...mem.keys()].some(k => k.includes(s1.token)));
+  ok('no session record needed (signed token)', ![...mem.keys()].some(k => k.startsWith('auth/session/')));
+  const [pl, mac] = s1.token.split('.'); const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(pl, 'base64url')), r: 'owner', o: 'main' })).toString('base64url') + '.' + mac;
+  ok('tampered token refused', (await A.identify(ev({ 'x-gl-session': forged }), st, gl)) === null);
+  ok('garbage token refused', (await A.identify(ev({ 'x-gl-session': 'abc.def' }), st, gl)) === null);
 
   const ub = await A.createUser(st, admin, { org: 'other-broker-co', email: 'bob@swift.test', name: 'Bob Broker', role: 'broker' });
   ok('company admin adds users only to own company', ub.ok && ub.user.org === 'swift-test-freight');
@@ -77,5 +80,9 @@ const ev = h => ({ headers: h });
   const ma = await A.monitor(st, ann); ok('company admin sees only their company', ma.companies.length === 1 && ma.recent.every(r => r.org === 'swift-test-freight'));
   ok('recent activity has details', mo.recent.some(r => r.invoice === 'INV-1' && r.user === 'admin@swift.test'));
 
+  ok('cannot remove a company that still has people', !!(await A.deleteOrg(st, owner, { id: 'other-broker-co' })).error);
+  ok('remove a person', (await A.deleteUser(st, owner, { email: 'olga@other.test' })).ok && (await A.listUsers(st, owner, 'other-broker-co')).length === 0);
+  ok('remove an empty company', (await A.deleteOrg(st, owner, { id: 'other-broker-co' })).ok && !(await A.listOrgs(st)).some(o => o.id === 'other-broker-co'));
+  ok('admin cannot remove companies', !!(await A.deleteOrg(st, ann, { id: 'swift-test-freight' })).error);
   console.log(`${pass} passed, ${fail} failed`); if (fails.length) console.log(fails.join('\n')); process.exit(fail ? 1 : 0);
 })();
