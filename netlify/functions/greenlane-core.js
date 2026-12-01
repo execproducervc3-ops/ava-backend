@@ -167,6 +167,9 @@ async function classifyB(items) {
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 // Names match if one contains the other once spacing and punctuation are ignored (documents add addresses after the name).
 const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const PACK = /(\d+(?:\.\d+)?)\s*(kgs?|kilos?|g|gm|grams?|lbs?|pounds?|oz)\b/i;
+const packKg = (desc) => { const m = String(desc || '').match(PACK); if (!m) return null; const n = Number(m[1]), u = m[2].toLowerCase();
+  return /^k/.test(u) ? n : /^(g|gm|gram)/.test(u) ? n / 1000 : /^(lb|pound)/.test(u) ? n * 0.45359 : n * 0.02835; };
 const nameMatch = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -225,11 +228,14 @@ function checks(d) {
       const hits = lines.filter(l => words.some(w => String(l.description || '').toLowerCase().includes(w.replace(/s$/, ''))));
       if (!hits.length) continue;
       const unit = String(g.unit || '').toLowerCase();
-      const qty = /kg|kilo/.test(unit) ? hits.reduce((a, l) => a + (num(l.net_kg) || 0), 0) : hits.reduce((a, l) => a + (num(l.quantity) || 0), 0);
+      // weight: the line's net kg, else quantity × the pack size written in the description ("100 g pack", "5 kg bag", "2 lb")
+      const lineKg = l => num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null);
+      const qty = /kg|kilo/.test(unit) ? r2(hits.reduce((a, l) => a + (lineKg(l) || 0), 0)) : hits.reduce((a, l) => a + (num(l.quantity) || 0), 0);
+      const how = /kg|kilo/.test(unit) && hits.some(l => num(l.net_kg) === null && lineKg(l) !== null) ? ' (worked out from ' + hits.filter(l => num(l.net_kg) === null && lineKg(l) !== null).map(l => `${num(l.quantity)} × ${String(l.description).match(PACK)[0].trim()}`).join(', ') + ')' : '';
       const qk = 'pq_' + norm(name + g.what).slice(0, 40), given = num((d.permitQty || {})[qk]);
-      if (/kg|kilo/.test(unit) && !hits.some(l => num(l.net_kg)) && given === null) { add('check', `${name}: allows ${max} ${g.unit} of ${g.what} — weight not on the invoice`, { id: qk, fix: { path: 'permitQty.' + qk, label: 'kg in this shipment (from the waybill or packing list)' } }); continue; }
+      if (/kg|kilo/.test(unit) && !hits.some(l => lineKg(l)) && given === null) { add('check', `${name}: allows ${max} ${g.unit} of ${g.what} — weight not on the invoice${(() => { const v = hits.map(l => String(l.description).match(/\d+(?:\.\d+)?\s*(qt|quarts?|l|litres?|liters?|gal|gallons?|cu\.? ?ft)\b/i)).find(Boolean); return v ? ` (${v[0].trim()} is a volume, not a weight)` : ''; })()}`, { id: qk, fix: { path: 'permitQty.' + qk, label: 'kg in this shipment (from the waybill or packing list)' } }); continue; }
       if (given !== null) { given <= max ? add('ok', `${name}: ${g.what} — ${given} of ${max} ${g.unit} allowed (weight entered by broker)`) : add('stop', `${name}: ${g.what} — ${given} ${g.unit} exceeds the ${max} allowed`, { fix: { path: 'permitQty.' + qk, label: 'kg in this shipment' } }); continue; }
-      qty <= max ? add('ok', `${name}: ${g.what} — ${qty} of ${max} ${g.unit} allowed`) : add('stop', `${name}: ${g.what} — ${qty} exceeds the ${max} ${g.unit} allowed`);
+      qty <= max ? add('ok', `${name}: ${g.what} — ${qty} of ${max} ${g.unit} allowed${how}`) : add('stop', `${name}: ${g.what} — ${qty} exceeds the ${max} ${g.unit} allowed${how}`);
     }
     const haveCert = (d.documents || []).some(doc => /certificate/i.test(`${doc.type} ${doc.title}`));
     for (const r of [...(p.requires_documents || []), ...((p.requires || []).filter(x => /certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (r) haveCert ? add('ok', `${name}: required document supplied (${r})`) : add('stop', `${name} requires a document that wasn't uploaded: ${r}`, { go: 'docs', ack: 'Original will be presented to Customs' });
