@@ -23,6 +23,7 @@ const mtkLines = learned.filter(c => (gl.line(c).units || []).includes('MTK'));
 const CARICOM = ['TT', 'BB', 'JM', 'GY', 'LC', 'GD', 'DM', 'AG'];
 const OTHER = ['US', 'CN', 'GB', 'CA', 'FR', 'DE'];
 const CUR = [['USD', 2.717], ['TTD', 0.4313], ['BBD', 1.3568], ['XCD', 1], ['GBP', 3.45]];
+const FROM = [['Miami', 'US', 'USMIA'], ['MIA', 'US', 'USMIA'], ['Miami International Airport', 'US', 'USMIA'], ['Port of Spain', 'TT', 'TTPOS'], ['POS', 'TT', 'TTPOS'], ['TTPOS', 'TT', 'TTPOS'], ['JFK', 'US', 'USJFK'], ['Toronto', 'CA', null], ['', 'US', null]];
 const SIZES = [[330, 'ml'], [355, 'ml'], [500, 'ml'], [750, 'ml'], [1, 'L'], [1.75, 'L'], [275, 'ml']];
 
 // element paths in document order, the way the fixture was made: <null/> skipped, repeated attached-document groups collapsed
@@ -55,10 +56,12 @@ for (let k = 0; k < N; k++) {
       if ((T.units || []).includes('MTK') && chance(0.6)) l.sqm = r2(0.3 + rnd() * 4) * q;
       lines.push(l); items.push({ code, source: 'broker', confidence: 1 }); meta.push(m);
     }
+    const [from, fromCtry, fromCode] = pick(FROM), hasTin = chance(0.9);
     const freight = r2(20 + rnd() * 900), insPaid = chance(0.2) ? r2(rnd() * 30) : null;
     const d = {
-      invoice: { number: 'FZ-' + k, date: '2026-11-20', currency: cur, incoterm: 'FOB', seller: { name: 'TEST SUPPLIER', country: 'US' }, buyer: { name: 'TEST BUYER' }, charges: { external_freight: freight }, lines },
-      transport: { kind: chance(0.6) ? 'awb' : 'bl', number: '000-' + int(10000000, 99999999), pieces: int(1, 20), gross_kg: r2(5 + rnd() * 900) },
+      invoice: { number: 'FZ-' + k, date: '2026-11-20', currency: cur, incoterm: 'FOB', seller: { name: 'TEST SUPPLIER', country: fromCtry }, buyer: { name: 'TEST BUYER' }, charges: { external_freight: freight }, lines },
+      consigneeCode: hasTin ? 'T' + int(1000000, 9999999) : '',
+      transport: { from, kind: chance(0.6) ? 'awb' : 'bl', number: '000-' + int(10000000, 99999999), pieces: int(1, 20), gross_kg: r2(5 + rnd() * 900) },
       manifest: { manifest_ref: '2026 ' + int(1, 90), location_code: pick(['AIACS', 'TSHED', 'UISAP']), packages: null, bol_nature: '23' },
       exchangeRate: rate, acks: {}, overrides: insPaid !== null ? { insurance: insPaid } : {}, items, documents: [],
     };
@@ -81,6 +84,13 @@ for (let k = 0; k < N; k++) {
       if ((m.T.units || []).includes('MTK') && l.sqm && p.checks.some(c => new RegExp(`^Line ${i + 1}: .*square metres`).test(c.msg) && c.level !== 'ok')) fail('square metres asked for though given', k, m.code);
       if (m.caricom && !claim[i] && m.T.duty > 0 && !p.checks.some(c => (c.id === 'pref' + i || c.id === 'mdc' + i))) fail('CARICOM line without a preference prompt', k, `${m.code} ${m.origin}`);
     });
+    const lpStop = p.checks.some(c => c.level === 'stop' && /Place of loading/.test(c.msg)), tinStop = p.checks.some(c => c.level === 'stop' && /Consignee code/.test(c.msg));
+    if (!hasTin && !tinStop) fail('missing consignee code not stopped', k, '');
+    if (hasTin && tinStop) fail('consignee code given but stopped', k, '');
+    if (fromCode && lpStop) fail('known departure place not found', k, from);
+    if (!from && !lpStop) fail('no departure place but no stop', k, '');
+    if (fromCode && !p.checks.some(c => c.level === 'ok' && c.msg.startsWith('Place of loading ' + fromCode))) fail('departure place mapped to the wrong code', k, `${from}: ${(p.checks.find(c => /Place of loading/.test(c.msg)) || {}).msg}`);
+    if (lpStop && chance(0.5)) { d.manifest.departure_code = 'USMIA'; p = gl.prepare(d); }   // broker types the code
     if (p.checks.some(c => c.level !== 'ok' && /insurance/i.test(c.msg))) fail('insurance asked about', k, p.checks.find(c => /insurance/i.test(c.msg)).msg);
     for (const c of p.checks) if (c.level !== 'ok' && !c.fix && !c.go && !c.ack) fail('check with no way to resolve it', k, c.msg);
     if (!p.ready && !p.checks.some(c => c.level === 'stop')) fail('not ready, no stop says why', k, p.checks.filter(c => c.level !== 'ok').map(c => c.msg).join(' | '));
@@ -130,6 +140,9 @@ for (let k = 0; k < N; k++) {
       });
     });
     if (/undefined|NaN|\[object/.test(p.xml)) fail('XML contains undefined/NaN', k, (p.xml.match(/.{40}(undefined|NaN|\[object).{20}/) || [''])[0]);
+    const lpc = d.manifest.departure_code || fromCode; if (lpc && txt(root.getElementsByTagName('Place_of_loading')[0], 'Code') !== lpc) fail('place of loading wrong in XML', k, txt(root.getElementsByTagName('Place_of_loading')[0], 'Code'));
+    if (txt(root.getElementsByTagName('Consignee')[0], 'Consignee_code') !== d.consigneeCode) fail('consignee code wrong in XML', k, '');
+    xi.forEach((el, i) => { if (!txt(el, 'Marks1_of_packages')) fail('item without marks (ASYCUDA refuses it)', k, 'item ' + (i + 1)); if (!txt(el, 'Kind_of_packages_name')) fail('item without a package name', k, 'item ' + (i + 1)); });
     if (txt(root, 'Location_of_goods') !== d.manifest.location_code) fail('location of goods wrong', k, txt(root, 'Location_of_goods'));
   } catch (e) { fail('crash: ' + e.message.slice(0, 80), k, e.stack.split('\n')[1]); }
 }

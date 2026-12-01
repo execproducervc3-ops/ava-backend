@@ -133,7 +133,7 @@ const READ_SHAPE = `{
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
- "transport":{"kind":"awb|bl|null","number":"","carrier":"","shipper":"","consignee":"","from":"","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
+ "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
  "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
@@ -326,6 +326,12 @@ function checks(d) {
     if (!mf.location_code) add('check', 'Location of goods (box 30) not on the manifest read — enter the shed code', { fix: { path: 'manifest.location_code', label: 'Location code, e.g. AIACS', text: true } });
     else { const lc = locCode(mf.location_code); if (!knownLocations(d).has(lc)) add('check', `New location code ${lc}: Green Lane hasn't seen it on a waybill before — check it's the right shed or bond (box 30). Once confirmed it's remembered`, { id: 'loc-' + lc, ack: 'Code is right — remember it', fix: { path: 'manifest.location_code', label: 'Location code', text: true, value: lc } }); else if ((d.acks || {})['loc-' + lc]) add('ok', `Location code ${lc} confirmed and remembered`); }
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
+  // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
+  if (!String(d.consigneeCode || '').trim()) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)', { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
+  { const lp = loadingPlace(d);
+    if (!lp) add('stop', `Place of loading (box 27) not found${t.from ? ` for "${t.from}"` : ''} — ASYCUDA requires the port or airport code the goods left from`, { fix: { path: 'manifest.departure_code', label: 'Place of loading code, e.g. USMIA, TTPOS', text: true } });
+    else if (!lp.known) add('check', `Place of loading ${lp.code} isn't a UN/LOCODE Green Lane knows — check it`, { id: 'loadplace', fix: { path: 'manifest.departure_code', label: 'Place of loading code', text: true, value: lp.code }, ack: 'Code is right' });
+    else add('ok', `Place of loading ${lp.code} (${lp.name})${lp.from !== 'entered' ? ` from "${lp.from}"` : ''}`); }
   // costs by Incoterm
   const term = String(inv.incoterm || '').toUpperCase();
   const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: Math.abs(num(ch.discount) || 0) };
@@ -469,10 +475,31 @@ const pkgCode = (p) => { const raw = String(p || '').trim(), up = raw.toUpperCas
   return 'PK'; };
 // Box 44 documents as SVG entries list them (codes seen on real entries, Dec 2026), on the first item.
 const awDate = (x) => { const m = String(x || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[2]}/${+m[3]}/${m[1].slice(2)}` : undefined; };
+// Place of loading (box 27): UN/LOCODE, from the manifest, else the waybill's departure port or airport.
+// Miami, MIA and USMIA all give USMIA; the seller's country breaks ties between same-named places.
+function loadingPlace(d) {
+  const P = codes().places || {}, mf = d.manifest || {}, t = d.transport || {}, ctry = String(((d.invoice || {}).seller || {}).country || '').toUpperCase();
+  const asked = String(mf.departure_code || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (asked) return { code: asked, name: P[asked] || null, known: !!P[asked], from: 'entered' };
+  const raw = String(t.from || '').trim(); if (!raw) return null;
+  const up = raw.toUpperCase().replace(/[^A-Z ]/g, '').trim();
+  if (/^[A-Z]{5}$/.test(up) && P[up]) return { code: up, name: P[up], known: true, from: raw };
+  const iata = (raw.match(/\b([A-Z]{3})\b/) || [])[1];
+  if (iata && ctry && P[ctry + iata]) return { code: ctry + iata, name: P[ctry + iata], known: true, from: raw };
+  const clean = x => String(x).toLowerCase().replace(/\b(international|intl|int'?l|airport|apt|port|seaport|harbour|harbor|city)\b/g, '').replace(/[^a-z]+/g, ' ').trim();
+  const want = clean(raw.split(/[,(\/]/)[0]); if (!want) return null;
+  const hits = Object.entries(P).filter(([, n]) => clean(n) === want);
+  // main ports and airports have all-letter codes that echo the name (USMIA Miami); minor ones carry digits (US4MI)
+  const score = ([k]) => (ctry && k.startsWith(ctry) ? 4 : 0) + (/^[A-Z]{5}$/.test(k) ? 2 : 0) + (want.replace(/ /g, '').startsWith(k.slice(2).toLowerCase()) ? 1 : 0);
+  const ranked = hits.sort((x, y) => score(y) - score(x));
+  const best = ranked.length && (ranked.length === 1 || score(ranked[0]) > score(ranked[1]) || (ctry && ranked[0][0].startsWith(ctry))) ? ranked[0] : null;
+  return best ? { code: best[0], name: best[1], known: true, from: raw } : null;
+}
 function attachedDocs(d) {
   const inv = d.invoice || {}, t = d.transport || {}, out = [];
   if (inv.number) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(inv.number).slice(0, 35), date: awDate(inv.date) });
   if (t.number) out.push(t.kind === 'bl' ? { code: 'BL10', name: 'BILL OF LADING COPY', reference: String(t.number).slice(0, 35) } : { code: 'BL07', name: 'AIR WAY BILL COPY', reference: String(t.number).slice(0, 35) });
+  if (t.number) out[out.length - 1].date = awDate(t.date || (d.manifest || {}).arrival_date || inv.date);
   for (const p of d.permits || []) if (p.number && /animal|livestock|poultry|chick/i.test(`${p.type} ${JSON.stringify(p.goods || [])}`)) out.push({ code: 'PM13', name: 'PERMIT TO IMPORT ANIMALS', reference: String(p.number).slice(0, 35), date: awDate(p.issued) });
   return out;
 }
@@ -487,7 +514,7 @@ function toEntry(d, costs) {
     declarant: { code: d.declarantCode, name: d.declarantName },
     countries: { trading: inv.seller && inv.seller.country, export: { code: inv.seller && inv.seller.country } },
     transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier || (d.manifest || {}).voyage_or_flight,
-      locationOfGoods: (d.manifest || {}).location_code || undefined, placeOfLoadingCode: (d.manifest || {}).departure_code || undefined },
+      locationOfGoods: (d.manifest || {}).location_code || undefined, ...(() => { const lp = loadingPlace(d); return lp ? { placeOfLoadingCode: lp.code, placeOfLoadingName: lp.name || undefined } : {}; })() },
     currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
     costs, billOfLading: (d.manifest || {}).bol_reference || t.number, manifestRef: (d.manifest || {}).manifest_ref || undefined,
     items: (inv.lines || []).map((l, i) => {
@@ -497,7 +524,7 @@ function toEntry(d, costs) {
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
         price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
-        packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : pkgCode(t.packaging), kindName: t.packaging || undefined, marks: i === 0 ? ((d.manifest || {}).marks || undefined) : undefined },
+        packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'), kindName: (() => { const k = (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'); return (codes().packages || {})[k] || t.packaging || undefined; })(), marks: String((d.manifest || {}).marks || '').trim().slice(0, 40) || 'AS ADDR.' },
         ...(() => { const p = packInfo(l), bev = T.dbl || T.exciseKind === 'per'; const nmb = bev && p.containers !== null ? p.containers : (num(l.quantity) || 0);
           const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : MEASURED[u] ? measure(l, u) : u === 'KGM' ? (W[i].net || null) : null }));
           return { supUnits: list[0], supUnitsList: list,
