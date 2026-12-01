@@ -376,7 +376,7 @@ function start() {
   refresh().then(() => askAva('', $('brief')));
   refreshWatch(); setInterval(() => !document.hidden && refreshWatch(), 30000);
   clearInterval(timer); timer = setInterval(refresh, 10000);
-  setInterval(() => !document.hidden && askAva('', $('brief')), 15 * 60 * 1000);
+  // AVA's briefing (an AI call) runs only when the monitor opens and when ↻ is tapped, not on a timer
 }
 function signOut() {
   secret = ''; sessionStorage.removeItem('ava_admin_secret'); clearInterval(timer);
