@@ -71,10 +71,23 @@ async function claude(system, content, { maxTokens = 4000, ms = 240000 } = {}) {
     return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
   } finally { clearTimeout(t); }
 }
+// Ask for JSON; if the reply doesn't parse (an unescaped quote, a stray comma), ask once more.
+// Each call must finish within Netlify's 26 s, so the retry only uses the time that's left.
+async function askJSON(system, content, opts = {}) {
+  const t0 = Date.now(), budget = 24000;
+  const t1 = await claude(system, content, { ...opts, ms: budget - 500 });
+  try { return json(t1); } catch (e) {
+    const left = budget - (Date.now() - t0);
+    if (left < 5000) throw new Error('The AI reply was cut short; please try again');
+    const retry = [...content, { type: 'text', text: 'Your previous reply was not valid JSON (' + e.message + '). Reply again with the same content as strictly valid JSON only. Escape any double quotes inside strings (write 8-10 in, not 8-10").' }];
+    return json(await claude(system, retry, { ...opts, ms: left }));
+  }
+}
 function json(text) {
   const s = text.indexOf('{'), e = text.lastIndexOf('}');
   if (s < 0 || e < 0) throw new Error('reader gave no JSON');
-  return JSON.parse(text.slice(s, e + 1));
+  const raw = text.slice(s, e + 1);
+  try { return JSON.parse(raw); } catch (err) { return JSON.parse(raw.replace(/,\s*([}\]])/g, '$1')); }
 }
 
 // ------------------------------------------------------------------ 1. read the documents
@@ -103,7 +116,7 @@ async function readDocuments(images) {
     else content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType || 'image/jpeg', data: im.data } });
   });
   content.push({ type: 'text', text: `Read every photo. Combine them into this JSON shape (leave out sections with no document; several invoices -> use the first and note the rest in "uncertain"):\n${READ_SHAPE}` });
-  return json(await claude(READ_SYSTEM, content, { maxTokens: 4000, ms: 24500 }));
+  return askJSON(READ_SYSTEM, content, { maxTokens: 4000, ms: 12500 });
 }
 
 // ------------------------------------------------------------------ 2. classify
@@ -120,7 +133,7 @@ async function classifyA(items, getMemory) {
   }
   if (todo.length) {
     const listA = todo.map((i, n) => ({ n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, quantity: items[i].quantity, unit_price: items[i].unit_price, hs_on_invoice: items[i].hs_on_invoice }));
-    const a = json(await claude(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(listA)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","reason":"heading and rule, one sentence","facts_needed":["..."]}]}` }], { maxTokens: 2500, ms: 24000 }));
+    const a = (await askJSON(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(listA)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","reason":"heading and rule, one sentence","facts_needed":["..."]}]}` }], { maxTokens: 2500, ms: 12000 }));
     for (const r of a.lines || []) {
       const i = todo[r.n]; if (i === undefined) continue;
       const cands = [...linesUnder(String(r.hs6 || '').replace(/\D/g, '').slice(0, 6)), ...(r.alt_hs6 ? linesUnder(String(r.alt_hs6).replace(/\D/g, '').slice(0, 6)) : [])];
@@ -132,7 +145,7 @@ async function classifyA(items, getMemory) {
 // Stage B (one quick call): pick the 11-digit SVG line from the candidates.
 async function classifyB(items) {
   const listB = items.map((it, n) => ({ n, description: it.description, origin: it.origin, unit: it.unit, hs6_reason: it.stageA.reason, facts_needed: it.stageA.facts_needed, candidates: it.stageA.candidates }));
-  const b = json(await claude(CLASSIFY_B, [{ type: 'text', text: `Items:\n${JSON.stringify(listB)}\n\nJSON: {"lines":[{"n":0,"code":"###########","reason":"one or two sentences","confidence":0.0,"alternative":"###########|null","alt_reason":"...","questions":["question for the broker if a deciding fact is unknown"]}]}` }], { maxTokens: 2500, ms: 24000 }));
+  const b = (await askJSON(CLASSIFY_B, [{ type: 'text', text: `Items:\n${JSON.stringify(listB)}\n\nJSON: {"lines":[{"n":0,"code":"###########","reason":"one or two sentences","confidence":0.0,"alternative":"###########|null","alt_reason":"...","questions":["question for the broker if a deciding fact is unknown"]}]}` }], { maxTokens: 2500, ms: 12000 }));
   return items.map((it, n) => {
     const r = (b.lines || []).find(x => x.n === n) || {};
     if (line(r.code)) return { code: r.code, reason: `${it.stageA.reason || ''} ${r.reason || ''}`.trim(), confidence: r.confidence, alternative: line(r.alternative || '') && r.alternative !== r.code ? r.alternative : null, alt_reason: r.alt_reason, questions: r.questions || [], source: 'suggested' };
@@ -252,8 +265,8 @@ function note(d, i) {
 // Tariff search for words the SVG tariff text doesn't use ("soil", "potting mix", "phone case"):
 // the AI names the HS 2022 subheadings, and we list SVG's lines under them.
 async function searchHeadings(q) {
-  const a = json(await claude('You are a customs tariff specialist (HS 2022). Given a search phrase for goods, list the HS 2022 six-digit subheadings where such goods are most likely classified, most likely first. Reply JSON only.',
-    [{ type: 'text', text: `Search: "${String(q).slice(0, 120)}"\nJSON: {"headings":[{"hs6":"######","label":"official-style heading text, short","why":"when this applies, few words"}]} (max 6)` }], { maxTokens: 700, ms: 15000 }));
+  const a = (await askJSON('You are a customs tariff specialist (HS 2022). Given a search phrase for goods, list the HS 2022 six-digit subheadings where such goods are most likely classified, most likely first. Reply JSON only.',
+    [{ type: 'text', text: `Search: "${String(q).slice(0, 120)}"\nJSON: {"headings":[{"hs6":"######","label":"official-style heading text, short","why":"when this applies, few words"}]} (max 6)` }], { maxTokens: 700, ms: 12000 }));
   return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
 }
 
