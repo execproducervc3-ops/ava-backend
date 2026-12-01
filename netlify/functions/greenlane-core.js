@@ -283,7 +283,13 @@ function toEntry(d, costs) {
 function prepare(d) {
   const { checks: c, costs } = checks(d);
   const ready = (d.items || []).length === ((d.invoice || {}).lines || []).length && (d.items || []).every(it => it.code && line(it.code));
-  if (!ready || !num(d.exchangeRate)) return { checks: c, costs, ready: false };
+  if (!ready || !num(d.exchangeRate)) {
+    // say exactly what's holding the duty back, instead of just greying out the buttons
+    const L = (d.invoice || {}).lines || [], I = d.items || [];
+    if (!I.length && L.length) c.push({ level: 'stop', msg: 'No tariff lines yet: press "Suggest tariff lines" (step 3)', go: 'classify' });
+    else L.forEach((l, i) => { const it = I[i]; if (!it || !it.code) c.push({ level: 'stop', msg: `Line ${i + 1} (${String(l.description || '').slice(0, 50)}) has no tariff line yet: press "Suggest tariff lines" again, or Change on that line`, go: I.length > i ? 'line' + i : 'classify' }); else if (!line(it.code)) c.push({ level: 'stop', msg: `Line ${i + 1}: ${it.code} isn't in the SVG tariff — use Change to pick a valid line`, go: 'line' + i }); });
+    return { checks: c, costs, ready: false, stops: c.filter(x => x.level === 'stop').length };
+  }
   const entry = toEntry(d, costs);
   const { xml, assessment } = buildSadXml(entry);
   // what-if for each alternative
