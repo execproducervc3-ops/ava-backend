@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b6b4c">
+<title>Green Lane · phone camera</title>
+<style>
+:root{--g:#0b6b4c;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--red:#b42318}
+*{box-sizing:border-box}html,body{margin:0;background:#f5f8f6;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{background:var(--g);color:#fff;padding:14px 18px;padding-top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px}
+header .dot{width:12px;height:12px;border-radius:50%;background:#7be3b0}header b{font-size:18px}
+main{padding:18px;max-width:520px;margin:0 auto}
+.big{display:block;width:100%;background:var(--g);color:#fff;border:0;border-radius:16px;padding:22px;font:700 20px/1.2 inherit;margin:8px 0}
+.big:disabled{opacity:.5}.sec{background:#fff;color:var(--g);border:2px solid var(--g);font-size:17px;padding:14px}
+.muted{color:var(--mut);font-size:14px}.msg{padding:10px 12px;border-radius:10px;margin:10px 0}.ok{background:var(--gl);color:var(--g)}.err{background:#fdecea;color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.grid div{position:relative}.grid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.grid span{position:absolute;bottom:6px;right:6px;background:#fff;border-radius:20px;font-size:12px;padding:1px 7px;font-weight:700}
+.grid span.done{background:var(--g);color:#fff}.grid span.bad{background:var(--red);color:#fff}
+ol{padding-left:20px;margin:8px 0}li{margin:4px 0}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><b>Green Lane</b><span style="opacity:.8">· phone camera</span></header>
+<main>
+  <div id="state" class="msg">Connecting…</div>
+  <div id="ui" style="display:none">
+    <button class="big" id="shoot">📷 Take a photo</button>
+    <button class="big sec" id="pick">Choose from photos or files</button>
+    <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="lib" accept="image/*,application/pdf" multiple hidden>
+    <p class="muted">Each photo goes straight to the Green Lane screen on the computer.</p>
+    <ol class="muted"><li>Lay the page flat in good light, no shadow across it.</li><li>Fill the screen with the page; keep the text sharp.</li><li>One photo per page — invoice, waybill or bill of lading, permits.</li></ol>
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+<script>
+const API = '/.netlify/functions/greenlane';
+const code = new URLSearchParams(location.search).get('c') || '';
+const $ = s => document.querySelector(s);
+let n = 0;
+async function check() {
+  try {
+    const r = await fetch(`${API}?action=pairCheck&code=${encodeURIComponent(code)}`); const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Link not valid');
+    $('#state').className = 'msg ok'; $('#state').textContent = `Connected to the computer. Link works for about ${j.minutesLeft} more minutes.`; $('#ui').style.display = 'block';
+  } catch (e) { $('#state').className = 'msg err'; $('#state').textContent = e.message; $('#ui').style.display = 'none'; }
+}
+check();
+function shrink(file) {
+  return new Promise((res, rej) => {
+    if (file.type === 'application/pdf') { if (file.size > 4.2e6) return rej(new Error('PDF over 4 MB')); const fr = new FileReader(); fr.onload = () => res({ name: file.name, mediaType: 'application/pdf', data: fr.result.split(',')[1], url: null }); fr.readAsDataURL(file); return; }
+    const img = new Image(); img.onload = () => { const m = 1800, k = Math.min(1, m / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); const url = c.toDataURL('image/jpeg', 0.85); res({ name: file.name || 'phone.jpg', mediaType: 'image/jpeg', data: url.split(',')[1], url }); };
+    img.onerror = () => rej(new Error('Could not open that picture')); img.src = URL.createObjectURL(file);
+  });
+}
+async function send(files) {
+  for (const f of files) {
+    const id = 'p' + (++n); const tile = document.createElement('div');
+    tile.innerHTML = `<img alt=""><span>sending…</span>`; $('#grid').prepend(tile);
+    try {
+      const im = await shrink(f); if (im.url) tile.querySelector('img').src = im.url; else tile.querySelector('img').alt = 'PDF';
+      const r = await fetch(`${API}?action=pairUpload&code=${encodeURIComponent(code)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: { name: im.name, mediaType: im.mediaType, data: im.data } }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'not sent');
+      tile.querySelector('span').textContent = '✓ sent'; tile.querySelector('span').className = 'done';
+    } catch (e) { tile.querySelector('span').textContent = '✕ ' + e.message; tile.querySelector('span').className = 'bad'; if (/expired/i.test(e.message)) check(); }
+  }
+}
+$('#shoot').onclick = () => $('#cam').click(); $('#pick').onclick = () => $('#lib').click();
+$('#cam').onchange = e => { send([...e.target.files]); e.target.value = ''; };
+$('#lib').onchange = e => { send([...e.target.files]); e.target.value = ''; };
+</script>
+</body>
+</html>

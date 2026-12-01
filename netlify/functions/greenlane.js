@@ -11,8 +11,37 @@ exports.handler = async (event) => {
   const q = event.queryStringParameters || {};
   const action = q.action;
   try {
+    // Phone companion: no password, only a short-lived pairing code shown as a QR on the computer.
+    if (action === 'pairCheck' || action === 'pairUpload') {
+      const st0 = gl.store(getStore);
+      const code = String(q.code || '').replace(/[^a-z0-9]/gi, '').slice(0, 16);
+      const pr = code && await st0.get('pair/' + code);
+      if (!pr || Date.now() > pr.expires) return out(404, { error: 'This link has expired. Scan the new code on the computer.' });
+      if (action === 'pairCheck') return out(200, { ok: true, count: pr.count, minutesLeft: Math.round((pr.expires - Date.now()) / 60000) });
+      if (pr.count >= 25) return out(400, { error: 'Too many photos for one entry' });
+      const im = (JSON.parse(event.body || '{}').image) || {};
+      if (!im.data || im.data.length > 6e6) return out(400, { error: 'Photo missing or too large' });
+      pr.count++; await st0.set(`pair/${code}/${String(pr.count).padStart(3, '0')}`, { name: im.name || `phone-${pr.count}.jpg`, mediaType: im.mediaType || 'image/jpeg', data: im.data, at: Date.now() });
+      await st0.set('pair/' + code, pr);
+      return out(200, { ok: true, count: pr.count });
+    }
     if (!(await gl.authed(event))) return out(401, { error: 'Wrong password' });
     if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length });
+    if (action === 'pairStart') {
+      const st0 = gl.store(getStore);
+      const code = require('crypto').randomBytes(9).toString('base64').replace(/[^a-z0-9]/gi, '').slice(0, 10);
+      await st0.set('pair/' + code, { created: Date.now(), expires: Date.now() + 45 * 60000, count: 0 });
+      const url = `${(event.headers && (event.headers['x-forwarded-proto'] || 'https'))}://${event.headers.host}/greenlane/snap.html?c=${code}`;
+      const qr = await require('qrcode').toDataURL(url, { margin: 1, width: 240 });
+      return out(200, { code, url, qr });
+    }
+    if (action === 'pairPoll') {
+      const st0 = gl.store(getStore); const code = String(q.code || '').replace(/[^a-z0-9]/gi, '');
+      const since = Number(q.since || 0);
+      const keys = (await st0.list(`pair/${code}/`)).sort().filter(k => Number(k.split('/').pop()) > since).slice(0, 4);
+      const images = []; for (const k of keys) { const v = await st0.get(k); if (v) images.push({ n: Number(k.split('/').pop()), ...v }); }
+      return out(200, { images });
+    }
     const st = gl.store(getStore);
     const body = event.body ? JSON.parse(event.body) : {};
 

@@ -50,9 +50,15 @@ td input{padding:5px 6px}.r{text-align:right}
   <div class="card">
     <h2><span class="n">1</span>Documents</h2>
     <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
-    <div class="row"><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
+    <div class="row"><button class="btn sec" id="phone">Use my phone's camera</button><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
     <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide">
     <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="reset">Start a new entry</button></div>
+    <div id="pairBox" style="display:none;margin-top:12px;gap:16px;align-items:center;flex-wrap:wrap;border:1px dashed var(--g);border-radius:12px;padding:12px">
+      <img id="pairQr" alt="QR code" width="170" height="170" style="border-radius:8px">
+      <div style="flex:1;min-width:220px"><b>Scan with your phone's camera</b><p class="muted" style="margin:4px 0">Photos you take on the phone appear here automatically. The link works for 45 minutes and only for this entry.</p>
+      <p class="muted" style="margin:4px 0">Or open on the phone: <span id="pairUrl" style="word-break:break-all"></span></p><p id="pairState" class="muted" style="margin:4px 0"></p></div>
+      <button class="btn sec sm" id="pairClose">Close</button>
+    </div>
     <div class="thumbs" id="thumbs"></div>
   </div>
 
@@ -157,7 +163,23 @@ function shrink(file) {
     }; img.onerror = rej; img.src = URL.createObjectURL(file);
   });
 }
-$('#snap').onclick = () => $('#camera').click(); $('#upl').onclick = () => $('#files').click();
+$('#snap').onclick = () => $('#camera').click();
+// ---------- phone companion: QR pairing, photos arrive here as they're taken
+let PAIR = null, pairT = null;
+$('#phone').onclick = async () => {
+  try { PAIR = { ...(await api('pairStart')), since: 0, got: 0 }; } catch (e) { alert(e.message); return; }
+  $('#pairQr').src = PAIR.qr; $('#pairUrl').textContent = PAIR.url; $('#pairState').textContent = 'Waiting for photos…';
+  $('#pairBox').classList.remove('hide'); $('#pairBox').style.display = 'flex'; clearInterval(pairT); pairT = setInterval(pollPair, 3000);
+};
+$('#pairClose').onclick = () => { clearInterval(pairT); $('#pairBox').style.display = 'none'; };
+async function pollPair() {
+  if (!PAIR) return;
+  try {
+    const r = await api('pairPoll', null, `&code=${PAIR.code}&since=${PAIR.since}`);
+    for (const im of r.images) { PAIR.since = Math.max(PAIR.since, im.n); PAIR.got++; S.photos.push({ name: im.name, mediaType: im.mediaType, data: im.data, url: im.mediaType.startsWith('image/') ? `data:${im.mediaType};base64,${im.data}` : null }); }
+    if (r.images.length) { drawThumbs(); $('#read').disabled = false; $('#pairState').textContent = `${PAIR.got} received from the phone. Press "Read documents" when all pages are in.`; }
+  } catch (e) { $('#pairState').textContent = e.message; }
+} $('#upl').onclick = () => $('#files').click();
 async function addFiles(e) {
   for (const f of [...e.target.files]) {
     if (f.size > 4.2e6 && !f.type.startsWith('image/')) { alert(`${f.name} is too large (${(f.size / 1e6).toFixed(1)} MB). Please upload files under 4 MB, or photograph the pages.`); continue; }
@@ -169,7 +191,7 @@ $('#files').onchange = addFiles; $('#camera').onchange = addFiles;
 function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${p.name}</div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
   $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
-$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; S = { id: null, photos: [], draft: null, uncertain: [], prep: null }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
+$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
 
 $('#read').onclick = async () => {
   $('#read').disabled = true;
