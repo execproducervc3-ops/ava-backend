@@ -558,7 +558,7 @@ async function searchHeadings(q) {
 
 // Searching procedure codes the way brokers type: UK or US spelling, plurals, Customs' abbreviations ("Hot:", "Agr:", "I. DUTY")
 const ABBR = { 'agr:': 'agriculture agricultural farm', 'hot:': 'hotel hotels aid', 'tou:': 'tourism tourist', 'edu:': 'education school', 'gov:': 'government', 'fish:': 'fishing fisheries fisher', 'fsh:': 'fishing fisheries fisher', 'dip:': 'diplomatic embassy', 'mil:': 'military army', 'ind:': 'industry industrial factory', 'shp:': 'shipping ship', 'air:': 'aircraft airline aviation', 'health:': 'health medical hospital', 'hlth:': 'health medical hospital' };
-const stem = (w) => w.toLowerCase().replace(/isation/g, 'ization').replace(/is(e|er|ers|ing|ed)\b/g, 'iz$1').replace(/our\b/g, 'or').replace(/(ies)$/, 'y').replace(/(es|s)$/, '').replace(/[^a-z0-9%]/g, '');
+const stem = (w) => w.toLowerCase().replace(/isation/g, 'ization').replace(/is(e|er|ers|ing|ed)\b/g, 'iz$1').replace(/our\b/g, 'or').replace(/ies$/, 'y').replace(/(ch|sh|ss|x)es$/, '$1').replace(/([^s])s$/, '$1').replace(/[^a-z0-9%]/g, '');
 const SYN = { boat: ['boat', 'vessel', 'pirogue'], vessel: ['vessel', 'boat', 'pirogue'], car: ['vehicle', 'car'], vehicle: ['vehicle', 'car', 'bus'], duty: ['duty'], church: ['church', 'religio'], school: ['school', 'educ'], hospital: ['hospital', 'health', 'medical'], farmer: ['farmer', 'agricultur', 'agr'], embassy: ['embassy', 'diplomatic', 'consulate'] };
 const matches = (text, w) => (SYN[w] || [w]).some(x => text.includes(x));
 const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' ').split(/\s+/).filter(Boolean).map(stem).filter(w => w && !['of', 'the', 'and', 'for', 'on', 'in'].includes(w));
