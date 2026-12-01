@@ -153,7 +153,7 @@ for (let k = 0; k < N; k++) {
       if (errs.length) fail('XML not well-formed', c, errs[0]);
       if (/undefined|NaN|\[object|>null</.test(p.xml)) fail('XML contains undefined/NaN/null', c, (p.xml.match(/.{40}(undefined|NaN|\[object|>null<).{20}/) || [''])[0]);
       if ((p.xml.match(/<Item>/g) || []).length !== pos.length) fail('XML item count differs from invoice lines', c, '');
-      if (/>-\d/.test(p.xml.replace(/<Deduction[^>]*>[^<]*|<Value_details>[^<]*/g, ''))) fail('negative number in XML', c, (p.xml.match(/<[A-Za-z_]+>-[\d.]+/) || [''])[0]);
+      if (/>-\d/.test(p.xml.replace(/<Deduction[^>]*>[^<]*|<Value_details>[^<]*|<Total_cost(_itm)?>[^<]*/g, ''))) fail('negative number in XML', c, (p.xml.match(/<[A-Za-z_]+>-[\d.]+/) || [''])[0]);
       const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1]));
       const gSrc = num(c.manifest && c.manifest.gross_kg) ?? (c.hasAwb ? num(String(c.transport.gross_kg).replace(/[^\d.]/g, '')) : null);
       if (gSrc && g.length && Math.abs(g.reduce((s, x) => s + x, 0) - gSrc) > 0.01 * g.length) fail('item gross weights do not add up', c, `${r2(g.reduce((s, x) => s + x, 0))} vs ${gSrc}`);

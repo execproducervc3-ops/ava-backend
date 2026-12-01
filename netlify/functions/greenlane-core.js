@@ -526,13 +526,15 @@ function prepare(d) {
     return { checks: c, costs, ready: false, stops: c.filter(x => x.level === 'stop').length };
   }
   const entry = toEntry(d, costs);
-  const { xml, assessment } = buildSadXml(entry);
+  const { xml, assessment } = buildSadXml(entry, 'asycuda');
+  // the older layout (UNCTAD's published description) stays selectable until an SVG export settles which ASYCUDA accepts
+  const xmlUnctad = buildSadXml(entry, 'unctad').xml;
   // what-if for each alternative
   assessment.items.forEach((it, i) => {
     const alt = (d.items[i] || {}).alternative; const T = alt && line(alt);
     if (T) { const b = assessItem(entry, { ...it, dutyRate: T.duty / 100, vatRate: (T.vat ?? 16) / 100, cscRate: (T.csc ?? 6) / 100, costsXCD: it.assessment.costsXCD }); it.altTotal = b.total; it.altCode = alt; }
   });
-  return { checks: c, costs, ready: true, assessment, xml, stops: c.filter(x => x.level === 'stop').length };
+  return { checks: c, costs, ready: true, assessment, xml, xmlUnctad, stops: c.filter(x => x.level === 'stop').length };
 }
 
 function note(d, i) {

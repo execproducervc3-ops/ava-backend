@@ -89,6 +89,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <div id="assess"></div>
     <div class="row" style="margin-top:12px">
       <button class="btn" id="dlXml" disabled>Download entry file (XML)</button>
+      <select id="xmlLayout" title="File layout: until a real SVG export confirms which one ASYCUDA accepts, both are offered" style="max-width:260px"><option value="asycuda">Layout: ASYCUDA export (default)</option><option value="unctad">Layout: UNCTAD spec (older)</option></select>
       <button class="btn sec" id="dlNote" disabled>Classification notes</button>
       <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button>
       <span class="sp"></span><button class="btn sec" id="save">Save entry</button><span id="saveState" class="muted"></span>
@@ -456,7 +457,9 @@ async function doPrep() {
 // Show what the alternative would cost, without rebuilding the card (rebuilding dropped the "Use it" button's click).
 function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { const el = document.querySelector(`[data-altd="${i}"]`); if (el && A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; el.textContent = ` — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}`; } }); }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
-$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.xml`, S.prep.xml, 'application/xml'); };
+$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); };
+try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
+$('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;

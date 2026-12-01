@@ -1,3 +1,4 @@
+// Two layouts: 'asycuda' (default, copied from a real ASYCUDA World export) and 'unctad' (below, from the published spec).
 // Builds an ASYCUDA World SAD (detailed declaration) XML file for import into the
 // ASYCUDA World client ("Import XML File"), following UNCTAD's published
 // "Declaration (SAD) - XML Message Description".
@@ -149,16 +150,169 @@ function item(e, it, n) {
   ]);
 }
 
-function buildSadXml(entry) {
+// ---------------------------------------------------------------------------------------------
+// ASYCUDA World export layout (default). Tag names, nesting and spelling copied from an ASYCUDA
+// World SAD export (seen in a Broker Genius file, Dec 2026): Tarification/HScode, Gs_Invoice,
+// item_external_freight, Weight_itm, and ASYCUDA's own misspellings (Suppplementary_unit_code,
+// Rate_of_adjustement, Alpha_coeficient_of_apportionment, Deffered_payment_reference) are kept as is.
+// Empty text fields are written <Tag><null/></Tag> and empty numbers <Tag/>, as ASYCUDA exports them.
+// TO VERIFY against Tae's SVG export: Mode_of_payment default (CASH), where Attached_documents sits
+// in an item, Currency_name values, whether item cost lines should be filled or left for ASYCUDA to share.
+const NULL = { tag: 'null', empty: true };
+const S = (tag, v) => (v === undefined || v === null || v === '' ? { tag, children: [NULL] } : { tag, text: String(v) });
+const N = (tag, v, dp) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? { tag, empty: true } : { tag, text: dp === undefined ? String(v) : Number(v).toFixed(dp) });
+const G = (tag, children) => ({ tag, children: children.filter(Boolean) });
+function renderA(node, depth = 0) {
+  const pad = '  '.repeat(depth);
+  if (node.empty) return `${pad}<${node.tag}/>`;
+  if (node.children) return node.children.length ? `${pad}<${node.tag}>\n${node.children.map((c) => renderA(c, depth + 1)).join('\n')}\n${pad}</${node.tag}>` : `${pad}<${node.tag}/>`;
+  return `${pad}<${node.tag}>${esc(node.text)}</${node.tag}>`;
+}
+const r2 = (x) => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
+const CUR_NAMES = { USD: 'US Dollar', XCD: 'Eastern Caribbean Dollar', GBP: 'Pound Sterling', EUR: 'Euro', CAD: 'Canadian Dollar', TTD: 'Trinidad and Tobago Dollar', BBD: 'Barbados Dollar', JMD: 'Jamaican Dollar', CNY: 'Yuan Renminbi' };
+// money segment: amount in national currency (EC$), in the invoice currency, code, name, rate
+function moneyA(tag, foreign, e, national) {
+  const rate = Number(e.exchangeRate) || 0, f = Number(foreign) || 0;
+  const nat = national !== undefined ? Number(national) || 0 : r2(f * rate);
+  return G(tag, [N('Amount_national_currency', nat, 2), N('Amount_foreign_currency', national !== undefined && rate ? r2(nat / rate) : f, 2),
+    S('Currency_code', e.currency), S('Currency_name', CUR_NAMES[e.currency]), N('Currency_rate', rate || undefined)]);
+}
+const taxLine = () => G('Taxation_line', [S('Duty_tax_code'), N('Duty_tax_Base'), N('Duty_tax_rate'), N('Duty_tax_amount'), S('Duty_tax_MP'), S('Duty_tax_Type_of_calculation')]);
+
+function generalA(e) {
+  const t = e.transport || {}, c = e.costs || {}, rate = Number(e.exchangeRate) || 0;
+  const gross = r2(e.items.reduce((s, i) => s + (i.grossKg || 0), 0));
+  const costsF = ['externalFreight', 'internalFreight', 'insurance', 'otherCost'].reduce((s, k) => s + (c[k] || 0), 0) - (c.deduction || 0);
+  const nItems = e.items.length;
+  return [
+    G('Export_release', [N('Date_of_exit'), N('Time_of_exit'), S('Actual_office_of_exit_code'), S('Actual_office_of_exit_name'), S('Exit_reference'), S('Comments')]),
+    G('Assessment_notice', [S('Registration_year'), S('Assessment_year'), N('Total_item_taxes'), S('Statement_number'), N('Statement_date'), S('Statement_serial'), G('Items_taxes', Array.from({ length: 14 }, () => G('Item_tax', [S('Tax_code'), S('Tax_description'), N('Tax_amount'), S('Tax_mop')]))), N('Global_taxes')]),
+    G('Property', [
+      S('Sad_flow'),
+      G('Forms', [N('Number_of_the_form', 1), N('Total_number_of_forms', 1 + Math.ceil(Math.max(0, nItems - 1) / 3))]),
+      G('Nbers', [N('Number_of_loading_lists'), N('Total_number_of_items', nItems), N('Total_number_of_packages', e.totalPackages)]),
+      S('Place_of_declaration'), N('Date_of_declaration'), N('Selected_page', 1),
+    ]),
+    G('Identification', [
+      G('Office_segment', [S('Customs_clearance_office_code', e.office.code), S('Customs_Clearance_office_name', e.office.name)]),
+      G('Type', [S('Type_of_declaration', e.type || 'IM'), S('Declaration_gen_procedure_code', e.generalProcedure || '4'), S('Type_of_transit_document')]),
+      S('Manifest_reference_number', e.manifestRef),
+      G('Registration', [S('Serial_number'), N('Number'), N('Date')]),
+      G('Assessment', [S('Serial_number'), N('Number'), N('Date')]),
+      G('receipt', [S('Serial_number'), N('Number'), N('Date')]),
+    ]),
+    G('Traders', [
+      G('Exporter', [S('Exporter_code', e.exporter?.code), S('Exporter_name', e.exporter?.name)]),
+      G('Consignee', [S('Consignee_code', e.consignee?.code), S('Consignee_name', e.consignee?.name)]),
+      G('Financial', [S('Financial_code', e.financial?.code ?? e.consignee?.code), S('Financial_name', e.financial?.name ?? e.consignee?.name)]),
+    ]),
+    G('Declarant', [
+      S('Declarant_code', e.declarant?.code), S('Declarant_name', e.declarant?.name), S('Declarant_representative', e.declarant?.representative),
+      G('Reference', [S('Year', e.declarant?.year || String(new Date().getFullYear())), S('Number', e.declarant?.reference)]),
+    ]),
+    G('General_information', [
+      G('Country', [
+        S('Country_first_destination', e.countries?.firstDestination), S('Trading_country', e.countries?.trading),
+        G('Export', [S('Export_country_code', e.countries?.export?.code), S('Export_country_name', e.countries?.export?.name), S('Export_country_region')]),
+        G('Destination', [S('Destination_country_code', e.countries?.destination?.code || 'VC'), S('Destination_country_name', e.countries?.destination?.name || 'Saint Vincent and the Grenadines'), S('Destination_country_region')]),
+        S('Country_of_origin_name'),
+      ]),
+      N('Value_details', rate ? r2(costsF * rate) : undefined, 2), S('CAP'), S('Additional_information'), S('Comments_free_text', e.comments),
+    ]),
+    G('Transport', [
+      G('Means_of_transport', [
+        G('Departure_arrival_information', [S('Identity', t.arrivalIdentity), S('Nationality', t.arrivalNationality)]),
+        G('Border_information', [S('Identity', t.borderIdentity), S('Nationality', t.borderNationality), S('Mode', t.borderMode)]),
+        S('Inland_mode_of_transport', t.inlandMode),
+      ]),
+      S('Container_flag', t.container ? 'true' : 'false'),
+      G('Delivery_terms', [S('Code', t.deliveryTerms), S('Place', t.deliveryPlace), S('Situation')]),
+      G('Border_office', [S('Code', t.borderOfficeCode || e.office.code), S('Name', t.borderOfficeName || e.office.name)]),
+      G('Place_of_loading', [S('Code', t.placeOfLoadingCode), S('Name', t.placeOfLoadingName), S('Country', t.placeOfLoadingCountry)]),
+      S('Location_of_goods', t.locationOfGoods),
+    ]),
+    G('Financial', [
+      G('Financial_transaction', [S('code1'), S('code2')]),
+      G('Bank', [N('Code'), N('Name'), S('Branch'), S('Reference')]),
+      G('Terms', [N('Code', e.paymentTerms), N('Description')]),
+      N('Total_invoice'), S('Deffered_payment_reference'), S('Mode_of_payment', e.modeOfPayment || 'CASH'),
+      G('Amounts', [N('Total_manual_taxes'), N('Global_taxes'), N('Totals_taxes')]),
+      G('Guarantee', [S('Name'), N('Amount'), N('Date'), G('Excluded_country', [S('Code'), S('Name')])]),
+    ]),
+    G('Warehouse', [S('Identification', e.warehouse), N('Delay')]),
+    G('Transit', [G('Principal', [S('Code'), S('Name'), S('Representative')]), G('Signature', [S('Place'), N('Date')]),
+      G('Destination', [S('Office'), S('Country')]), G('Seals', [N('Number'), S('Identity')]), N('Result_of_control'), N('Time_limit'), S('Officer_name')]),
+    G('Valuation', [
+      N('Calculation_working_mode', e.calculationMode ?? '0'),
+      G('Weight', [N('Gross_weight', gross, 2)]),
+      N('Total_cost', rate ? r2(costsF * rate) : undefined, 2),
+      N('Total_CIF', rate ? r2((e.invoiceTotal + costsF) * rate) : undefined, 2),
+      moneyA('Gs_Invoice', e.invoiceTotal, e),
+      moneyA('Gs_external_freight', c.externalFreight, e),
+      moneyA('Gs_internal_freight', c.internalFreight, e),
+      moneyA('Gs_insurance', c.insurance, e),
+      moneyA('Gs_other_cost', c.otherCost, e),
+      moneyA('Gs_deduction', c.deduction, e),
+      G('Total', [N('Total_invoice', e.invoiceTotal, 2), N('Total_weight', gross, 2)]),
+    ]),
+  ];
+}
+
+function itemA(e, it) {
+  const a = it.assessment || {}, k = a.costsXCD || {}, rate = Number(e.exchangeRate) || 0;
+  const su = it.supUnits ? [it.supUnits] : [];
+  return G('Item', [
+    G('Packages', [N('Number_of_packages', it.packages?.number ?? 0), S('Marks1_of_packages', it.packages?.marks), S('Marks2_of_packages', it.packages?.marks2),
+      S('Kind_of_packages_code', it.packages?.kind), S('Kind_of_packages_name', it.packages?.kindName)]),
+    G('IncoTerms', [S('Code'), S('Place')]),
+    G('Tarification', [
+      S('Tarification_data'),
+      G('HScode', [S('Commodity_code', it.hs), S('Precision_1', it.hsPrecision), S('Precision_2'), S('Precision_3'), S('Precision_4')]),
+      S('Preference_code', it.preference),
+      S('Extended_customs_procedure', it.cpc || '4000'), S('National_customs_procedure', it.nationalProcedure || '000'),
+      G('Quota', [S('QuotaCode')]),
+      ...[0, 1, 2].map((r) => G('Supplementary_unit', [N('Supplementary_unit_rank', r + 1), S('Suppplementary_unit_code', su[r]?.code),
+        S('Suppplementary_unit_name', su[r] ? ({ NMB: 'Number', KG: 'Kilogram', LTR: 'Litre', MTR: 'Metre', M2: 'Square metre' }[su[r].code] || su[r].code) : undefined),
+        N('Suppplementary_unit_quantity', su[r]?.qty)])),
+      S('Valuation_method_code', it.valuationMethod), S('A.I._code'),
+    ]),
+    G('Goods_description', [S('Country_of_origin_code', it.origin), S('Country_of_origin_region'), S('Description_of_goods', it.description), S('Commercial_Description', it.commercialDescription)]),
+    G('Previous_doc', [S('Summary_declaration', it.billOfLading || e.billOfLading), S('Summary_declaration_sl'), S('Previous_document_reference'), S('Previous_warehouse_code')]),
+    S('Licence_number', it.licence), N('Amount_deducted_from_licence'), N('Quantity_deducted_from_licence'),
+    S('Free_text_1', it.freeText1), S('Free_text_2', it.freeText2),
+    // position to verify against Tae's export
+    (it.documents || []).length ? G('Attached_documents', it.documents.map((d) => G('Attached_document', [S('Attached_document_code', d.code), S('Attached_document_name', d.name), S('Attached_document_reference', d.reference), N('Attached_document_date', d.date)]))) : null,
+    G('Taxation', [N('Item_taxes_amount'), N('Item_taxes_guaranted_amount'), S('Item_taxes_mode_of_payment'), N('Counter_of_normal_mode_of_payment'), N('Displayed_item_taxes_amount'), ...Array.from({ length: 8 }, taxLine)]),
+    G('Valuation_item', [
+      G('Weight_itm', [N('Gross_weight_itm', it.grossKg ?? 0, 2), N('Net_weight_itm', it.netKg ?? 0, 2)]),
+      N('Total_cost_itm', r2((k.externalFreight || 0) + (k.internalFreight || 0) + (k.insurance || 0) + (k.otherCost || 0) - (k.deduction || 0)), 2),
+      N('Total_CIF_itm', a.customsValue, 2), N('Rate_of_adjustement', it.adjustment), N('Statistical_value', a.customsValue, 2),
+      N('Alpha_coeficient_of_apportionment', e.invoiceTotal ? (it.price / e.invoiceTotal).toFixed(6) : undefined),
+      moneyA('Item_Invoice', it.price, e),
+      moneyA('item_external_freight', undefined, e, k.externalFreight || 0),
+      moneyA('item_internal_freight', undefined, e, k.internalFreight || 0),
+      moneyA('item_insurance', undefined, e, k.insurance || 0),
+      moneyA('item_other_cost', undefined, e, k.otherCost || 0),
+      moneyA('item_deduction', undefined, e, k.deduction || 0),
+      G('Market_valuer', [N('Rate'), S('Currency_code'), N('Currency_amount'), S('Basis_description'), N('Basis_amount')]),
+    ]),
+  ]);
+}
+
+function buildSadXml(entry, layout) {
   const assessed = assessEntry(entry);
   const e = { ...entry, items: assessed.items };
   const c = e.costs || {};
+  if ((layout || entry.xmlLayout || 'asycuda') === 'asycuda') {
+    const body = [...generalA(e), ...e.items.map((it) => itemA(e, it)), { tag: 'Vehicle_List', empty: true }];
+    return { xml: `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n${renderA({ tag: 'ASYCUDA', children: body })}\n`, assessment: assessed, layout: 'asycuda' };
+  }
   e._valueDetails = ['externalFreight', 'internalFreight', 'insurance', 'otherCost']
     .reduce((s, k) => s + (c[k] || 0), 0) * e.exchangeRate - (c.deduction || 0) * e.exchangeRate;
   const items = e.items.map((it, i) => item(e, it, i + 1));
   const body = [...general(e), ...(LAYOUT.ITEMS_WRAPPER ? [el(LAYOUT.ITEMS_WRAPPER, items)] : items)].filter(Boolean);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${render({ tag: LAYOUT.ROOT, children: body })}\n`;
-  return { xml, assessment: assessed };
+  return { xml, assessment: assessed, layout: 'unctad' };
 }
 
 module.exports = { buildSadXml, LAYOUT };
