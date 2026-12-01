@@ -249,4 +249,12 @@ function note(d, i) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+// Tariff search for words the SVG tariff text doesn't use ("soil", "potting mix", "phone case"):
+// the AI names the HS 2022 subheadings, and we list SVG's lines under them.
+async function searchHeadings(q) {
+  const a = json(await claude('You are a customs tariff specialist (HS 2022). Given a search phrase for goods, list the HS 2022 six-digit subheadings where such goods are most likely classified, most likely first. Reply JSON only.',
+    [{ type: 'text', text: `Search: "${String(q).slice(0, 120)}"\nJSON: {"headings":[{"hs6":"######","label":"official-style heading text, short","why":"when this applies, few words"}]} (max 6)` }], { maxTokens: 700, ms: 15000 }));
+  return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
+}
+
+module.exports = { searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

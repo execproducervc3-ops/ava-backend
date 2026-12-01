@@ -57,14 +57,18 @@ exports.handler = async (event) => {
       const s = String(q.q || '').toLowerCase().trim();
       const T = gl.tariff(); const res = [];
       const digits = s.replace(/[^0-9]/g, '');
+      // every word must appear (simple plural handling), in the line's own text
+      const words = s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)).map(w => w.replace(/(ies|es|s)$/, ''));
       for (const code of Object.keys(T)) {
-        const t = T[code];
-        if ((digits.length >= 4 && code.startsWith(digits)) || (!digits && s.length >= 3 && (t.desc || '').toLowerCase().includes(s))) res.push(gl.line(code));
+        const d = (T[code].desc || '').toLowerCase();
+        if ((digits.length >= 4 && !words.length && code.startsWith(digits)) || (words.length && words.every(w => d.includes(w)))) res.push(gl.line(code));
         if (res.length >= 60) break;
       }
-      return out(200, { lines: res });
+      // few or no text matches: ask the AI which headings such goods fall under
+      let headings = [];
+      if (words.length && res.length < 4 && q.ai !== '0') { try { headings = await gl.searchHeadings(s); } catch (e) {} }
+      return out(200, { lines: res, headings });
     }
-
     if (action === 'save') {
       const e = body.entry || {}; e.id = e.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       e.updated = new Date().toISOString(); e.created = e.created || e.updated;
