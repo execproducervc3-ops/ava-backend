@@ -178,6 +178,11 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, consignee: 'Other Importer Inc' } }); ok('manifest consignee differs flagged', anyc(P(d), /Consignee on the manifest/));
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, bol_nature: '23 Import' } }); ok('"23 Import" is an import', !has(P(d), 'stop', /not an import/));
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, bol_nature: '28' } }); ok('transhipment waybill is a stop', has(P(d), 'stop', /transhipment/));
+  { const d1 = build(lines3(), { manifest: { ...mf } }); ok('seed location AIACS not flagged as new', !anyc(P(d1), /New location code/)); }
+  { const d2 = build(lines3(), { manifest: { ...mf, location_code: 'swp-bond1' } }); ok('unknown location code flagged as new', anyc(P(d2), /New location code SWPBOND1/));
+    ok('not learned before the broker confirms', gl.locationToLearn(d2) === null);
+    d2.acks = { 'loc-SWPBOND1': true }; ok('learned once confirmed', gl.locationToLearn(d2) === 'SWPBOND1'); ok('confirmed code no longer amber', !P(d2).checks.some(c => c.level === 'check' && /New location code/.test(c.msg)));
+    const d3 = build(lines3(), { manifest: { ...mf, location_code: 'SWPBOND1' }, knownLocations: ['SWPBOND1'] }); ok('remembered code not flagged again', !anyc(P(d3), /New location code/)); }
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, manifest_ref: '', location_code: '' } }); const pp = P(d); ok('missing manifest ref and location asked for', anyc(pp, /Manifest reference/) && anyc(pp, /Location of goods/));
   d = build(lines3(), { transport: { pieces: 2 } }); ok('no manifest read: prompt to add ASYCUDA waybill', anyc(P(d), /No ASYCUDA waybill/));
   d = build(lines3(), { transport: { pieces: 2, gross_kg: 840 }, manifest: mf }); p = P(d); const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1])); ok('item gross weights follow the manifest (850)', Math.abs(g.reduce((a, b) => a + b, 0) - 850) < 0.01, g.join('+'));

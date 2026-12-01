@@ -50,7 +50,19 @@ exports.handler = async (event) => {
     if (action === 'classifyA') return out(200, { lines: await gl.classifyA((body.items || []).slice(0, 10), (d) => st.get(gl.memKey(d))) });
     if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
 
-    if (action === 'prepare') return out(200, gl.prepare(body.draft || {}));
+    if (action === 'prepare') {
+      const draft = body.draft || {};
+      const locs = (await st.get('codes/locations')) || {};
+      draft.knownLocations = Object.keys(locs);
+      const learn = gl.locationToLearn(draft);
+      if (learn) { locs[learn] = { first: Date.now(), from: (draft.transport || {}).number || null }; await st.set('codes/locations', locs); draft.knownLocations.push(learn); }
+      return out(200, gl.prepare(draft));
+    }
+    if (action === 'locations') {
+      const locs = (await st.get('codes/locations')) || {};
+      if (q.forget) { delete locs[gl.locCode(q.forget)]; await st.set('codes/locations', locs); }
+      return out(200, { seeds: gl.SEED_LOCATIONS, learned: Object.entries(locs).map(([code, v]) => ({ code, ...v })) });
+    }
     if (action === 'note') return out(200, { text: gl.note(body.draft || {}, Number(body.i) || 0) });
 
     if (action === 'codes') { const c = gl.codes(); return out(200, { packages: c.packages, cpc: gl.cpcList().codes, models: gl.cpcList().models }); }

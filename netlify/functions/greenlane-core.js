@@ -207,6 +207,13 @@ const nameKey = (x) => { let t = String(x || '').toLowerCase().split(/[,\n]/)[0]
 const nameMatch = (a, b) => { const x = nameKey(a), y = nameKey(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// Location of goods codes (box 30): Customs doesn't publish them, so Green Lane learns them from the waybills and manifests it reads.
+// Seeds: KTNCPA and TSHED (Customs' sample manifests), AIACS (a UAT entry). A new code is confirmed once by the broker, then remembered.
+const SEED_LOCATIONS = ['KTNCPA', 'TSHED', 'AIACS'];
+const locCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const knownLocations = (d) => new Set([...SEED_LOCATIONS, ...(d.knownLocations || []).map(locCode)]);
+// the location code this entry confirms (the broker acknowledged it), if it's new
+function locationToLearn(d) { const lc = locCode((d.manifest || {}).location_code); return lc && (d.acks || {})['loc-' + lc] && !knownLocations(d).has(lc) ? lc : null; }
 function checks(d) {
   // Every amber check can be dealt with: a figure to enter (fix), a line to look at (go), or "Noted" (ack).
   // A noted check turns green and says so; a stop can only be noted where opt.ack says how (e.g. original presented at Customs).
@@ -272,6 +279,7 @@ function checks(d) {
     const nat = String(mf.bol_nature || '').match(/\d{2}/)?.[0] || (/import/i.test(mf.bol_nature) ? '23' : /export/i.test(mf.bol_nature) ? '22' : /transit/i.test(mf.bol_nature) ? '24' : /tranship/i.test(mf.bol_nature) ? '28' : '');
     if (nat && nat !== '23') add('stop', `The manifest marks this waybill as ${({ 22: 'export', 24: 'transit', 28: 'transhipment' })[nat] || 'nature ' + nat}, not an import (23) — it can't be entered for home use until the carrier amends the manifest`, { fix: { path: 'manifest.bol_nature', label: 'Nature as now manifested (23 = import)', text: true }, go: 'docs' });
     if (!mf.location_code) add('check', 'Location of goods (box 30) not on the manifest read — enter the shed code', { fix: { path: 'manifest.location_code', label: 'Location code, e.g. AIACS', text: true } });
+    else { const lc = locCode(mf.location_code); if (!knownLocations(d).has(lc)) add('check', `New location code ${lc}: Green Lane hasn't seen it on a waybill before — check it's the right shed or bond (box 30). Once confirmed it's remembered`, { id: 'loc-' + lc, ack: 'Code is right — remember it', fix: { path: 'manifest.location_code', label: 'Location code', text: true } }); }
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
   // costs by Incoterm
   const term = String(inv.incoterm || '').toUpperCase();
@@ -567,4 +575,4 @@ const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' 
 const searchText = (r) => { const head = (String(r.description).match(/^\s*(\w+:)/) || [])[1]; const raw = `${r.code} ${r.cpc}${r.add} ${r.description} ${head ? ABBR[head.toLowerCase()] || '' : ''} ${r.relief_text} ${r.regime} ${r.route}`.replace(/\bi\.?\s?duty\b|\bimp\.?\s?duty\b|\bicd\b/gi, 'import duty');
   return ' ' + raw.toLowerCase().replace(/[.,;:()&\/-]/g, ' ').split(/\s+/).map(stem).join(' ') + ' '; };
 const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
-module.exports = { matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
