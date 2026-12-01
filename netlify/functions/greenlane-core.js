@@ -260,7 +260,8 @@ function checks(d) {
     if (mf.consignee && inv.buyer && inv.buyer.name && !nameMatch(mf.consignee, inv.buyer.name)) add('check', `Consignee on the manifest "${mf.consignee}" / invoice "${inv.buyer.name}"`, { ack: 'Same importer' });
     if (mf.package_code && t.packaging && pkgCode(t.packaging) !== String(mf.package_code).toUpperCase()) add('check', `Package kind: manifest ${String(mf.package_code).toUpperCase()} / document "${t.packaging}" (${pkgCode(t.packaging)}) — the entry uses the manifest's`);
     if (mf.package_code && codes().packages && !codes().packages[String(mf.package_code).toUpperCase()]) add('check', `Manifest package code ${mf.package_code} isn't a UN/ECE Rec 21 code — check it`);
-    if (mf.bol_nature && String(mf.bol_nature) !== '23') add('stop', `The manifest marks this waybill as ${({ 22: 'export', 24: 'transit', 28: 'transhipment' })[mf.bol_nature] || 'nature ' + mf.bol_nature}, not an import (23)`);
+    const nat = String(mf.bol_nature || '').match(/\d{2}/)?.[0] || (/import/i.test(mf.bol_nature) ? '23' : /export/i.test(mf.bol_nature) ? '22' : /transit/i.test(mf.bol_nature) ? '24' : /tranship/i.test(mf.bol_nature) ? '28' : '');
+    if (nat && nat !== '23') add('stop', `The manifest marks this waybill as ${({ 22: 'export', 24: 'transit', 28: 'transhipment' })[nat] || 'nature ' + nat}, not an import (23)`);
     if (!mf.location_code) add('check', 'Location of goods (box 30) not on the manifest read — enter the shed code', { fix: { path: 'manifest.location_code', label: 'Location code, e.g. AIACS', text: true } });
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
   // costs by Incoterm

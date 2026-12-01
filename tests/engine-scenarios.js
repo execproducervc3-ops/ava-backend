@@ -162,6 +162,7 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
   d = build(lines3(), { transport: { pieces: 3 }, manifest: mf }); ok('packages differ from manifest is a stop', has(P(d), 'stop', /Packages: manifest 2/));
   d = build(lines3(), { transport: { pieces: 2, gross_kg: 900 }, manifest: mf }); ok('weight differs from manifest flagged', anyc(P(d), /Gross weight: manifest 850/));
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, consignee: 'Other Importer Inc' } }); ok('manifest consignee differs flagged', anyc(P(d), /Consignee on the manifest/));
+  d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, bol_nature: '23 Import' } }); ok('"23 Import" is an import', !has(P(d), 'stop', /not an import/));
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, bol_nature: '28' } }); ok('transhipment waybill is a stop', has(P(d), 'stop', /transhipment/));
   d = build(lines3(), { transport: { pieces: 2 }, manifest: { ...mf, manifest_ref: '', location_code: '' } }); const pp = P(d); ok('missing manifest ref and location asked for', anyc(pp, /Manifest reference/) && anyc(pp, /Location of goods/));
   d = build(lines3(), { transport: { pieces: 2 } }); ok('no manifest read: prompt to add ASYCUDA waybill', anyc(P(d), /No ASYCUDA waybill/));
