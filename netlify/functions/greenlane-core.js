@@ -556,5 +556,13 @@ async function searchHeadings(q) {
   return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
 }
 
+// Searching procedure codes the way brokers type: UK or US spelling, plurals, Customs' abbreviations ("Hot:", "Agr:", "I. DUTY")
+const ABBR = { 'agr:': 'agriculture agricultural farm', 'hot:': 'hotel hotels aid', 'tou:': 'tourism tourist', 'edu:': 'education school', 'gov:': 'government', 'fish:': 'fishing fisheries fisher', 'fsh:': 'fishing fisheries fisher', 'dip:': 'diplomatic embassy', 'mil:': 'military army', 'ind:': 'industry industrial factory', 'shp:': 'shipping ship', 'air:': 'aircraft airline aviation', 'health:': 'health medical hospital', 'hlth:': 'health medical hospital' };
+const stem = (w) => w.toLowerCase().replace(/isation/g, 'ization').replace(/is(e|er|ers|ing|ed)\b/g, 'iz$1').replace(/our\b/g, 'or').replace(/(ies)$/, 'y').replace(/(es|s)$/, '').replace(/[^a-z0-9%]/g, '');
+const SYN = { boat: ['boat', 'vessel', 'pirogue'], vessel: ['vessel', 'boat', 'pirogue'], car: ['vehicle', 'car'], vehicle: ['vehicle', 'car', 'bus'], duty: ['duty'], church: ['church', 'religio'], school: ['school', 'educ'], hospital: ['hospital', 'health', 'medical'], farmer: ['farmer', 'agricultur', 'agr'], embassy: ['embassy', 'diplomatic', 'consulate'] };
+const matches = (text, w) => (SYN[w] || [w]).some(x => text.includes(x));
+const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' ').split(/\s+/).filter(Boolean).map(stem).filter(w => w && !['of', 'the', 'and', 'for', 'on', 'in'].includes(w));
+const searchText = (r) => { const head = (String(r.description).match(/^\s*(\w+:)/) || [])[1]; const raw = `${r.code} ${r.cpc}${r.add} ${r.description} ${head ? ABBR[head.toLowerCase()] || '' : ''} ${r.relief_text} ${r.regime} ${r.route}`.replace(/\bi\.?\s?duty\b|\bimp\.?\s?duty\b|\bicd\b/gi, 'import duty');
+  return ' ' + raw.toLowerCase().replace(/[.,;:()&\/-]/g, ' ').split(/\s+/).map(stem).join(' ') + ' '; };
 const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
-module.exports = { importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

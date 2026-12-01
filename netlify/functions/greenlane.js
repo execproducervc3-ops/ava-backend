@@ -108,8 +108,11 @@ exports.handler = async (event) => {
       return out(200, { suggestions: gl.suggestProcedure(body.draft || {}, remembered) });
     }
     if (action === 'procList') {
-      const qq = String(q.q || '').toLowerCase().trim(), words = qq.split(/\s+/).filter(Boolean);
-      const rows = Object.values(gl.rules()).filter(r => !words.length || words.every(w => (r.code + ' ' + r.description + ' ' + r.relief_text).toLowerCase().includes(w))).slice(0, 40);
+      const words = gl.searchWords(q.q);
+      const scored = Object.values(gl.rules()).map(r => ({ r, t: gl.searchText(r) })).filter(x => !words.length || words.every(w => gl.matches(x.t, w)));
+      // codes that start with the words typed, then direct entries before warehouse routes
+      scored.sort((a, b) => (a.r.route === 'direct' ? 0 : 1) - (b.r.route === 'direct' ? 0 : 1) || a.r.code.localeCompare(b.r.code));
+      const rows = scored.slice(0, 40).map(x => x.r);
       return out(200, { rows: rows.map(r => ({ code: r.code, cpc: r.cpc, add: r.add, description: r.description, relief_text: r.relief_text, confidence: r.confidence, regime: r.regime, route: r.route })) });
     }
     if (action === 'procRemember') {
