@@ -41,6 +41,8 @@ exports.handler = async (event) => {
     if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who });
     if (action === 'signout') { await A.signOut(st, event); return out(200, { ok: true }); }
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
+    // A temporary password must be replaced before anything else works.
+    if (who.mustChange) return out(403, { error: 'Choose your own password first', mustChange: true });
     // Administration and the monitor (owner: everything; company admin: their own company)
     if (action.startsWith('admin')) {
       if (!['owner', 'admin'].includes(who.role)) return out(403, { error: 'Admins only' });

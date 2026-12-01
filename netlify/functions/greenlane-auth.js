@@ -57,7 +57,13 @@ async function identify(event, st, gl) {
   const tok = h['x-gl-session'] || h['X-GL-Session'];
   if (tok) {
     const p = readToken(tok); if (!p) return null;
-    const u = await st.get('auth/user/' + p.e);   // may briefly be missing just after the account was made
+    const u = await st.get('auth/user/' + p.e);
+    if (!u) {
+      // A record can lag for a moment right after sign-in; past that, a missing person has been removed.
+      const issued = (p.x || 0) - SESSION_DAYS * 864e5;
+      if (Date.now() - issued > 10 * 60e3) return null;
+      if (await st.get('auth/gone/' + p.e)) return null;
+    }
     if (u && (u.active === false || (u.tokenVersion || 0) !== (p.v || 0))) return null;
     const org = u ? u.org : p.o;
     const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
@@ -165,6 +171,7 @@ async function createUser(st, who, { org, email, name, role }) {
   if (await st.get('auth/user/' + email)) return { error: 'That email already has an account' };
   const pw = tempPassword();
   const u = { email, name: String(name).trim().slice(0, 80), org, role, active: true, hash: bcrypt.hashSync(pw, 10), mustChange: true, created: new Date().toISOString(), createdBy: who.email };
+  await st.del('auth/gone/' + email).catch(() => {});
   await st.set('auth/user/' + email, u); await indexAdd(st, 'users', email);
   return { ok: true, tempPassword: pw, user: { email, name: u.name, org, role } };
 }
@@ -188,6 +195,7 @@ async function deleteUser(st, who, { email }) {
   email = norm(email); const u = await st.get('auth/user/' + email); if (!u) return { error: 'No such user' };
   if (!canManage(who, u.org)) return { error: 'Not allowed' };
   if (who.email === email) return { error: 'You can\'t remove your own account' };
+  await st.set('auth/gone/' + email, { at: new Date().toISOString(), by: who.email });
   await st.del('auth/user/' + email);
   const ix = ((await st.get('auth/index/users')) || []).filter((e) => e !== email); await st.set('auth/index/users', ix);
   return { ok: true };

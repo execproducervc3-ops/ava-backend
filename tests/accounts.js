@@ -81,6 +81,20 @@ const ev = h => ({ headers: h });
   const ma = await A.monitor(st, ann); ok('company admin sees only their company', ma.companies.length === 1 && ma.recent.every(r => r.org === 'swift-test-freight'));
   ok('recent activity has details', mo.recent.some(r => r.invoice === 'INV-1' && r.user === 'admin@swift.test'));
 
+  // A removed person's session ends, even when the token is old and their record is simply gone.
+  const uz = await A.createUser(st, owner, { org: 'swift-test-freight', email: 'zed@swift.test', name: 'Zed' });
+  const tz = (await A.signIn(st, 'zed@swift.test', uz.tempPassword)).token;
+  ok('new person signed in', !!(await A.identify(ev({ 'x-gl-session': tz }), st, gl)));
+  await A.deleteUser(st, owner, { email: 'zed@swift.test' });
+  ok('removed person: fresh session ends', (await A.identify(ev({ 'x-gl-session': tz }), st, gl)) === null);
+  const realNow = Date.now; Date.now = () => realNow() + 3600e3;
+  await st.del('auth/gone/zed@swift.test');
+  ok('removed person: older session ends', (await A.identify(ev({ 'x-gl-session': tz }), st, gl)) === null);
+  Date.now = realNow;
+  const uz2 = await A.createUser(st, owner, { org: 'swift-test-freight', email: 'zed@swift.test', name: 'Zed' });
+  ok('same email can be added again', !!uz2.tempPassword && !!(await A.identify(ev({ 'x-gl-session': (await A.signIn(st, 'zed@swift.test', uz2.tempPassword)).token }), st, gl)));
+  await A.deleteUser(st, owner, { email: 'zed@swift.test' });
+
   ok('cannot remove a company that still has people', !!(await A.deleteOrg(st, owner, { id: 'other-broker-co' })).error);
   ok('remove a person', (await A.deleteUser(st, owner, { email: 'olga@other.test' })).ok && (await A.listUsers(st, owner, 'other-broker-co')).length === 0);
   ok('remove an empty company', (await A.deleteOrg(st, owner, { id: 'other-broker-co' })).ok && !(await A.listOrgs(st)).some(o => o.id === 'other-broker-co'));
