@@ -344,7 +344,7 @@ function checks(d) {
   // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
   lines.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
-    if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) if a CARICOM invoice or certificate of origin is presented`, { id: 'pref' + i, ack: 'Claim CARICOM preference' });
+    if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) if a CARICOM invoice or certificate of origin is presented; CSC and VAT are still payable`, { id: 'pref' + i, ack: 'Claim CARICOM preference' });
     else if (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty) add('check', `Line ${i + 1}: origin ${o} is EU — EPA rate ${T.epa}% instead of ${T.duty}% with an EUR.1 or origin declaration`, { id: 'pref' + i, ack: 'Claim EPA rate' });
   });
   return { checks: out, costs };
