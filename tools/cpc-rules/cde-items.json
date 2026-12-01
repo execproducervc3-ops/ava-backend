@@ -1,0 +1,446 @@
+[
+{
+"sec": "I",
+"label": "A",
+"text": "Machinery and equipment, and materials for use in approved industry, and parts thereof, forestry and mining (including the exploration, exploitation and storage of geothermal energy) as approved by Cabinet.",
+"key": "I.A"
+},
+{
+"sec": "I",
+"label": "B",
+"text": "Building material for first installation or extension of industrial enterprises as approved by Cabinet.",
+"key": "I.B"
+},
+{
+"sec": "I",
+"label": "C",
+"text": "(1) Inner and outer packing materials (including labels) and parts of packing material, as approved by the Comptroller of Customs and Excise - (a) for the exclusive use of industries for packing of their products; (b) for the exclusive use of the manufacture of containers and their packing. (2) The term industry is meant to include agriculture and fishery where appropriate.",
+"key": "I.C"
+},
+{
+"sec": "II",
+"label": "A",
+"text": "Animals for breeding, poultry eggs for hatching, semen for artificial insemination, if accompanied by a permit granted by the appropriate Minister,",
+"key": "II.A"
+},
+{
+"sec": "II",
+"label": "B",
+"text": "Beehives and bee-keeping accessories admitted as such by the Comptroller of Customs and Excise.",
+"key": "II.B"
+},
+{
+"sec": "II",
+"label": "C",
+"text": "(1) Tools and implements including those driven by mechanical forces and used for agricultural purposes only, as approved by the Comptroller of Customs and Excise. (2) Wire of the descriptions set out in the headings no: 7313 and no: 7314 of Chapter 73 and headings no: 7413 and no: 7414 of Chapter 74 of the First Schedule provided that the Comptroller of Customs is satisfied that such wire is for exclusive use as fencing for agriculture purposes.",
+"key": "II.C"
+},
+{
+"sec": "II",
+"label": "D",
+"text": "Tractor tyres and tubes used for agricultural purposes only, as approved by the Comptroller of Customs.",
+"key": "II.D"
+},
+{
+"sec": "II",
+"label": "E",
+"text": "Apparatus including storage tanks and water pipes for spraying insecticides, fungicides or nematocides; also for irrigation, admitted as such by the Comptroller of Customs;",
+"key": "II.E"
+},
+{
+"sec": "II",
+"label": "F",
+"text": "(1) Substances which the Comptroller of Customs is satisfied are imported for use as remedies for disease or prevention of insect attack on plants and livestock. (2) Medicinal preparations biological products specified by the Chief Agricultural Officer for the treatment of animal diseases as approved by the Comptroller of Customs.",
+"key": "II.F"
+},
+{
+"sec": "III",
+"label": "A",
+"text": "(1) Fishing nets and gear thereof; (2) Materials (including thread) for making sails where such materials are of cotton or their fibres admitted as such by the Comptroller of Customs;",
+"key": "III.A"
+},
+{
+"sec": "III",
+"label": "B",
+"text": "Fishing lines of all types;",
+"key": "III.B"
+},
+{
+"sec": "III",
+"label": "C",
+"text": "Fishing hooks and lures of all description;",
+"key": "III.C"
+},
+{
+"sec": "III",
+"label": "D",
+"text": "Seine twine and synthetic netting twine;",
+"key": "III.D"
+},
+{
+"sec": "III",
+"label": "E",
+"text": "Fish wire;",
+"key": "III.E"
+},
+{
+"sec": "III",
+"label": "F",
+"text": "Net preservatives (other than linseed oil) admitted as such by the Comptroller of Customs;",
+"key": "III.F"
+},
+{
+"sec": "III",
+"label": "G",
+"text": "Desk equipment designed solely for use in the fishing industry, line- haulers, pot-haulers, capstans, winches, trolling gurdies, hand and powered headline reels and rope leads and fair leads used with such equipment;",
+"key": "III.G"
+},
+{
+"sec": "III",
+"label": "H",
+"text": "Life-saving equipment including life jackets, life buoys, buoyant apparatus, inflatable rubber dinghies and distress flares;",
+"key": "III.H"
+},
+{
+"sec": "III",
+"label": "I",
+"text": "Swivels;",
+"key": "III.I"
+},
+{
+"sec": "III",
+"label": "J",
+"text": "Marine engines, outboard and inboard of 115 or less; as certified by the Fisheries Officer and approved by the Comptroller of Customs;",
+"key": "III.J"
+},
+{
+"sec": "III",
+"label": "K",
+"text": "All goods duty free for shipping (see item 4, with the exception of D).",
+"key": "III.K"
+},
+{
+"sec": "IV",
+"label": "A",
+"text": "Boat equipment including anchors, sear-anchors, sails, oars, rowlocks, logs, turn buckles, thimbles and mooring bitts;",
+"key": "IV.A"
+},
+{
+"sec": "IV",
+"label": "B",
+"text": "Navigational equipment including compasses, sextants, echo-sounding equipment, radio-telephones, radio-direction finders and station pointers;",
+"key": "IV.B"
+},
+{
+"sec": "IV",
+"label": "C",
+"text": "Sail canvas and other sail materials as described in (A) (2) of item (III) hereof;",
+"key": "IV.C"
+},
+{
+"sec": "IV",
+"label": "D",
+"text": "Marine engines, as approved by Cabinet.",
+"key": "IV.D"
+},
+{
+"sec": "IV",
+"label": "E",
+"text": "Boats as approved by Cabinet.",
+"key": "IV.E"
+},
+{
+"sec": "V",
+"label": "A",
+"text": "Aircraft and their component parts, accessories and instruments necessary for navigation of aircraft;",
+"key": "V.A"
+},
+{
+"sec": "V",
+"label": "B",
+"text": "Ground and technical equipment (excluding office equipment and supplies) imported for the use within the limits of an airport in connection with the establishment or maintenance of air services;",
+"key": "V.B"
+},
+{
+"sec": "V",
+"label": "C",
+"text": "Fuel and lubricants taken out of bond;",
+"key": "V.C"
+},
+{
+"sec": "V",
+"label": "D",
+"text": "Consumable stores for use in aircraft in flight.",
+"key": "V.D"
+},
+{
+"sec": "VI",
+"label": "A",
+"text": "Building materials for the first installment of approved hotels and approved renovations and extensions.",
+"key": "VI.A"
+},
+{
+"sec": "VI",
+"label": "B",
+"text": "Equipment and appliances for the initial equipping of approved hotels and for approved extensions and renovations.",
+"key": "VI.B"
+},
+{
+"sec": "VI",
+"label": "C",
+"text": "Equipment for use in sports recreational activities, including wind-surfing and diving, as approved by the appropriate Minister. (Garments of headings 6201, 6204 and 6211 of Chapter 62 of the First Schedule are excluded).",
+"key": "VI.C"
+},
+{
+"sec": "VI",
+"label": "D",
+"text": "Sails canvas and other sail materials for use in yachts and sailing boats other than fishing boats.",
+"key": "VI.D"
+},
+{
+"sec": "VII",
+"label": "A",
+"text": "Supplies, equipment, instruments and apparatus, tools, books (including workbooks and activity books), specimens illustrative of natural history and other sciences - (a) for approved educational institutions and purposes as approved by the Minister; (b) for cultural institutions and purposes including museums, zoos and historical societies as approved by the Director General of Finance and Planning.",
+"key": "VII.A"
+},
+{
+"sec": "VII",
+"label": "B",
+"text": "Materials for the Construction, renovation and extension of approved educational and cultural institutions.",
+"key": "VII.B"
+},
+{
+"sec": "VII",
+"label": "C",
+"text": "Equipment and supplies for sports, as approved by the Director General of Finance and Planning;",
+"key": "VII.C"
+},
+{
+"sec": "VII",
+"label": "D",
+"text": "Academic robes admitted as such by the Director General of Finance and Planning.",
+"key": "VII.D"
+},
+{
+"sec": "VIII",
+"label": "A",
+"text": "Equipment and vehicles, drugs, medical, surgical and laboratory supplies for approved hospitals and veterinary institutions, including approved institutions providing out-patients\u2019 health care;",
+"key": "VIII.A"
+},
+{
+"sec": "VIII",
+"label": "B",
+"text": "Materials for the construction, furnishing, replacement or extension or approved hospitals and veterinary institutions including approved institutions offering out-patients\u2019 health care and furnishings for such health care facilities;",
+"key": "VIII.B"
+},
+{
+"sec": "VIII",
+"label": "C",
+"text": "Hearing aids, crutches, manual and motorized wheelchairs, trusses, colostomy bags, and similar appliances and apparatus, as well as identifiable spare parts for the relief of permanent bodily disablement, and designed for the blind;",
+"key": "VIII.C"
+},
+{
+"sec": "VIII",
+"label": "D",
+"text": "Other goods catering to the needs of the mentally impaired or physically disabled and admitted as such by the Competent Authority.",
+"key": "VIII.D"
+},
+{
+"sec": "VIII",
+"label": "E",
+"text": "Medical preparations, drugs and appliances specified by the Senior Medical Officer for the treatment of diabeties and hypertensive persons.",
+"key": "VIII.E"
+},
+{
+"sec": "VIII",
+"label": "F",
+"text": "Tools of trade for the disabled, admitted by the Minister of Finance.",
+"key": "VIII.F"
+},
+{
+"sec": "VIII",
+"label": "G",
+"text": "Ambulances.",
+"key": "VIII.G"
+},
+{
+"sec": "IX",
+"label": "A",
+"text": "Goods including motor vehicles, imported by or for the use of - (a) the Central Government; or (b) any municipality, local government authority or other public body or institution approved by legislation,",
+"key": "IX.A"
+},
+{
+"sec": "IX",
+"label": "B",
+"text": "Goods imported under special bilateral arrangements, as approved by Cabinet as follows - (a) goods imported by or for the use of the Head of State; (b) goods imported for the use of the Prime Minister.",
+"key": "IX.B"
+},
+{
+"sec": "X",
+"label": "A",
+"text": "Goods imported by or for use of the military forces;",
+"key": "X.A"
+},
+{
+"sec": "X",
+"label": "B",
+"text": "Arms, ammunition, uniforms accouterments, and equipment, including musical instruments imported by and for the use of any volunteer force, cadet force or rifle association approved by the competent authority.",
+"key": "X.B"
+},
+{
+"sec": "XI",
+"label": "A",
+"text": "Goods including motor vehicles for use of any Mission or Consulate or the members thereof, to the extent provided by the Vienna Convention on Diplomatic Relations, 1961 or the Vienna Convention on Consular Relations, 1963;",
+"key": "XI.A"
+},
+{
+"sec": "XI",
+"label": "B",
+"text": "Goods including motor vehicles for the use of any international organisation or personnel of that organisation pursuant to the agreement in force between the organisation and the Government of a Member State: Provided any re- sale within four years to any other person or institution that does not so qualify, shall attract duty.",
+"key": "XI.B"
+},
+{
+"sec": "XII",
+"label": "B",
+"text": "Travel Goods The term comprises the accompanied baggage of a passenger or a member of the crew of an aircraft or ship passed as such by the proper Officer and consisting of - (a) a reasonable quantity of wearing apparel, articles of personal adornment and toilet requisites, whether new or used; (b) instruments and the tools to be used by him for the purposes of his profession, trade, occupation or employment provided they have been in his possession and bona fide use for a reasonable period.",
+"key": "XII.B"
+},
+{
+"sec": "XIII",
+"label": "A",
+"text": "Instruments, apparatus, equipment and materials including records and tapes for radio and television broadcasting company approved by the Ministry of Finance.",
+"key": "XIII.A"
+},
+{
+"sec": "XIII",
+"label": "B",
+"text": "Amateur radio equipment for use by holders of valid licences granted by the Ministry of Communications, to keep, install, erect or use on amateur wireless transmitter.",
+"key": "XIII.B"
+},
+{
+"sec": "XIII",
+"label": "C",
+"text": "Goods made from sea-island cotton and bearing the mark or trademark of the West Indian Sea Island Cotton Association.",
+"key": "XIII.C"
+},
+{
+"sec": "XIII",
+"label": "D",
+"text": "Patterns and samples, cut, mutilated or otherwise spoiled and which the Customs Authorities are satisfied render them unmerchantable.",
+"key": "XIII.D"
+},
+{
+"sec": "XIII",
+"label": "E",
+"text": "Advertising material having no commercial value.",
+"key": "XIII.E"
+},
+{
+"sec": "XIII",
+"label": "F",
+"text": "Cups, medals, shields and similar trophies not being articles of general utility, proved to the satisfaction of the Customs Authorities to be specially imported for bestowal as honorary distinctions or prizes or won abroad or sent by donors resident abroad. Provided that the articles are not imported or stocked for purposes of trade.",
+"key": "XIII.F"
+},
+{
+"sec": "XIII",
+"label": "G",
+"text": "Artificial flowers, miniature flags, buttons, brooches and similar small emblems imported for sale for the purpose of providing funds in aid of any institution or charitable purpose approved by the appropriate Minister.",
+"key": "XIII.G"
+},
+{
+"sec": "XIII",
+"label": "H",
+"text": "Materials, vehicles and equipment imported by any person for the purpose of carrying out any works in pursuance of any contract between such person and the Government of Member State where the Director General of Finance and Planning is satisfied that such materials and equipment are necessary for the performance of such contract and that such contract provides that such materials of and equipment shall be exempt from import duties of customs: Provided that on the completion of such works the importer shall be liable to pay existing rates of duty on all materials not used up and on all equipment and vehicles unless such materials, vehicles or equipment are re-exported.",
+"key": "XIII.H"
+},
+{
+"sec": "XIII",
+"label": "I",
+"text": "All goods which are made available free of charge by a country or an international institution, or by an individual or group of individuals, with a view to assisting the economic development of the importing Member State, as approved by Cabinet.",
+"key": "XIII.I"
+},
+{
+"sec": "XIII",
+"label": "J",
+"text": "Goods - (a) of a non-consumable nature which the Comptroller of Customs is satisfied are imported exclusively for use as decoration, or as vestments for use during public worship, on the signed declaration of the head of the denomination for which they are intended that the goods and vestments will be used for such purposes; (b) being alter bread, alter wine, imported for the purposes of administering the sacrament of the signed declaration of the head of the denomination for which they are intended as approved by the Comptroller of Customs;",
+"key": "XIII.J"
+},
+{
+"sec": "XIII",
+"label": "K",
+"text": "Containers or coverings in which articles not liable to ad valorem duty are imported: Provided they are the usual or proper containers or coverings for such goods.",
+"key": "XIII.K"
+},
+{
+"sec": "XIII",
+"label": "L",
+"text": "Uniforms and equipment imported by and for the use of Boy Scouts, Girls Guides, Boys Brigade and Girl Brigade Associations and such other youth associations as may be approved by the Ministry of Finance.",
+"key": "XIII.L"
+},
+{
+"sec": "XIII",
+"label": "M",
+"text": "Goods imported by or for the use of any Officer or Bureau for meteorological observation, or any institution engaged in scientific, medical or technical research including instruments, apparatus and equipment for geological or topographical purposes, as approved by the Ministry of Finance.",
+"key": "XIII.M"
+},
+{
+"sec": "XIII",
+"label": "N",
+"text": "Goods imported by or on behalf of charitable, welfare or service organisations, as approved by Cabinet.",
+"key": "XIII.N"
+},
+{
+"sec": "XIII",
+"label": "O",
+"text": "Protective clothing and protective equipment imported by or on behalf of industrial concerns which the Comptroller is satisfied will be used solely by industrial workers for personal protection from occupational hazards.",
+"key": "XIII.O"
+},
+{
+"sec": "XIII",
+"label": "P",
+"text": "Supplies, equipment, instruments and apparatus for the recovery and restoration of archaeological sites and artifacts, as approved by Cabinet.",
+"key": "XIII.P"
+},
+{
+"sec": "XIII",
+"label": "Q",
+"text": "Clothing donated for the use of indigent school children, as approved by the Ministry of Finance.",
+"key": "XIII.Q"
+},
+{
+"sec": "XIII",
+"label": "R",
+"text": "Specimens illustrative or natural history.",
+"key": "XIII.R"
+},
+{
+"sec": "XIII",
+"label": "S",
+"text": "Fire-fighting and fire-detecting equipment, vehicles, materials and apparatus, as approved by Cabinet.",
+"key": "XIII.S"
+},
+{
+"sec": "XIII",
+"label": "T",
+"text": "Films, filmstrips, microfilms and sound recordings of an educational, scientific or cultural character produced by the United Nations or any of its specialised agencies.",
+"key": "XIII.T"
+},
+{
+"sec": "XIII",
+"label": "U",
+"text": "Tombstones and memorials engraved with an inscription in commemoration of a deceased person.",
+"key": "XIII.U"
+},
+{
+"sec": "XIII",
+"label": "V",
+"text": "Goods (including foodstuff) imported for use in rehabilitation or relief following natural disaster, as approved by Cabinet.",
+"key": "XIII.V"
+},
+{
+"sec": "XII",
+"label": "A",
+"key": "XII.A",
+"text": "Removal Goods The term comprises the household effects of a person who moves to St. Vincent in conformity with its general rules or the moving of which has been approved by the special decision. The person in question has to satisfy the Comptroller of Customs that the goods in question have been in the bona fide use of the person for a period of at least one year and are not imported for sale or commercial exchange. They comprise (a) baggage and household effects, imported within three months before or after the arrival of a passenger, or within such further period as the Comptroller of Customs grants the same treatment: Provided that the articles would have been exempted from import duty had they been imported within the three months; (b) personal effects, not being merchandise, of person born in any one of the Common Market territories or of persons ordinarily domiciled in 665 any one of such territories who have died in countries outside the Common Market Area; (c) the effects of all Officers in the service of regional governments or organisations within the Common Market territories transferred within that group who have already paid duty on such effects in one of the unit territories of the Common Market. B"
+}
+]
