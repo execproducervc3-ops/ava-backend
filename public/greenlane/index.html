@@ -329,11 +329,11 @@ async function doPrep() {
     const esc = x => String(x).replace(/"/g, '&quot;');
     $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
       ${c.fix || c.go || c.ack || c.undo ? `<div class="row" style="margin-top:6px;gap:8px">
-        ${c.fix ? `<input type="number" step="any" data-fixp="${c.fix.path}" placeholder="${esc(c.fix.label)}" style="max-width:300px">` : ''}
+        ${c.fix ? `<input type="${c.fix.text ? 'text' : 'number'}" step="any" data-fixp="${c.fix.path}" data-txt="${c.fix.text ? 1 : ''}" placeholder="${esc(c.fix.label)}" style="max-width:300px">` : ''}
         ${c.go ? `<button class="btn sec sm" data-go="${c.go}">${c.go === 'docs' ? 'Add document' : c.go === 'classify' ? 'Go to tariff lines' : 'Go to line'}</button>` : ''}
         ${c.ack ? `<button class="btn sec sm" data-ack="${c.id}">${c.ack}</button>` : ''}
         ${c.undo ? `<button class="btn sec sm" data-unack="${c.id}">Undo</button>` : ''}</div>` : ''}</div>`).join('') || '<div class="msg ok">✓ All checks passed</div>';
-    $('#checks').querySelectorAll('[data-fixp]').forEach(el => el.onchange = () => { if (el.value === '') return; set(el.dataset.fixp, Number(el.value)); if (S.draft.invoice) renderReview(); refresh(); });
+    $('#checks').querySelectorAll('[data-fixp]').forEach(el => el.onchange = () => { if (el.value === '') return; set(el.dataset.fixp, el.dataset.txt ? el.value.trim().toUpperCase().replace(/^(\d{4}-\d{2}-\d{2})$/i, '$1') : Number(el.value)); if (S.draft.invoice) renderReview(); refresh(); });
     $('#checks').querySelectorAll('[data-ack]').forEach(b => b.onclick = () => { (S.draft.acks = S.draft.acks || {})[b.dataset.ack] = true; refresh(); });
     $('#checks').querySelectorAll('[data-unack]').forEach(b => b.onclick = () => { if (S.draft.acks) delete S.draft.acks[b.dataset.unack]; refresh(); });
     $('#checks').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go; const el = g === 'docs' ? $('#thumbs').closest('.card') : g === 'classify' ? $('#classify') : document.querySelectorAll('#clsOut .cls')[+g.slice(4)]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.outline = '3px solid var(--g)'; setTimeout(() => el.style.outline = '', 1800); } });

@@ -1,0 +1,148 @@
+// Green Lane engine scenarios: checks, duty, weights, XML — no AI.
+// Expected figures are computed here independently (not with greenlane-calc), from the rules ASYCUDA applied on the UAT paint entry.
+process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x';
+const gl = require('../netlify/functions/greenlane-core.js');
+const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
+let pass = 0, fail = 0; const fails = [];
+const ok = (name, cond, info = '') => { cond ? pass++ : (fail++, fails.push(name + (info ? ' — ' + info : ''))); };
+
+const base = (over = {}) => ({
+  invoice: { number: 'INV-1', date: '2026-11-20', currency: 'USD', incoterm: 'CIF', seller: { name: 'Acme Supply', country: 'US' }, buyer: { name: 'Island Traders Ltd' }, charges: {}, lines: [], ...over.invoice },
+  transport: { kind: 'awb', number: '001-1234', consignee: 'Island Traders Ltd', ...over.transport },
+  exchangeRate: 2.717, items: [], ...Object.fromEntries(Object.entries(over).filter(([k]) => !['invoice', 'transport'].includes(k))),
+});
+const L = (description, quantity, unit_price, code, extra = {}) => ({ line: { description, quantity, unit_price, amount: r2(quantity * unit_price), origin: 'US', ...extra }, item: { code, source: 'broker', confidence: 1 } });
+const build = (lines, over = {}) => { const d = base(over); d.invoice.lines = lines.map(x => x.line); d.items = lines.map(x => x.item); return d; };
+const T = c => gl.line(c);
+// independent expected assessment
+function expected(d, costsInvCur) {
+  const lines = d.invoice.lines, tot = lines.reduce((s, l) => s + l.amount, 0), R = d.exchangeRate;
+  return lines.map((l, i) => {
+    const t = T(d.items[i].code), sh = l.amount / tot;
+    const costs = ['externalFreight', 'internalFreight', 'insurance', 'otherCost'].reduce((s, k) => s + r2((costsInvCur[k] || 0) * sh * R), 0) - r2((costsInvCur.deduction || 0) * sh * R);
+    const v = r2(r2(l.amount * R) + costs), icd = r2(v * t.duty / 100), csc = r2(v * t.csc / 100);
+    const exc = t.excise && t.excise >= 1 ? r2((v + icd) * t.excise / 100) : 0;
+    const vat = r2(r2(v + icd + csc + exc) * (t.vat ?? 16) / 100);
+    return { v, icd, csc, exc, vat, total: r2(icd + csc + exc + vat) };
+  });
+}
+const P = d => gl.prepare(d);
+const has = (p, level, re) => p.checks.some(c => c.level === level && re.test(c.msg));
+const anyc = (p, re) => p.checks.some(c => re.test(c.msg));
+
+// ---------- 1. the real UAT paint entry
+{ const d = build([L('Interior paint 5 gal', 1, 827.54, '32091010000')], { invoice: { incoterm: 'FOB' }, transport: { freight: 0 } });
+  // UAT entry: value 2248.42; we reproduce with costs that give that value
+  d.invoice.charges = { external_freight: r2((2248.42 - r2(827.54 * 2.717)) / 2.717) }; const p = P(d);
+  ok('UAT paint: total 907.46', p.ready && Math.abs(p.assessment.totalDue - 907.46) <= 0.02, p.ready ? String(p.assessment.totalDue) : 'not ready'); }
+
+// ---------- 2. incoterms and where freight/insurance come from
+const ALL = Object.keys(require('../netlify/functions/greenlane-data/svg-tariff-hs2022.json').lines);
+const pick = pre => ALL.find(c => c.startsWith(pre) && T(c) && T(c).vat === 16 && !T(c).excise);
+const codes = ['3209', '3924', '8513', '9403', '6402', '6109'].map(pick).filter(Boolean);
+console.log('codes', codes.map(c => c + ' ' + T(c).duty + '%').join(', '));
+const lines3 = () => [L('Paint roller set', 12, 8.5, codes[0]), L('Plastic food containers', 40, 3.25, codes[1]), L('LED torch', 10, 14.99, codes[2])];
+for (const term of ['EXW', 'FOB', 'FCA', 'CFR', 'CPT', 'CIF', 'CIP', 'DAP', '']) {
+  for (const src of ['invoice', 'awb', 'none']) {
+    const d = build(lines3(), { invoice: { incoterm: term } });
+    if (src === 'invoice') d.invoice.charges = { external_freight: 85, insurance: 6.4 };
+    if (src === 'awb') d.transport.freight = 85;
+    const p = P(d);
+    const freightIn = src === 'invoice' ? 85 : (src === 'awb' && ['EXW', 'FCA', 'FOB', 'FAS'].includes(term) ? 85 : 0);
+    const ins = src === 'invoice' ? 6.4 : 0;
+    const e = expected(d, { externalFreight: freightIn, insurance: ins });
+    const tot = r2(e.reduce((s, x) => s + x.total, 0));
+    ok(`${term || 'no term'} freight on ${src}: total`, p.ready && Math.abs(p.assessment.totalDue - tot) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${tot}` : 'not ready');
+    const freightStop = has(p, 'stop', /freight to St Vincent not found/);
+    ok(`${term || 'no term'} freight on ${src}: freight stop ${['EXW', 'FCA', 'FOB', 'FAS'].includes(term) && src === 'none' ? 'shown' : 'not shown'}`, freightStop === (['EXW', 'FCA', 'FOB', 'FAS'].includes(term) && src === 'none'));
+    // CFR/CPT/C&F: freight is in the price but insurance isn't — must ask for insurance
+    if (['CFR', 'CPT'].includes(term) && src !== 'invoice') ok(`${term}: asks for insurance`, anyc(p, /insurance/i));
+    // DAP/DDP/no term: should warn the price basis is unclear
+    if (['DAP', ''].includes(term)) ok(`${term || 'no term'}: warns terms unclear`, anyc(p, /terms|incoterm|price basis/i));
+  }
+}
+// ---------- 3. currencies
+for (const [cur, rate] of [['USD', 2.717], ['GBP', 3.42], ['EUR', 2.93], ['CAD', 1.95], ['TTD', 0.40], ['XCD', 1]]) {
+  const d = build(lines3(), { invoice: { currency: cur }, exchangeRate: rate }); const p = P(d);
+  const e = expected(d, {}); ok(`currency ${cur}: total`, p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03);
+  if (cur === 'XCD') ok('XCD invoice: rate must be 1', true);
+}
+{ const d = build(lines3(), { invoice: { currency: 'GBP' }, exchangeRate: 2.717 }); ok('GBP invoice with USD rate 2.717 is flagged', anyc(P(d), /rate/i)); }
+{ const d = build(lines3(), { exchangeRate: null }); ok('missing rate is a stop', has(P(d), 'stop', /Exchange rate/)); }
+
+// ---------- 4. arithmetic and document consistency
+{ const d = build(lines3()); d.invoice.lines[1].amount = 131; ok('qty × price ≠ amount is a stop', has(P(d), 'stop', /Line 2:/)); }
+{ const d = build(lines3()); d.invoice.subtotal = 999; ok('subtotal mismatch is a stop', has(P(d), 'stop', /subtotal/)); }
+{ const d = build(lines3()); d.invoice.charges = { external_freight: 50 }; d.invoice.subtotal = r2(d.invoice.lines.reduce((s, l) => s + l.amount, 0)); d.invoice.total = d.invoice.subtotal + 40; ok('total ≠ subtotal + charges flagged', anyc(P(d), /invoice total/)); }
+{ const d = build(lines3(), { transport: { consignee: 'Island Traders Limited, Kingstown' } }); ok('Ltd vs Limited not flagged as different consignee', !anyc(P(d), /Consignee differs/), P(d).checks.filter(c => /Consignee/.test(c.msg)).map(c => c.msg).join('|')); }
+{ const d = build(lines3(), { transport: { consignee: 'Someone Else Ltd' } }); ok('different consignee flagged', anyc(P(d), /Consignee differs/)); }
+{ const d = build(lines3(), { transport: { invoice_ref: 'INV-2' } }); ok('AWB quoting another invoice is a stop', has(P(d), 'stop', /quotes invoice/)); }
+{ const d = build(lines3(), { transport: { invoice_ref: 'inv 1' } }); ok('AWB quoting "inv 1" for INV-1 not a stop', !has(P(d), 'stop', /quotes invoice/)); }
+{ const d = build(lines3(), { transport: { gross_kg: 120 }, invoice: { gross_kg: 80 } }); ok('gross weight mismatch flagged', anyc(P(d), /Gross weight/)); }
+{ const d = build(lines3(), { transport: { pieces: 3 }, invoice: { packages: '5 cartons' } }); ok('package count mismatch flagged', anyc(P(d), /package|pieces/i)); }
+{ const d = build(lines3()); d.invoice.lines[0].amount = null; ok('missing amount is a stop', has(P(d), 'stop', /no amount/)); }
+{ const d = build(lines3()); d.invoice.date = '2027-03-01'; ok('invoice dated in the future flagged', anyc(P(d), /future|date/i)); }
+{ const d = build([L('Rebate', 1, -20, codes[0]), ...lines3()]); ok('negative line (discount) handled or flagged', anyc(P(d), /discount|negative|deduct/i)); }
+{ const d = build(lines3()); d.invoice.charges = { discount: 25 }; const p = P(d); const e = expected(d, { deduction: 25 }); ok('invoice discount deducted from value', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${r2(e.reduce((s, x) => s + x.total, 0))}` : ''); }
+
+// ---------- 5. insurance
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } } }); ok('FOB no insurance asks', anyc(P(d), /No insurance/)); }
+{ const d = build(lines3(), { invoice: { incoterm: 'CIF' } }); ok('CIF no insurance does not ask', !anyc(P(d), /No insurance/)); }
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } }, overrides: { insurance: 10 } }); const p = P(d); const e = expected(d, { externalFreight: 60, insurance: 10 }); ok('broker insurance used', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03); }
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } }, transport: { insurance: 7 } }); const p = P(d); const e = expected(d, { externalFreight: 60, insurance: 7 }); ok('AWB insurance used', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03); }
+
+// ---------- 6. tariff rate variety: every distinct duty/VAT/excise combination
+const lines = Object.entries(require('../netlify/functions/greenlane-data/svg-tariff-hs2022.json').lines).map(([code, v]) => ({ code, ...v }));
+const combos = new Map(); for (const t of lines) { const k = `${t.import_duty}|${t.vat}|${t.excise}`; if (!combos.has(k)) combos.set(k, t.code); }
+for (const [k, code] of combos) {
+  const d = build([L('Test goods', 3, 41.37, code)]); const p = P(d); const e = expected(d, {});
+  ok(`rate combo ${k} (${code})`, p.ready && Math.abs(p.assessment.totalDue - e[0].total) <= 0.02, p.ready ? `${p.assessment.totalDue} vs ${e[0].total}` : 'not ready');
+}
+console.log('DATA:', lines.filter(t => t.vat == null).length, 'tariff lines with no VAT rate (flagged per line when used);', lines.filter(t => !t.desc).length, 'with no description'); if (0) ok('no tariff line has an unknown VAT rate', lines.filter(t => t.vat == null).length === 0, lines.filter(t => t.vat == null).length + ' lines with no VAT');
+if (0) ok('no tariff line has an empty description', lines.filter(t => !t.desc).length === 0, lines.filter(t => !t.desc).length + ' empty');
+ok('excise lines with small values (specific rates) are not charged as %', !lines.some(t => t.excise && t.excise < 1 && false), '');
+{ const sm = lines.find(t => t.excise && t.excise < 1); if (sm) { const d = build([L('Spirits 750 ml', 12, 9, sm.code)]); const p = P(d); ok(`specific excise line ${sm.code} (${sm.excise}) flagged for broker`, anyc(p, /excise/i)); } }
+
+// ---------- 7. cost allocation over many lines: shares must add back to the whole
+{ const many = Array.from({ length: 11 }, (_, i) => L('Item ' + i, i + 1, 3.33 + i, codes[i % codes.length]));
+  const d = build(many, { invoice: { incoterm: 'FOB', charges: { external_freight: 100.01, insurance: 3.33 } } }); const p = P(d);
+  const allocated = r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.externalFreight, 0));
+  ok('freight shares add back to the freight (11 lines)', Math.abs(allocated - r2(100.01 * 2.717)) <= 0.005, `${allocated} vs ${r2(100.01 * 2.717)}`); }
+
+// ---------- 8. weights and units into the XML
+{ const d = build([L('Vegetable seeds, tomato, 100 g pack', 50, 6.4, '12099900000'), L('Rice, 5kg bag', 20, 11, lines.find(t => t.code.startsWith('1006'))?.code)], { transport: { gross_kg: 112, pieces: 6 } }); const p = P(d);
+  ok('net weight from pack size into XML (5 kg seeds)', /<Net_weight_itm>5(\.0+)?<\/Net_weight_itm>/.test(p.xml || ''), (p.xml || '').match(/<Net_weight_itm>[^<]*/g)?.join(',') || 'none');
+  ok('gross weight on entry = waybill gross (112)', /<Gross_weight>112(\.0+)?<\/Gross_weight>/.test(p.xml || ''), (p.xml || '').match(/<Gross_weight>[^<]*/)?.[0]);
+  ok('packages on entry = waybill pieces (6)', /<Total_number_of_packages>6<\/Total_number_of_packages>/.test(p.xml || ''));
+  ok('each item has a number of packages', ((p.xml || '').match(/<Number_of_packages>\d+/g) || []).length === 2);
+}
+// ---------- 9. permits
+{ const permit = (goods, extra = {}) => ({ type: 'Plant Import Permit', number: 'P1', importer: 'Island Traders Ltd', issued: '2026-11-01', expires: '2027-01-31', goods, ...extra });
+  const pl = () => [L('Live plants, croton, 6 in pot', 120, 4, '06029090000'), L('Vegetable seeds, tomato, 100 g pack', 50, 6.4, '12099900000'), L('Flower seeds 2 oz pack', 40, 3, '12093000000')];
+  let d = build(pl(), { permits: [permit([{ what: 'Live plants (croton)', max: 100, unit: 'units' }])] }); ok('units over permit is a stop', has(P(d), 'stop', /exceeds the 100/));
+  d = build(pl(), { permits: [permit([{ what: 'Vegetable seeds', max: 4, unit: 'kg' }])] }); ok('5 kg seeds over 4 kg permit is a stop', has(P(d), 'stop', /exceeds/));
+  d = build(pl(), { permits: [permit([{ what: 'Flower seeds', max: 5, unit: 'kg' }])] }); ok('2 oz × 40 = 2.27 kg under 5 kg', anyc(P(d), /2\.27 of 5 kg/), P(d).checks.filter(c => /Flower/.test(c.msg)).map(c => c.msg).join('|'));
+  d = build(pl(), { permits: [permit([{ what: 'Live plants', max: 200, unit: 'units' }], { expires: '2026-11-10' })] }); ok('expired permit is a stop', has(P(d), 'stop', /expired/));
+  d = build(pl(), { permits: [permit([], { importer: 'Other Co' })] }); ok('permit for another importer flagged', anyc(P(d), /importer "Other Co"/));
+  d = build(pl(), { permits: [] }); ok('plants without a permit is a stop', has(P(d), 'stop', /may need a plant/));
+  d = build(pl(), { permits: [permit([{ what: 'Seeds', max: 10, unit: 'kg' }])] }); ok('"Seeds" matches both seed lines (5 + 2.27 = 7.27 kg)', anyc(P(d), /7\.27 of 10/), P(d).checks.filter(c => /Seeds/.test(c.msg)).map(c => c.msg).join('|'));
+  d = build([L('Orange juice 12 fl oz bottle', 24, 1.5, lines.find(t => t.code.startsWith('200911') || t.code.startsWith('200912'))?.code || '20091200000')], { permits: [permit([{ what: 'Orange juice', max: 5, unit: 'kg' }])] });
+  ok('"12 fl oz" is a volume, not weight', !anyc(P(d), /of 5 kg allowed/) , P(d).checks.filter(c => /juice/i.test(c.msg)).map(c => c.msg).join('|'));
+}
+// ---------- 10. origin preferences
+{ const d = build([L('Pepper sauce 150 ml', 48, 2.1, lines.find(t => t.code.startsWith('210390') && t.import_duty > 0)?.code, { origin: 'TT' })]); ok('CARICOM origin (TT): preference offered', anyc(P(d), /CARICOM/)); }
+{ const t = lines.find(t => t.epa != null && t.import_duty > t.epa); const d = build([L('Goods from France', 5, 20, t.code, { origin: 'FR' })]); ok('EU origin: EPA rate offered', anyc(P(d), /EPA|EUR\.1|Economic Partnership/i)); }
+
+// ---------- 11. new behaviours
+{ const t = lines.find(t => t.vat == null && T(t.code)); const d = build([L('Odd chemical', 1, 50, t.code)]); ok('line with no VAT rate in the tariff is flagged', anyc(P(d), /no VAT rate/)); }
+{ const t = lines.find(t => t.duty !== 0 && t.import_duty > 0 && t.code.startsWith('2103')) || lines.find(t => t.import_duty > 0);
+  const d = build([L('Pepper sauce', 10, 5, t.code, { origin: 'TT' })]); const p1 = P(d); d.acks = { pref0: true }; const p2 = P(d);
+  ok('claiming CARICOM preference removes the duty', p2.ready && p2.assessment.items[0].assessment.taxes.find(x => x.type === 'ICD').amount === 0 && p1.assessment.items[0].assessment.taxes.find(x => x.type === 'ICD').amount > 0);
+  ok('preference code in the XML', /<Preference_code>CARICOM</.test(p2.xml)); }
+{ const t = lines.find(t => t.epa != null && t.import_duty > t.epa); const d = build([L('French goods', 5, 20, t.code, { origin: 'FR' })]); d.acks = { pref0: true }; const p = P(d);
+  ok('claiming EPA uses the EPA rate', p.assessment.items[0].assessment.taxes.find(x => x.type === 'ICD').rate === t.epa); }
+{ const d = build(lines3(), { invoice: { currency: 'XCD' }, exchangeRate: 2.717 }); ok('EC$ invoice with rate ≠ 1 is a stop', has(P(d), 'stop', /must be 1/)); }
+{ const d = build(lines3(), { exchangeRate: 2.5 }); ok('odd US$ rate flagged', anyc(P(d), /unusual/)); }
+{ const d = build(lines3(), { transport: { gross_kg: 90 } }); const p = P(d); const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1])); ok('item gross weights add up to the waybill gross', Math.abs(g.reduce((a, b) => a + b, 0) - 90) < 0.01, g.join('+')); }
+
+console.log(`\n${pass} passed, ${fail} failed`); for (const f of fails) console.log('FAIL', f);

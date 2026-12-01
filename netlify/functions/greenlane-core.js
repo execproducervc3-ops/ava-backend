@@ -96,7 +96,7 @@ const READ_SHAPE = `{
  "documents":[{"photo":1,"type":"invoice|awb|bl|permit|certificate|other","title":"..."}],
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
-   "subtotal":0,"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null},"total":0,"packages":"","gross_kg":null},
+   "subtotal":0,"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
  "transport":{"kind":"awb|bl|null","number":"","carrier":"","shipper":"","consignee":"","from":"","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
@@ -167,10 +167,13 @@ async function classifyB(items) {
 const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
 // Names match if one contains the other once spacing and punctuation are ignored (documents add addresses after the name).
 const norm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const GENERIC = new Set(['seed', 'plant', 'live', 'fresh', 'frozen', 'other', 'good', 'product', 'assorted', 'mixed', 'item', 'various', 'general', 'material', 'sterile', 'base', 'based']);
 const PACK = /(\d+(?:\.\d+)?)\s*(kgs?|kilos?|g|gm|grams?|lbs?|pounds?|oz)\b/i;
 const packKg = (desc) => { const m = String(desc || '').match(PACK); if (!m) return null; const n = Number(m[1]), u = m[2].toLowerCase();
   return /^k/.test(u) ? n : /^(g|gm|gram)/.test(u) ? n / 1000 : /^(lb|pound)/.test(u) ? n * 0.45359 : n * 0.02835; };
-const nameMatch = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
+const SUFFIX = [[/\blimited\b/g, 'ltd'], [/\bincorporated\b/g, 'inc'], [/\bcompany\b/g, 'co'], [/\bcorporation\b/g, 'corp'], [/&/g, 'and'], [/\bthe\b/g, '']];
+const nameKey = (x) => { let t = String(x || '').toLowerCase().split(/[,\n]/)[0]; for (const [re, r] of SUFFIX) t = t.replace(re, r); return norm(t); };
+const nameMatch = (a, b) => { const x = nameKey(a), y = nameKey(b); return !!x && !!y && (x.includes(y) || y.includes(x)); };
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function checks(d) {
@@ -193,17 +196,35 @@ function checks(d) {
   const sub = r2(lines.reduce((s, l) => s + (num(l.amount) || 0), 0));
   if (num(inv.subtotal) !== null && Math.abs(sub - num(inv.subtotal)) > 0.01) add('stop', `Lines add to ${sub.toFixed(2)}, invoice subtotal says ${num(inv.subtotal).toFixed(2)}`);
   const ch = inv.charges || {};
-  const chSum = ['external_freight', 'internal_freight', 'insurance', 'other'].reduce((s, k) => s + (num(ch[k]) || 0), 0);
+  const chSum = ['external_freight', 'internal_freight', 'insurance', 'other'].reduce((s, k) => s + (num(ch[k]) || 0), 0) - Math.abs(num(ch.discount) || 0);
   if (num(inv.total) !== null && Math.abs(r2(sub + chSum) - num(inv.total)) > 0.01) add('check', `Subtotal + charges = ${r2(sub + chSum).toFixed(2)}, invoice total says ${num(inv.total).toFixed(2)}`);
+  // price basis
+  const termU = String(inv.incoterm || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (!termU) add('check', 'No trade terms (Incoterm) on the invoice: confirm whether prices include freight and insurance', { fix: { path: 'invoice.incoterm', label: 'Terms, e.g. FOB or CIF', text: true } });
+  else if (['DAP', 'DPU', 'DDP', 'DAT', 'DDU'].includes(termU)) add('check', `Trade terms ${termU}: the price includes delivery in St Vincent. Duty is on the value up to arrival (CIF), so costs after arrival come off only if the invoice shows them separately — confirm the value`, { ack: 'Value confirmed' });
+  // exchange rate sanity (EC$ is pegged at 2.7 to the US dollar)
+  const R = num(d.exchangeRate), cur = String(inv.currency || '').toUpperCase();
+  if (R) {
+    if (cur === 'XCD' && R !== 1) add('stop', 'Invoice is in EC$: the exchange rate must be 1', { fix: { path: 'exchangeRate', label: 'Rate (1 for EC$)' } });
+    else if (cur === 'USD' && (R < 2.69 || R > 2.73)) add('check', `US$ rate ${R} is unusual (EC$ is pegged at about 2.70; Customs uses ${'2.7169'}–2.7170)`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
+    else if (cur && cur !== 'USD' && cur !== 'XCD' && R >= 2.69 && R <= 2.73) add('check', `Invoice is in ${cur} but the rate ${R} looks like the US$ rate — use Customs' ${cur} rate`, { fix: { path: 'exchangeRate', label: `${cur} rate to EC$` } });
+  }
+  // invoice date
+  const today = new Date().toISOString().slice(0, 10);
+  if (inv.date && inv.date > today) add('check', `Invoice dated ${inv.date}, which is in the future`, { fix: { path: 'invoice.date', label: 'Invoice date (YYYY-MM-DD)', text: true } });
+  // discounts: a negative line or a discount charge is deducted from the value
+  if (lines.some(l => (num(l.amount) || 0) < 0)) add('check', 'The invoice has a negative line (discount or credit): it is taken off the value. Customs accepts a discount only if it is genuine and shown on the invoice', { ack: 'Discount is on the invoice' });
   if (!t.number) add('check', 'No air waybill or bill of lading read');
   else {
     if (t.invoice_ref && inv.number && !same(t.invoice_ref, inv.number)) add('stop', `${t.kind === 'bl' ? 'B/L' : 'AWB'} quotes invoice ${t.invoice_ref}, not ${inv.number}`);
     if (t.consignee && inv.buyer && inv.buyer.name && !nameMatch(t.consignee, inv.buyer.name)) add('check', `Consignee differs: invoice "${inv.buyer.name}" / transport "${t.consignee}"`);
+    const invPk = num(String(inv.packages || '').match(/\d+/)?.[0]);
+    if (num(t.pieces) !== null && invPk !== null && num(t.pieces) !== invPk) add('check', `Packages: invoice ${invPk} / ${t.kind === 'bl' ? 'bill of lading' : 'waybill'} ${num(t.pieces)}`);
     if (num(t.gross_kg) !== null && num(inv.gross_kg) !== null && Math.abs(num(t.gross_kg) - num(inv.gross_kg)) > 1) add('check', `Gross weight: invoice ${inv.gross_kg} kg / transport ${t.gross_kg} kg`);
   }
   // costs by Incoterm
   const term = String(inv.incoterm || '').toUpperCase();
-  const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: 0 };
+  const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: Math.abs(num(ch.discount) || 0) };
   if (['EXW', 'FCA', 'FOB', 'FAS'].includes(term)) {
     if (!costs.externalFreight && num(t.freight)) { costs.externalFreight = num(t.freight); add('ok', `${term}: freight ${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`); }
     if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
@@ -224,8 +245,12 @@ function checks(d) {
     // quantity limits: match the permit's goods to invoice lines by shared words, compare like units
     for (const g of p.goods || []) {
       const max = num(g.max); if (max === null) continue;
-      const words = String(g.what || '').toLowerCase().match(/[a-z]{4,}/g) || [];
-      const hits = lines.filter(l => words.some(w => String(l.description || '').toLowerCase().includes(w.replace(/s$/, ''))));
+      // match on the specific words ("flower", "tomato") when the permit has any; generic ones ("seeds", "plants") only otherwise
+      const words = (String(g.what || '').toLowerCase().match(/[a-z]{4,}/g) || []).map(w => w.replace(/s$/, ''));
+      const specific = words.filter(w => !GENERIC.has(w));
+      const inLine = (l, ws) => ws.some(w => String(l.description || '').toLowerCase().includes(w));
+      let hits = specific.length ? lines.filter(l => inLine(l, specific)) : lines.filter(l => inLine(l, words));
+      if (!hits.length && specific.length) hits = lines.filter(l => inLine(l, words));
       if (!hits.length) continue;
       const unit = String(g.unit || '').toLowerCase();
       // weight: the line's net kg, else quantity × the pack size written in the description ("100 g pack", "5 kg bag", "2 lb")
@@ -245,16 +270,35 @@ function checks(d) {
   const restricted = [[/^0[1-4]|^0602|^0601|^1209|^0[6-8]/, 'plant/animal/food import permit'], [/^30/, 'pharmacy/medicine import approval'], [/^93/, 'firearms licence']];
   (d.items || []).forEach((it, i) => {
     for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`, { go: 'docs', ack: 'Not needed for these goods' });
-    if (it.code && line(it.code) && line(it.code).excise) add('check', `Line ${i + 1}: excise line (${line(it.code).excise}) — confirm how excise is charged on this product`, { go: 'line' + i });
+    if (it.code && tariff()[it.code] && tariff()[it.code].vat == null) add('check', `Line ${i + 1}: the tariff gives no VAT rate for ${it.code}; 16% is used — confirm`, { go: 'line' + i });
+    if (it.code && line(it.code) && line(it.code).excise && line(it.code).excise < 1) add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${line(it.code).excise} per unit) — not included in the estimate; add it from the quantity`, { go: 'line' + i });
+    else if (it.code && line(it.code) && line(it.code).excise) add('check', `Line ${i + 1}: excise line (${line(it.code).excise}) — confirm how excise is charged on this product`, { go: 'line' + i });
     if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`, { go: 'line' + i });
     if (it.questions && it.questions.length && it.source === 'suggested') add('check', `Line ${i + 1} has ${it.questions.length === 1 ? 'a question' : it.questions.length + ' questions'} that could change the tariff line`, { go: 'line' + i });
   });
+  // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
+  lines.forEach((l, i) => {
+    const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
+    if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) if a CARICOM invoice or certificate of origin is presented`, { id: 'pref' + i, ack: 'Claim CARICOM preference' });
+    else if (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty) add('check', `Line ${i + 1}: origin ${o} is EU — EPA rate ${T.epa}% instead of ${T.duty}% with an EUR.1 or origin declaration`, { id: 'pref' + i, ack: 'Claim EPA rate' });
+  });
   return { checks: out, costs };
 }
+const CARICOM = new Set(['AG', 'BS', 'BB', 'BZ', 'DM', 'GD', 'GY', 'HT', 'JM', 'MS', 'KN', 'LC', 'VC', 'SR', 'TT']);
+const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE']);
 
 // ------------------------------------------------------------------ 4. build the entry, assess, XML, note
+// Net weight per item: invoice net kg, else quantity x pack size. Gross: the waybill/B-L gross shared by net weight (or by value if no weights).
+function itemWeights(d) {
+  const inv = d.invoice || {}, t = d.transport || {}, lines = inv.lines || [];
+  const net = lines.map(l => num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null));
+  const G = num(t.gross_kg) ?? num(inv.gross_kg), byNet = net.every(x => x), base = byNet ? net : lines.map(l => Math.max(num(l.amount) || 0, 0));
+  const tot = base.reduce((a, b) => a + (b || 0), 0);
+  return lines.map((l, i) => ({ net: net[i] ?? undefined, gross: G && tot ? Math.round(G * (base[i] || 0) / tot * 1000) / 1000 : net[i] ?? undefined }));
+}
+const pkgCode = (p) => { const x = String(p || '').toLowerCase(); return /carton|ctn|box/.test(x) ? 'CT' : /pallet|plt/.test(x) ? 'PX' : /bag/.test(x) ? 'BG' : /drum/.test(x) ? 'DR' : /crate/.test(x) ? 'CR' : /envelope|env/.test(x) ? 'EN' : /piece|pcs|pkg|package/.test(x) ? 'PK' : x ? 'PK' : undefined; };
 function toEntry(d, costs) {
-  const inv = d.invoice || {}, t = d.transport || {};
+  const inv = d.invoice || {}, t = d.transport || {}, W = itemWeights(d);
   const air = t.kind !== 'bl';
   return {
     office: d.office || (air ? { code: 'VCAIA', name: 'ARGYLE INTERNATIONAL AIRPORT' } : { code: d.seaOffice || 'VCKTN', name: 'KINGSTOWN' }),
@@ -271,9 +315,11 @@ function toEntry(d, costs) {
       return {
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: it.cpc || '4000', nationalProcedure: it.nationalProcedure || '000',
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
-        price: num(l.amount) || 0, grossKg: num(l.net_kg) || undefined, netKg: num(l.net_kg) || undefined,
+        price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
+        packages: { number: i === 0 ? (num(t.pieces) || 1) : 0, kind: pkgCode(t.packaging), kindName: t.packaging || undefined },
         supUnits: { code: 'NMB', qty: num(l.quantity) || 0 },
-        dutyRate: (T.duty || 0) / 100, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
+        dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.duty || 0)) / 100,
+        preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 'CARICOM' : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
         exciseRate: T.excise && T.excise >= 1 ? T.excise / 100 : undefined,
       };
     }),

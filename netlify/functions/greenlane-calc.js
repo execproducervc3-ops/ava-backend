@@ -38,23 +38,23 @@ function assessItem(entry, item) {
 
   const taxes = [];
   const icd = r2(value * (item.dutyRate || 0));
-  taxes.push({ type: 'ICD', base: value, rate: (item.dutyRate || 0) * 100, amount: icd });
+  taxes.push({ type: 'ICD', base: value, rate: r2((item.dutyRate || 0) * 100), amount: icd });
 
   let excise = 0;
   if (item.exciseRate) {
     // Excise base varies by product in practice; confirm per tariff line before relying on it.
     excise = r2((value + icd) * item.exciseRate);
-    taxes.push({ type: 'EXC', base: r2(value + icd), rate: item.exciseRate * 100, amount: excise });
+    taxes.push({ type: 'EXC', base: r2(value + icd), rate: r2(item.exciseRate * 100), amount: excise });
   }
 
   const cscRate = item.cscExempt ? 0 : (item.cscRate ?? RATES.CSC);
   const csc = r2(value * cscRate);
-  taxes.push({ type: 'CSC', base: value, rate: cscRate * 100, amount: csc });
+  taxes.push({ type: 'CSC', base: value, rate: r2(cscRate * 100), amount: csc });
 
   const vatBase = r2(value + icd + csc + excise);
   const vatRate = item.vatExempt ? 0 : (item.vatRate ?? RATES.VAT);
   const vat = r2(vatBase * vatRate);
-  taxes.push({ type: 'VAT', base: vatBase, rate: vatRate * 100, amount: vat });
+  taxes.push({ type: 'VAT', base: vatBase, rate: r2(vatRate * 100), amount: vat });
 
   const total = r2(taxes.reduce((s, t) => s + t.amount, 0));
   return {
