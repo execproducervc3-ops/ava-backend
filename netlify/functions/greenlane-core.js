@@ -28,13 +28,18 @@ function line(code) {
 function linesUnder(hs6) { return Object.keys(tariff()).filter(k => k.startsWith(hs6)).map(line); }
 
 // ------------------------------------------------------------------ store (Netlify Blobs)
+// Strong consistency first; where Netlify can't serve it ("uncachedEdgeURL"), the normal store (catches up within a minute).
 function store(getStore) {
-  const st = getStore({ name: 'greenlane', consistency: 'strong' });
+  const strong = getStore({ name: 'greenlane', consistency: 'strong' });
+  let normal = null;
+  const plain = () => normal || (normal = getStore({ name: 'greenlane' }));
+  const noStrong = e => /uncachedEdgeURL|strong consistency/i.test(String(e && e.message || e));
+  const run = async fn => { try { return await fn(strong); } catch (e) { if (noStrong(e)) return fn(plain()); throw e; } };
   return {
-    get: k => st.get(k, { type: 'json' }).catch(() => null),
-    set: (k, v) => st.setJSON(k, v),
-    del: k => st.delete(k),
-    list: async p => (await st.list({ prefix: p })).blobs.map(b => b.key),
+    get: k => run(st => st.get(k, { type: 'json' })).catch(() => null),
+    set: (k, v) => run(st => st.setJSON(k, v)),
+    del: k => run(st => st.delete(k)),
+    list: async p => (await run(st => st.list({ prefix: p }))).blobs.map(b => b.key),
   };
 }
 const memKey = (desc) => 'memory/' + String(desc || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 12).join('-').slice(0, 120);
