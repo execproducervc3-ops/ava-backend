@@ -38,12 +38,20 @@ td input{padding:5px 6px}.r{text-align:right}
 </head>
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
-<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tList">Entries</button></nav></header>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <main>
 <section id="login" class="card" style="max-width:380px;margin:40px auto">
-  <h2>Sign in</h2><p class="muted">Use the AVA admin password.</p>
+  <h2>Sign in</h2><p class="muted">Use your email and password. Green Lane's own admin: leave the email empty and use the AVA admin password.</p>
+  <input type="email" id="em" placeholder="Email" autocomplete="username"><div style="height:8px"></div>
   <input type="password" id="pw" placeholder="Password" autocomplete="current-password"><div style="height:10px"></div>
   <button class="btn" id="go">Sign in</button><p id="loginMsg" class="muted"></p>
+</section>
+<section id="pwBox" class="card hide" style="max-width:420px;margin:30px auto">
+  <h2>Choose your password</h2><p class="muted" id="pwWhy">Enter your current password, then a new one of at least 10 characters.</p>
+  <input type="password" id="pwOld" placeholder="Current password" autocomplete="current-password"><div style="height:8px"></div>
+  <input type="password" id="pwNew" placeholder="New password (10+ characters)" autocomplete="new-password"><div style="height:8px"></div>
+  <input type="password" id="pwNew2" placeholder="New password again" autocomplete="new-password"><div style="height:10px"></div>
+  <div class="row"><button class="btn" id="pwSave">Save password</button><button class="btn sec" id="pwCancel">Cancel</button></div><p id="pwMsg" class="muted"></p>
 </section>
 
 <section id="new" class="hide">
@@ -122,10 +130,12 @@ td input{padding:5px 6px}.r{text-align:right}
 const API = '/.netlify/functions/greenlane', BG = '/.netlify/functions/greenlane-work-background';
 const $ = s => document.querySelector(s);
 let PW = sessionStorage.getItem('glpw') || '';
+let SESS = (() => { try { return localStorage.getItem('gl.session') || ''; } catch (e) { return ''; } })();
+let WHO = null;
 let S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
 
 async function api(action, body, q = '') {
-  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-gl-pass': PW }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status }));
   if (!r.ok) throw new Error(j.error || 'error ' + r.status);
   return j;
@@ -203,14 +213,42 @@ async function pool(items, n, fn) { const out = new Array(items.length); let k =
 const chunks = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
 
 // ---------- login
+const setSess = t => { SESS = t || ''; try { t ? localStorage.setItem('gl.session', t) : localStorage.removeItem('gl.session'); } catch (e) {} };
 async function login() {
-  PW = $('#pw').value || PW;
-  try { const j = await api('login'); sessionStorage.setItem('glpw', PW); $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); show('new'); $('#loginMsg').textContent = ''; }
-  catch (e) { $('#loginMsg').textContent = e.message; }
+  const em = $('#em').value.trim(), pw = $('#pw').value;
+  try {
+    if (em) {   // company user: email and password
+      const r = await fetch(`${API}?action=signin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em, password: pw }) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Sign-in failed');
+      setSess(j.token); PW = ''; sessionStorage.removeItem('glpw');
+    } else if (pw) { PW = pw; setSess(''); }
+    const j = await api('login'); WHO = j.who;
+    if (PW) sessionStorage.setItem('glpw', PW);
+    $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
+    $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
+    $('#tMon').classList.toggle('hide', !WHO || !['owner', 'admin'].includes(WHO.role));
+    $('#tPw').classList.toggle('hide', !WHO || WHO.email === 'owner');
+    if (WHO && WHO.mustChange) { pwForm(true); return; }
+    show('new');
+  } catch (e) { $('#loginMsg').textContent = e.message; if (/session|password/i.test(e.message)) setSess(''); }
 }
+function pwForm(forced) {
+  for (const s of ['new', 'list']) $('#' + s).classList.add('hide');
+  $('#pwBox').classList.remove('hide'); $('#pwCancel').classList.toggle('hide', !!forced);
+  $('#pwWhy').textContent = forced ? 'You signed in with a temporary password. Choose your own before you start: at least 10 characters.' : 'Enter your current password, then a new one of at least 10 characters.';
+  $('#pwMsg').textContent = '';
+}
+$('#pwSave').onclick = async () => {
+  if ($('#pwNew').value !== $('#pwNew2').value) { $('#pwMsg').textContent = 'The two new passwords differ'; return; }
+  try { await api('password', { old: $('#pwOld').value, new: $('#pwNew').value }); for (const i of ['pwOld', 'pwNew', 'pwNew2']) $('#' + i).value = ''; if (WHO) WHO.mustChange = false; $('#pwBox').classList.add('hide'); show('new'); }
+  catch (e) { $('#pwMsg').textContent = e.message; }
+};
+$('#pwCancel').onclick = () => { $('#pwBox').classList.add('hide'); show('new'); };
+$('#tPw').onclick = () => pwForm(false);
+$('#tOut').onclick = async () => { try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
 $('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
-if (PW) login();
-function show(w) { for (const s of ['new', 'list']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); if (w === 'list') loadList(); }
+if (PW || SESS) login();
+function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); if (w === 'list') loadList(); }
 $('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list');
 
 // ---------- photos
@@ -457,7 +495,7 @@ async function doPrep() {
 // Show what the alternative would cost, without rebuilding the card (rebuilding dropped the "Use it" button's click).
 function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { const el = document.querySelector(`[data-altd="${i}"]`); if (el && A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; el.textContent = ` — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}`; } }); }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
-$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); };
+$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); };
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };

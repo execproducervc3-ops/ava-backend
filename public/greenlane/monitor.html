@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Green Lane Monitor</title>
+<style>
+:root{--g:#0b6b4c;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--bg:#f5f8f6;--red:#b42318;--redl:#fdecea;--amb:#a15c00;--ambl:#fff4e0;--card:#fff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header b{font-size:18px}header .dot{width:12px;height:12px;border-radius:50%;background:#7be3b0}
+header a{color:#fff;margin-left:auto;font-weight:600;text-decoration:none;border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:6px 10px}
+main{max-width:1200px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px}
+.tiles{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.tile{border:1px solid var(--line);border-radius:12px;padding:10px}.tile .v{font:800 24px/1.1 -apple-system,Inter,sans-serif;color:var(--g)}.tile .k{color:var(--mut);font-size:12px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:middle}th{font-size:12px;color:var(--mut);font-weight:600}.r{text-align:right}
+input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff}
+button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:8px 12px;font-weight:650}.btn.sec{background:#fff;color:var(--g);border:1px solid var(--g)}.btn.sm{padding:4px 9px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.muted{color:var(--mut);font-size:12px}
+.pill{border-radius:20px;padding:2px 8px;font-size:11px;font-weight:700}.on{background:var(--gl);color:var(--g)}.off{background:var(--redl);color:var(--red)}.warn{background:var(--ambl);color:var(--amb)}
+.note{background:var(--ambl);color:var(--amb);border-radius:10px;padding:10px;margin-top:10px;font-weight:600}
+.hide{display:none}.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><b>Green Lane Monitor</b><span id="who" style="color:#cfe9dd;font-size:12px"></span><a href="./">Back to entries</a></header>
+<main>
+<div id="err" class="card hide"></div>
+
+<section class="card">
+  <div class="row"><h2 style="margin:0">This month</h2><span style="flex:1"></span><label class="muted">Month <input type="month" id="month"></label><button class="btn sec sm" id="reload">Refresh</button></div>
+  <div class="tiles" id="tiles" style="margin-top:10px"></div>
+</section>
+
+<section class="card">
+  <h2>Companies</h2>
+  <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
+  <div id="addOrg" class="row hide" style="margin-top:12px">
+    <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise</option></select>
+    <input id="oContact" placeholder="Contact (optional)"><button class="btn" id="oAdd">Add company</button>
+  </div>
+</section>
+
+<section class="card">
+  <div class="row"><h2 style="margin:0">People</h2><span style="flex:1"></span><select id="uFilter"></select></div>
+  <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+  <div class="row" style="margin-top:12px">
+    <select id="uOrg"></select><input id="uName" placeholder="Full name"><input id="uEmail" type="email" placeholder="Email" style="min-width:220px">
+    <select id="uRole"><option value="broker">Broker</option><option value="admin">Company admin</option></select><button class="btn" id="uAdd">Add person</button>
+  </div>
+  <div id="temp" class="note hide"></div>
+</section>
+
+<section class="card">
+  <h2>Recent activity</h2>
+  <div class="scroll"><table><thead><tr><th>When</th><th>Company</th><th>Person</th><th>What</th><th>Details</th></tr></thead><tbody id="recent"></tbody></table></div>
+</section>
+</main>
+<script>
+const API = '/.netlify/functions/greenlane';
+const $ = s => document.querySelector(s);
+const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let SESS = ''; try { SESS = localStorage.getItem('gl.session') || ''; } catch (e) {}
+const PW = sessionStorage.getItem('glpw') || '';
+let WHO = null, ORGS = [];
+async function api(action, body, q = '') {
+  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status })); if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j;
+}
+const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+const orgName = id => (ORGS.find(o => o.id === id) || {}).name || id;
+const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change' };
+function fail(e) { $('#err').classList.remove('hide'); $('#err').innerHTML = `<b>${esc(e.message)}</b><p class="muted">Sign in on the <a href="./">entries page</a> first, with an admin account.</p>`; }
+
+async function load() {
+  try {
+    const m = $('#month').value;
+    const [mon, us] = await Promise.all([api('adminMonitor', null, m ? '&month=' + m : ''), api('adminUsers')]);
+    ORGS = mon.companies;
+    const sum = k => mon.companies.reduce((s, c) => s + (c[k] || 0), 0);
+    $('#tiles').innerHTML = [['Companies', mon.companies.filter(c => c.id !== 'main').length], ['People', us.users.filter(u => u.active).length], ['Entry files (XML)', sum('xmlExports')], ['Entries saved', sum('entriesSaved')], ['Photos read', sum('photosRead')], ['Lines classified', sum('linesClassified')]]
+      .map(([k, v]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
+    const owner = WHO.role === 'owner';
+    $('#orgs').innerHTML = mon.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.plan || '')}</td><td><span class="pill ${c.active ? 'on' : 'off'}">${c.active ? 'Active' : 'Suspended'}</span></td>
+      <td class="r">${c.activeUsers}</td><td class="r">${c.signIns}</td><td class="r">${c.photosRead}</td><td class="r">${c.linesClassified}</td><td class="r">${c.entriesSaved}</td><td class="r"><b>${c.xmlExports}</b></td><td>${when(c.lastActive)}</td>
+      <td>${owner && c.id !== 'main' ? `<button class="btn sec sm" data-org="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Suspend' : 'Reactivate'}</button>` : ''}</td></tr>`).join('');
+    const opts = mon.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    const f = $('#uFilter').value; $('#uFilter').innerHTML = `<option value="">All companies</option>` + opts; $('#uFilter').value = f;
+    const uo = $('#uOrg').value; $('#uOrg').innerHTML = opts; if (uo) $('#uOrg').value = uo; $('#uOrg').classList.toggle('hide', !owner);
+    const shown = us.users.filter(u => !$('#uFilter').value || u.org === $('#uFilter').value);
+    $('#users').innerHTML = shown.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(orgName(u.org))}</td><td>${u.role === 'admin' ? 'Company admin' : 'Broker'}</td>
+      <td><span class="pill ${u.active ? 'on' : 'off'}">${u.active ? 'Active' : 'Switched off'}</span>${u.mustChange ? ' <span class="pill warn">Temp password</span>' : ''}</td><td>${when(u.lastLogin)}</td>
+      <td class="row"><button class="btn sec sm" data-u="${esc(u.email)}" data-a="reset">Reset password</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.active ? 'off' : 'on'}">${u.active ? 'Switch off' : 'Switch on'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.role === 'admin' ? 'broker' : 'admin'}">${u.role === 'admin' ? 'Make broker' : 'Make admin'}</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No people yet.</td></tr>';
+    $('#recent').innerHTML = mon.recent.map(r => `<tr><td>${when(r.at)}</td><td>${esc(orgName(r.org))}</td><td>${esc(r.name || r.user)}</td><td>${ACT[r.action] || esc(r.action)}</td>
+      <td class="muted">${esc([r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item, r.what && (r.what + (r.target ? ': ' + r.target : ''))].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing this month yet.</td></tr>';
+    $('#err').classList.add('hide');
+  } catch (e) { fail(e); }
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.org) { await api('adminOrgUpdate', { id: b.dataset.org, active: b.dataset.on === '1' }); return load(); }
+    if (b.dataset.u) {
+      const a = b.dataset.a, email = b.dataset.u;
+      if (a === 'reset') { if (!confirm('Give ' + email + ' a new temporary password? Their current password stops working.')) return; const r = await api('adminUserUpdate', { email, resetPassword: true }); showTemp(email, r.tempPassword); }
+      if (a === 'off' || a === 'on') await api('adminUserUpdate', { email, active: a === 'on' });
+      if (a === 'admin' || a === 'broker') await api('adminUserUpdate', { email, role: a });
+      return load();
+    }
+  } catch (e) { alert(e.message); }
+});
+function showTemp(email, pw) { $('#temp').classList.remove('hide'); $('#temp').innerHTML = `Temporary password for ${esc(email)}: <code style="font-size:15px">${esc(pw)}</code> <button class="btn sec sm" id="cp">Copy</button><div class="muted" style="margin-top:4px">Shown once. Give it to them privately; they choose their own password when they first sign in.</div>`;
+  $('#cp').onclick = () => navigator.clipboard && navigator.clipboard.writeText(pw); }
+$('#uAdd').onclick = async () => {
+  try { const r = await api('adminUserCreate', { org: $('#uOrg').value, name: $('#uName').value, email: $('#uEmail').value, role: $('#uRole').value }); showTemp(r.user.email, r.tempPassword); $('#uName').value = $('#uEmail').value = ''; load(); }
+  catch (e) { alert(e.message); }
+};
+$('#oAdd').onclick = async () => {
+  try { await api('adminOrgCreate', { name: $('#oName').value, plan: $('#oPlan').value, contact: $('#oContact').value }); $('#oName').value = $('#oContact').value = ''; load(); }
+  catch (e) { alert(e.message); }
+};
+$('#uFilter').onchange = load; $('#reload').onclick = load; $('#month').onchange = load;
+(async () => {
+  $('#month').value = new Date().toISOString().slice(0, 7);
+  try { WHO = (await api('login')).who; if (!['owner', 'admin'].includes(WHO.role)) throw new Error('The monitor is for admins'); }
+  catch (e) { return fail(e); }
+  $('#who').textContent = `${WHO.name} · ${WHO.orgName}`;
+  $('#addOrg').classList.toggle('hide', WHO.role !== 'owner');
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 // Green Lane quick actions: login, checks + duty + XML, saved entries, memory of decisions, tariff search, job results.
 const { getStore, connectLambda } = require('@netlify/blobs');
 const gl = require('./greenlane-core');
+const A = require('./greenlane-auth');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -25,8 +26,38 @@ exports.handler = async (event) => {
       await st0.set('pair/' + code, pr);
       return out(200, { ok: true, count: pr.count });
     }
-    if (!(await gl.authed(event))) return out(401, { error: 'Wrong password' });
-    if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length });
+    const st = gl.store(getStore);
+    // Email sign-in for company users (the owner keeps using the AVA admin password)
+    if (action === 'signin') {
+      const b = JSON.parse(event.body || '{}');
+      const r = await A.signIn(st, b.email, b.password);
+      if (r.error) return out(401, r);
+      await A.log(st, { org: r.user.org, email: r.user.email, name: r.user.name }, 'signin');
+      return out(200, r);
+    }
+    const who = await A.identify(event, st, gl);
+    if (!who) return out(401, { error: 'Wrong password, or your session has ended — sign in again' });
+    const os = A.scoped(st, who.org);   // this company's own entries, memory and choices
+    if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who });
+    if (action === 'signout') { await A.signOut(st, event); return out(200, { ok: true }); }
+    if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
+    // Administration and the monitor (owner: everything; company admin: their own company)
+    if (action.startsWith('admin')) {
+      if (!['owner', 'admin'].includes(who.role)) return out(403, { error: 'Admins only' });
+      const b = JSON.parse(event.body || '{}'); let r;
+      if (action === 'adminOrgs') r = { orgs: who.role === 'owner' ? await A.listOrgs(st) : [{ id: who.org, name: who.orgName }] };
+      else if (action === 'adminOrgCreate') r = await A.createOrg(st, who, b);
+      else if (action === 'adminOrgUpdate') r = await A.updateOrg(st, who, b);
+      else if (action === 'adminUsers') r = { users: await A.listUsers(st, who, q.org) };
+      else if (action === 'adminUserCreate') r = await A.createUser(st, who, b);
+      else if (action === 'adminUserUpdate') r = await A.updateUser(st, who, b);
+      else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      else return out(400, { error: 'unknown action' });
+      if (r.error) return out(400, r);
+      if (/Create|Update/.test(action)) await A.log(st, who, 'admin', { what: action.replace('admin', ''), target: b.email || b.id || b.name || null });
+      return out(200, r);
+    }
+    if (action === 'logExport') { const b = JSON.parse(event.body || '{}'); await A.log(st, who, 'export', { invoice: String(b.invoice || '').slice(0, 40), lines: Number(b.lines) || 0, totalDue: Number(b.totalDue) || null, layout: b.layout || null }); return out(200, { ok: true }); }
     if (action === 'pairStart') {
       const st0 = gl.store(getStore);
       const code = require('crypto').randomBytes(9).toString('base64').replace(/[^a-z0-9]/gi, '').slice(0, 10);
@@ -42,12 +73,11 @@ exports.handler = async (event) => {
       const images = []; for (const k of keys) { const v = await st0.get(k); if (v) images.push({ n: Number(k.split('/').pop()), ...v }); }
       return out(200, { images });
     }
-    const st = gl.store(getStore);
     const body = event.body ? JSON.parse(event.body) : {};
 
     // Reading and classifying run as short calls (each within Netlify's 26 s), one photo or one batch at a time.
-    if (action === 'read') return out(200, await gl.readDocuments([body.image].filter(Boolean)));
-    if (action === 'classifyA') return out(200, { lines: await gl.classifyA((body.items || []).slice(0, 10), (d) => st.get(gl.memKey(d))) });
+    if (action === 'read') { const r = await gl.readDocuments([body.image].filter(Boolean)); await A.log(st, who, 'read', { file: String((body.image || {}).name || '').slice(0, 60) }); return out(200, r); }
+    if (action === 'classifyA') { const its = (body.items || []).slice(0, 10); const r = { lines: await gl.classifyA(its, (d) => os.get(gl.memKey(d))) }; await Promise.all(its.map(it => A.log(st, who, 'classify', { item: String(it.description || '').slice(0, 60) }))); return out(200, r); }
     if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
 
     if (action === 'prepare') {
@@ -60,7 +90,7 @@ exports.handler = async (event) => {
     }
     if (action === 'locations') {
       const locs = (await st.get('codes/locations')) || {};
-      if (q.forget) { delete locs[gl.locCode(q.forget)]; await st.set('codes/locations', locs); }
+      if (q.forget && ['owner', 'admin'].includes(who.role)) { delete locs[gl.locCode(q.forget)]; await st.set('codes/locations', locs); }
       return out(200, { seeds: gl.SEED_LOCATIONS, learned: Object.entries(locs).map(([code, v]) => ({ code, ...v })) });
     }
     if (action === 'note') return out(200, { text: gl.note(body.draft || {}, Number(body.i) || 0) });
@@ -86,37 +116,38 @@ exports.handler = async (event) => {
     if (action === 'save') {
       const e = body.entry || {}; e.id = e.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       e.updated = new Date().toISOString(); e.created = e.created || e.updated;
-      await st.set('entries/' + e.id, e);
+      await os.set('entries/' + e.id, e);
+      await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null });
       return out(200, { ok: true, id: e.id });
     }
     if (action === 'list') {
-      const keys = await st.list('entries/');
+      const keys = await os.list('entries/');
       const rows = [];
       for (const k of keys.slice(-200)) {
-        const e = await st.get(k); if (!e) continue;
+        const e = await os.get(k); if (!e) continue;
         const inv = (e.draft && e.draft.invoice) || {};
         rows.push({ id: e.id, updated: e.updated, status: e.status || 'draft', lane: e.lane || null, importer: inv.buyer && inv.buyer.name, supplier: inv.seller && inv.seller.name, invoice: inv.number, total: e.totalDue || null, changes: (e.customsChanges || []).length });
       }
       rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       return out(200, { entries: rows });
     }
-    if (action === 'get') return out(200, (await st.get('entries/' + q.id)) || { error: 'not found' });
+    if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
 
     // A broker confirms a line, or Customs changes one: remembered for next time.
     if (action === 'decide') {
       const { description, code, source, note } = body;
       const answers = (body.answers || []).filter(a => a && a.q && a.a).slice(0, 8).map(a => ({ q: String(a.q).slice(0, 300), a: String(a.a).slice(0, 300) }));
       if (!gl.line(code)) return out(400, { error: 'Not an SVG tariff line: ' + code });
-      const k = gl.memKey(description); const prev = await st.get(k);
+      const k = gl.memKey(description); const prev = await os.get(k);
       if (prev && prev.source === 'customs' && source !== 'customs') return out(200, { ok: true, kept: 'customs decision kept' });
-      await st.set(k, { description, code, source: source === 'customs' ? 'customs' : 'broker', note: note || '', answers, at: new Date().toISOString(), history: [...((prev && prev.history) || []), prev ? { code: prev.code, source: prev.source, at: prev.at } : null].filter(Boolean).slice(-10) });
+      await os.set(k, { description, code, source: source === 'customs' ? 'customs' : 'broker', note: note || '', answers, at: new Date().toISOString(), history: [...((prev && prev.history) || []), prev ? { code: prev.code, source: prev.source, at: prev.at } : null].filter(Boolean).slice(-10) });
       return out(200, { ok: true });
     }
     // Remembered lines: list them, forget one.
     // Procedure codes: suggestions, the list, and remembering a broker's choice per importer
     if (action === 'procSuggest') {
-      const who = gl.importerKey(((body.draft || {}).invoice || {}).buyer?.name); let remembered = [];
-      if (who) { const m = await st.get(who); if (m && m.code) remembered = [m]; }
+      const imp = gl.importerKey(((body.draft || {}).invoice || {}).buyer?.name); let remembered = [];
+      if (imp) { const m = await os.get(imp); if (m && m.code) remembered = [m]; }
       return out(200, { suggestions: gl.suggestProcedure(body.draft || {}, remembered) });
     }
     if (action === 'procList') {
@@ -128,33 +159,33 @@ exports.handler = async (event) => {
       return out(200, { rows: rows.map(r => ({ code: r.code, cpc: r.cpc, add: r.add, description: r.description, relief_text: r.relief_text, confidence: r.confidence, regime: r.regime, route: r.route })) });
     }
     if (action === 'procRemember') {
-      const who = gl.importerKey(body.importer); if (!who || !body.code) return out(400, { error: 'importer and code needed' });
-      await st.set(who, { code: String(body.code).slice(0, 12), ref: String(body.ref || '').slice(0, 80), importer: String(body.importer).slice(0, 120), at: new Date().toISOString() }); return out(200, { ok: true });
+      const imp = gl.importerKey(body.importer); if (!imp || !body.code) return out(400, { error: 'importer and code needed' });
+      await os.set(imp, { code: String(body.code).slice(0, 12), ref: String(body.ref || '').slice(0, 80), importer: String(body.importer).slice(0, 120), at: new Date().toISOString() }); return out(200, { ok: true });
     }
     if (action === 'memList') {
-      const keys = await st.list('memory/');
-      const rows = (await Promise.all(keys.map(async k => ({ key: k, ...((await st.get(k)) || {}) })))).filter(r => r.code).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      const keys = await os.list('memory/');
+      const rows = (await Promise.all(keys.map(async k => ({ key: k, ...((await os.get(k)) || {}) })))).filter(r => r.code).sort((a, b) => String(b.at).localeCompare(String(a.at)));
       return out(200, { rows: rows.map(r => ({ key: r.key, description: r.description, code: r.code, desc: (gl.line(r.code) || {}).desc, source: r.source, at: r.at, note: r.note, answers: r.answers || [] })) });
     }
     if (action === 'forget') {
       const k = String(body.key || ''); if (!k.startsWith('memory/')) return out(400, { error: 'bad key' });
-      await st.del(k); return out(200, { ok: true });
+      await os.del(k); return out(200, { ok: true });
     }
     if (action === 'lane') {
-      const e = await st.get('entries/' + body.id); if (!e) return out(404, { error: 'not found' });
+      const e = await os.get('entries/' + body.id); if (!e) return out(404, { error: 'not found' });
       e.lane = body.lane || e.lane; e.status = body.status || e.status;
       if (body.change) {
         e.customsChanges = [...(e.customsChanges || []), { ...body.change, at: new Date().toISOString() }];
         const l = ((e.draft || {}).invoice || {}).lines?.[body.change.i];
-        if (l && gl.line(body.change.code)) await st.set(gl.memKey(l.description), { description: l.description, code: body.change.code, source: 'customs', note: body.change.note || '', at: new Date().toISOString() });
+        if (l && gl.line(body.change.code)) await os.set(gl.memKey(l.description), { description: l.description, code: body.change.code, source: 'customs', note: body.change.note || '', at: new Date().toISOString() });
       }
       e.updated = new Date().toISOString();
-      await st.set('entries/' + e.id, e);
+      await os.set('entries/' + e.id, e);
       return out(200, { ok: true });
     }
     if (action === 'stats') {
-      const keys = await st.list('entries/'); const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
-      for (const k of keys) { const e = await st.get(k); if (!e) continue; s.entries++; if (e.lane) s.lanes[e.lane] = (s.lanes[e.lane] || 0) + 1; s.lines += ((e.draft || {}).items || []).length; s.linesChanged += (e.customsChanges || []).length; }
+      const keys = await os.list('entries/'); const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
+      for (const k of keys) { const e = await os.get(k); if (!e) continue; s.entries++; if (e.lane) s.lanes[e.lane] = (s.lanes[e.lane] || 0) + 1; s.lines += ((e.draft || {}).items || []).length; s.linesChanged += (e.customsChanges || []).length; }
       return out(200, s);
     }
     return out(400, { error: 'unknown action' });

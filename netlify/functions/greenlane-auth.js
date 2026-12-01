@@ -1,0 +1,194 @@
+// Green Lane accounts: companies (orgs), users with roles, sessions, an activity log, and the admin monitor.
+//
+// Roles:  owner  - runs Green Lane (signs in with the AVA admin password); sees and manages every company
+//         admin  - a company's administrator; manages that company's users and sees its activity
+//         broker - prepares entries
+// Each company's entries, remembered tariff lines and procedure choices are kept apart under org/<id>/.
+// The owner's own company ("main") keeps the original unprefixed keys, so existing data stays where it was.
+// Shared across companies: the tariff and code lists, and learned location-of-goods codes (public facts).
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+
+const MAIN = 'main';
+const SESSION_DAYS = 30;
+const ROLES = ['admin', 'broker'];
+const norm = (e) => String(e || '').trim().toLowerCase();
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const tempPassword = () => crypto.randomBytes(9).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, 10);
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+// The company's own slice of the store.
+function scoped(st, org) {
+  if (!org || org === MAIN) return st;
+  const p = `org/${org}/`;
+  return {
+    get: (k) => st.get(p + k),
+    set: (k, v) => st.set(p + k, v),
+    del: (k) => st.del(p + k),
+    list: async (pre) => (await st.list(p + pre)).map((k) => k.slice(p.length)),
+  };
+}
+
+// Who is calling: a signed-in user (x-gl-session), or the owner (x-gl-pass = AVA admin password / test pass).
+async function identify(event, st, gl) {
+  const h = event.headers || {};
+  const tok = h['x-gl-session'] || h['X-GL-Session'];
+  if (tok) {
+    const s = await st.get('auth/session/' + sha(tok));
+    if (!s || s.exp < Date.now()) return null;
+    const u = await st.get('auth/user/' + s.email);
+    if (!u || u.active === false) return null;
+    const o = u.org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + u.org);
+    if (!o || o.active === false) return null;
+    return { email: u.email, name: u.name, org: u.org, orgName: o.name, role: u.role, mustChange: !!u.mustChange };
+  }
+  if (await gl.authed(event)) return { email: 'owner', name: 'Green Lane admin', org: MAIN, orgName: 'Green Lane', role: 'owner' };
+  return null;
+}
+
+// Activity log: one small record per event, keyed so counts can be taken from the key list alone.
+// log/<yyyy-mm>/<org>/<iso time>~<action>~<user>~<rand>
+async function log(st, who, action, detail = {}) {
+  try {
+    const at = new Date().toISOString();
+    const key = `log/${at.slice(0, 7)}/${who.org}/${at}~${action}~${Buffer.from(who.email).toString('base64url')}~${crypto.randomBytes(3).toString('hex')}`;
+    await st.set(key, { at, org: who.org, user: who.email, name: who.name, action, ...detail });
+  } catch (e) { /* the log never blocks the work */ }
+}
+const parseLogKey = (k) => {
+  const [, month, org, rest] = k.split('/');
+  const [at, action, u] = String(rest || '').split('~');
+  let user = ''; try { user = Buffer.from(u || '', 'base64url').toString(); } catch (e) {}
+  return { key: k, month, org, at, action, user };
+};
+
+async function signIn(st, email, password) {
+  email = norm(email);
+  const failKey = 'auth/fail/' + sha(email);
+  const f = (await st.get(failKey)) || { n: 0, until: 0 };
+  if (f.until > Date.now()) return { error: 'Too many attempts. Try again in 15 minutes.' };
+  const u = await st.get('auth/user/' + email);
+  const ok = u && u.active !== false && bcrypt.compareSync(String(password || ''), u.hash);
+  if (!ok) {
+    f.n = (f.n || 0) + 1; if (f.n >= 8) { f.until = Date.now() + 15 * 60000; f.n = 0; }
+    await st.set(failKey, f);
+    return { error: 'Wrong email or password' };
+  }
+  if (u.org !== MAIN) { const o = await st.get('auth/org/' + u.org); if (!o || o.active === false) return { error: 'This company account is suspended. Contact Green Lane.' }; }
+  if (f.n) await st.del(failKey);
+  const token = crypto.randomBytes(24).toString('base64url');
+  await st.set('auth/session/' + sha(token), { email, exp: Date.now() + SESSION_DAYS * 864e5, at: new Date().toISOString() });
+  u.lastLogin = new Date().toISOString(); await st.set('auth/user/' + email, u);
+  return { token, user: { email, name: u.name, org: u.org, role: u.role, mustChange: !!u.mustChange } };
+}
+
+async function signOut(st, event) {
+  const tok = (event.headers || {})['x-gl-session'];
+  if (tok) await st.del('auth/session/' + sha(tok));
+}
+
+async function changePassword(st, who, oldPw, newPw) {
+  if (who.role === 'owner' && who.email === 'owner') return { error: 'The owner signs in with the AVA admin password, which is changed in AVA' };
+  if (String(newPw || '').length < 10) return { error: 'Use at least 10 characters' };
+  const u = await st.get('auth/user/' + who.email);
+  if (!u || !bcrypt.compareSync(String(oldPw || ''), u.hash)) return { error: 'Current password is wrong' };
+  u.hash = bcrypt.hashSync(String(newPw), 10); u.mustChange = false; u.pwChanged = new Date().toISOString();
+  await st.set('auth/user/' + who.email, u);
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- administration
+const canManage = (who, org) => who.role === 'owner' || (who.role === 'admin' && who.org === org);
+
+async function listOrgs(st) {
+  const keys = await st.list('auth/org/');
+  const orgs = (await Promise.all(keys.map((k) => st.get(k)))).filter(Boolean);
+  return [{ id: MAIN, name: 'Green Lane (own entries)', plan: 'owner', active: true, created: null }, ...orgs.sort((a, b) => a.name.localeCompare(b.name))];
+}
+
+async function createOrg(st, who, { name, plan, contact }) {
+  if (who.role !== 'owner') return { error: 'Only the Green Lane owner can add companies' };
+  const id = slug(name); if (!id || id === MAIN) return { error: 'Give the company a name' };
+  if (await st.get('auth/org/' + id)) return { error: 'A company with that name already exists' };
+  const o = { id, name: String(name).trim().slice(0, 80), plan: String(plan || 'trial').slice(0, 30), contact: String(contact || '').slice(0, 120), active: true, created: new Date().toISOString() };
+  await st.set('auth/org/' + id, o);
+  return { ok: true, org: o };
+}
+
+async function updateOrg(st, who, { id, active, plan, name }) {
+  if (who.role !== 'owner') return { error: 'Only the Green Lane owner can change companies' };
+  const o = await st.get('auth/org/' + id); if (!o) return { error: 'No such company' };
+  if (active !== undefined) o.active = !!active;
+  if (plan) o.plan = String(plan).slice(0, 30);
+  if (name) o.name = String(name).slice(0, 80);
+  await st.set('auth/org/' + id, o);
+  return { ok: true, org: o };
+}
+
+async function listUsers(st, who, org) {
+  const keys = await st.list('auth/user/');
+  const users = (await Promise.all(keys.map((k) => st.get(k)))).filter(Boolean)
+    .filter((u) => who.role === 'owner' ? (!org || u.org === org) : u.org === who.org)
+    .map((u) => ({ email: u.email, name: u.name, org: u.org, role: u.role, active: u.active !== false, created: u.created, lastLogin: u.lastLogin || null, mustChange: !!u.mustChange }));
+  return users.sort((a, b) => a.org.localeCompare(b.org) || a.name.localeCompare(b.name));
+}
+
+async function createUser(st, who, { org, email, name, role }) {
+  email = norm(email); org = who.role === 'owner' ? (org || MAIN) : who.org;
+  if (!canManage(who, org)) return { error: 'Not allowed' };
+  if (!validEmail(email)) return { error: 'Enter a valid email address' };
+  if (!String(name || '').trim()) return { error: 'Enter the person\'s name' };
+  if (!ROLES.includes(role)) role = 'broker';
+  if (org !== MAIN && !(await st.get('auth/org/' + org))) return { error: 'No such company' };
+  if (await st.get('auth/user/' + email)) return { error: 'That email already has an account' };
+  const pw = tempPassword();
+  const u = { email, name: String(name).trim().slice(0, 80), org, role, active: true, hash: bcrypt.hashSync(pw, 10), mustChange: true, created: new Date().toISOString(), createdBy: who.email };
+  await st.set('auth/user/' + email, u);
+  return { ok: true, tempPassword: pw, user: { email, name: u.name, org, role } };
+}
+
+async function updateUser(st, who, { email, active, role, resetPassword }) {
+  email = norm(email);
+  const u = await st.get('auth/user/' + email); if (!u) return { error: 'No such user' };
+  if (!canManage(who, u.org)) return { error: 'Not allowed' };
+  if (who.email === email && active === false) return { error: 'You can\'t switch off your own account' };
+  const out = { ok: true };
+  if (active !== undefined) u.active = !!active;
+  if (role && ROLES.includes(role)) u.role = role;
+  if (resetPassword) { const pw = tempPassword(); u.hash = bcrypt.hashSync(pw, 10); u.mustChange = true; out.tempPassword = pw; }
+  await st.set('auth/user/' + email, u);
+  if (u.active === false || resetPassword) {
+    // end that person's sessions
+    for (const k of await st.list('auth/session/')) { const s = await st.get(k); if (s && s.email === email) await st.del(k); }
+  }
+  return out;
+}
+
+// Usage for a month: counts per company from the log keys; the latest events with their details.
+async function monitor(st, who, month) {
+  month = /^\d{4}-\d{2}$/.test(month || '') ? month : new Date().toISOString().slice(0, 7);
+  const orgFilter = who.role === 'owner' ? null : who.org;
+  const keys = (await st.list(`log/${month}/${orgFilter ? orgFilter + '/' : ''}`)).map(parseLogKey);
+  const per = {};
+  for (const k of keys) {
+    const o = per[k.org] || (per[k.org] = { org: k.org, signIns: 0, photosRead: 0, linesClassified: 0, entriesSaved: 0, xmlExports: 0, users: new Set(), lastActive: null });
+    if (k.action === 'signin') o.signIns++;
+    if (k.action === 'read') o.photosRead++;
+    if (k.action === 'classify') o.linesClassified++;
+    if (k.action === 'save') o.entriesSaved++;
+    if (k.action === 'export') o.xmlExports++;
+    if (k.user) o.users.add(k.user);
+    if (!o.lastActive || k.at > o.lastActive) o.lastActive = k.at;
+  }
+  const recentKeys = keys.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
+  const recent = (await Promise.all(recentKeys.map((k) => st.get(k.key)))).filter(Boolean);
+  const orgs = who.role === 'owner' ? await listOrgs(st) : [{ id: who.org, name: who.orgName }];
+  return {
+    month,
+    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null }; }),
+    recent,
+  };
+}
+
+module.exports = { MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
