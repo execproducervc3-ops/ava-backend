@@ -70,7 +70,7 @@ function draftFrom(c, order) {
   return { invoice: inv, transport: r.transport || {}, manifest: r.manifest || {}, permits: r.permits || [], documents: r.documents || [], exchangeRate: c.rate, overrides: {}, items: [] };
 }
 
-const fails = {}; let cases = 0, readyCases = 0;
+const RULES = Object.values(gl.rules()); const fails = {}; let cases = 0, readyCases = 0;
 const fail = (name, c, info) => { (fails[name] = fails[name] || { n: 0, ex: [] }).n++; if (fails[name].ex.length < 3) fails[name].ex.push(`case ${c.k} [${c.term || 'no term'} ${c.cur} freight on ${c.freightOn}${c.quotes ? ', invoice quotes AWB' : ''}${c.split ? ', invoice in 2 photos' : ''}${c.hasAwb ? '' : ', no AWB'} manifest ${c.mfKind}]: ${info}`); };
 const num = v => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(/[^0-9.\-]/g, '')); return Number.isFinite(n) ? n : null; };
 
@@ -112,6 +112,21 @@ for (let k = 0; k < N; k++) {
     const acks = {}; for (const x of bad) if (x.ack) acks[x.id] = true;
     const p2 = gl.prepare({ ...d, acks }); const left = p2.checks.filter(x => x.level === 'check' && x.ack);
     if (left.length) fail('noted checks stay amber', c, left.map(x => x.msg).join(' | '));
+    // 6b. a random procedure code: relief only on its taxes, payable + relieved = full, total relieved = difference
+    if (p.ready && chance(0.4)) {
+      const r = pick(RULES), dp = { ...d, procedure: { cpc: r.cpc, add: r.add, ref: chance(0.7) ? 'REF-' + c.k : '', reliefPct: chance(0.2) ? 50 : null, reliefTaxes: 'ICD VAT' } };
+      const q = gl.prepare(dp);
+      if (q.ready) {
+        for (const it of q.assessment.items) for (const t of it.assessment.taxes) {
+          if (t.relieved !== undefined && Math.abs(t.amount + t.relieved - t.full) > 0.011) fail('relief: payable + relieved ≠ full', c, `${r.code} ${t.type} ${t.amount}+${t.relieved}≠${t.full}`);
+          const rel = gl.reliefFor(dp, 0) || {}; if (t.relieved && !rel[t.type]) fail('relief on a tax the code does not relieve', c, `${r.code} ${t.type}`);
+        }
+        if (Math.abs(q.assessment.totalDue + (q.assessment.totalRelieved || 0) - p.assessment.totalDue) > 0.02 * q.assessment.items.length + 0.02) fail('relieved + due ≠ full duty', c, `${r.code}: ${q.assessment.totalDue}+${q.assessment.totalRelieved} vs ${p.assessment.totalDue}`);
+        if (!new RegExp(`<Extended_customs_procedure>${r.cpc}<`).test(q.xml)) fail('procedure code missing from XML', c, r.code);
+      }
+      if (/^4[3-7]/.test(r.cpc) && !/ (L35|L36|P20)$/.test(r.code) && !dp.procedure.ref && !q.checks.some(x => x.level === 'stop' && /needs the approval reference/.test(x.msg))) fail('concession without reference not stopped', c, r.code);
+      for (const x of q.checks) if (x.level !== 'ok' && !x.fix && !x.go && !x.ack) fail('procedure check with no way to resolve it: ' + x.msg.slice(0, 60), c, x.msg);
+    }
     // 7. when ready: duty, shares, weights and the XML
     if (p.ready) {
       readyCases++;

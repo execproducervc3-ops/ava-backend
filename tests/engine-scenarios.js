@@ -183,4 +183,35 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
   d = build(lines3(), { transport: { pieces: 2, gross_kg: 840 }, manifest: mf }); p = P(d); const g = (p.xml.match(/<Gross_weight_itm>[^<]*/g) || []).map(x => Number(x.split('>')[1])); ok('item gross weights follow the manifest (850)', Math.abs(g.reduce((a, b) => a + b, 0) - 850) < 0.01, g.join('+'));
 }
 
+// ---------- 13. procedure codes and concessions
+{ const hotel = () => build([L('Ceramic floor tiles', 100, 20, codes[0])], { invoice: { buyer: { name: 'Grand View Hotel Ltd' } } });
+  let d = hotel(), p0 = P(d); const full = p0.assessment.totalDue, duty = p0.assessment.totals.ICD;
+  d.procedure = { cpc: '4300', add: 'T01' }; let p = P(d);
+  ok('4300 T01 without reference is a stop', has(p, 'stop', /needs the approval reference/));
+  ok('4300 T01 relieves exactly the import duty', Math.abs(p.assessment.totalRelieved - duty) < 0.02 && Math.abs(p.assessment.totalDue - (full - duty)) < 0.02, `${p.assessment.totalRelieved} vs ${duty}`);
+  ok('4300 T01 asks about CSC', anyc(p, /says nothing of CSC/));
+  ok('XML carries 4300 / T01', /<Extended_customs_procedure>4300</.test(p.xml) && /<National_customs_procedure>T01</.test(p.xml));
+  d.procedure.ref = 'HA-2026-14'; p = P(d); ok('reference given: no reference stop', !has(p, 'stop', /needs the approval reference/));
+  ok('approval not among documents: flagged', anyc(p, /isn't among the documents read/));
+  d.approvals = [{ kind: 'hotels_aid_order', reference: 'HA 2026/14' }]; ok('approval read: not flagged', !anyc(P(d), /isn't among the documents read/));
+  d = hotel(); d.procedure = { cpc: '4700', add: 'W27', ref: 'CAB 1' }; p = P(d); const t = Object.fromEntries(p.assessment.items[0].assessment.taxes.map(x => [x.type, x]));
+  ok('W27: 75% off duty and VAT, CSC in full', Math.abs(t.ICD.relieved - r2(t.ICD.full * 0.75)) < 0.01 && Math.abs(t.VAT.relieved - r2(t.VAT.full * 0.75)) < 0.01 && !t.CSC.relieved);
+  ok('partial relief flagged', anyc(p, /partial relief/));
+  d = hotel(); d.procedure = { cpc: '4700', add: 'C05', ref: 'X' }; ok('code with unknown relief is a stop until entered', has(P(d), 'stop', /isn't known from the law/));
+  d.procedure.reliefPct = 50; d.procedure.reliefTaxes = 'ICD VAT'; p = P(d); ok('relief entered by hand is applied', !has(p, 'stop', /isn't known/) && p.assessment.totalRelieved > 0);
+  d = hotel(); d.procedure = { cpc: '4500', add: 'L36' }; p = P(d); ok('L36 VAT zero-rated: no reference needed, VAT relieved', !has(p, 'stop', /reference/) && Math.abs(p.assessment.totals.VAT) < 0.01);
+  d = hotel(); d.procedure = { cpc: '4300', add: 'ZZZ' }; ok('unknown code is a stop', has(P(d), 'stop', /isn't on Customs' procedure code list/));
+  d = hotel(); d.procedure = { asked: 'yes' }; ok('said yes but no code: stop', has(P(d), 'stop', /choose its procedure code/));
+  d = hotel(); d.procedure = { cpc: '4700', add: 'P10', ref: 'RN-1' }; p = P(d); ok('returning national vehicle: surcharge flagged', anyc(p, /vehicle surcharge/));
+  d = hotel(); d.procedure = { cpc: '7000', add: '000' }; p = P(d); ok('warehousing: no relief applied (suspended)', !p.assessment.totalRelieved);
+  // suggestions
+  const sg = (appr, buyer, goods) => gl.suggestProcedure({ invoice: { buyer: { name: buyer || 'X Ltd' }, lines: [{ description: goods || 'Goods' }] }, approvals: appr }, []).map(x => x.code);
+  ok('suggest W27 from a 75% duty/excise/VAT letter', sg([{ kind: 'cabinet_waiver', reference: 'C', percent: 75, taxes: ['import duty', 'excise', 'VAT'] }])[0] === '4700 W27');
+  ok('suggest P10 for a returning national with a car', sg([{ kind: 'returning_national', reference: 'R' }], 'J Doe', 'Toyota Corolla vehicle')[0] === '4700 P10');
+  ok('suggest P11 for household effects', sg([{ kind: 'returning_national', reference: 'R' }], 'J Doe', 'Household furniture and effects')[0] === '4700 P11');
+  ok('suggest D01 for an embassy', sg([], 'Embassy of Mexico').includes('4300 D01'));
+  ok('printed code wins', sg([{ kind: 'other', reference: 'Z', procedure_code: '4300-A01' }])[0] === '4300 A01');
+  ok('no false match for an odd percentage', sg([{ kind: 'cabinet_waiver', reference: 'C', percent: 40, taxes: ['import duty'] }])[0] === null);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`); for (const f of fails) console.log('FAIL', f);

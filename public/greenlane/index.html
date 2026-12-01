@@ -74,6 +74,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <div style="overflow:auto"><table class="lines-table"><thead><tr><th>#</th><th>Description</th><th>Origin</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody id="lines"></tbody></table></div>
     <div class="row" style="margin-top:8px"><button class="btn sec sm" id="addLine">Add line</button></div>
     <div id="permits"></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Procedure (box 37)</h3><div id="proc"></div>
   </div>
 
   <div class="card hide" id="classify">
@@ -181,6 +182,7 @@ function merge(reads) {
     if (r.transport && (r.transport.number || r.transport.freight || r.transport.gross_kg)) (m._t = m._t || []).push({ t: r.transport, isDoc: (r.documents || []).some(x => /^(awb|bl)$/.test(x.type)) });
     if (r.manifest && (r.manifest.bol_reference || r.manifest.manifest_ref)) (m._m = m._m || []).push(r.manifest);
     (r.permits || []).forEach(p => p && p.number && m.permits.push(p));
+    (r.approvals || []).forEach(a => a && (a.reference || a.kind) && (m.approvals = m.approvals || []).push({ ...a, percent: toNum(a.percent) }));
   });
   const fill = (list) => { const out = {}; for (const o of list) for (const [k, v] of Object.entries(o || {})) if ((out[k] === undefined || out[k] === null || out[k] === '') && v !== null && v !== undefined && v !== '') out[k] = v; return out; };
   const richness = t => ['freight', 'pieces', 'gross_kg', 'carrier', 'consignee', 'packaging'].filter(k => t[k] !== null && t[k] !== undefined && t[k] !== '').length;
@@ -260,7 +262,8 @@ $('#read').onclick = async () => {
     const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; });
     const r = tidyNumbers(merge(reads));
     const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
-    S.draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || pickManifest(r.transport) || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
+    S.procSug = null;
+    S.draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || pickManifest(r.transport) || {}, permits: r.permits || [], approvals: r.approvals || [], procedure: {}, documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
     // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values
     const noise = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
     const seen = new Set(); S.uncertain = (r.uncertain || []).filter(u => !noise.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
@@ -275,7 +278,42 @@ const isUnc = f => S.uncertain.some(u => String(u.field || '').toLowerCase().inc
 function field(obj, key, lbl, path, type = 'text') {
   const v = obj[key] ?? ''; return `<div><label>${lbl}</label><input data-p="${path}" type="${type}" value="${String(v).replace(/"/g, '&quot;')}" class="${isUnc(key) ? 'unc' : ''}"></div>`;
 }
+// ---- Procedure: normal entry unless there's an exemption or concession; Green Lane suggests the code, the broker confirms
+const esc2 = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+async function loadProcSuggestions() { try { S.procSug = (await api('procSuggest', { draft: S.draft })).suggestions || []; } catch (e) { S.procSug = []; } renderProc();
+  const P = S.draft.procedure; if (!P.cpc && S.procSug.length && S.procSug[0].code && (S.draft.approvals || []).length) { P.asked = 'yes'; } renderProc(); }
+function useProc(o) { const P = S.draft.procedure; Object.assign(P, { cpc: o.cpc, add: o.add, description: o.description, relief_text: o.relief_text, asked: 'yes' });
+  if (o.ref && !P.ref) P.ref = o.ref; if (o.reliefPct != null) { P.reliefPct = o.reliefPct; P.reliefTaxes = o.reliefTaxes; }
+  api('procRemember', { importer: (S.draft.invoice.buyer || {}).name, code: `${o.cpc} ${o.add}`, ref: P.ref || '' }).catch(() => {}); renderProc(); refresh(); }
+function renderProc() {
+  const d = S.draft, P = d.procedure = d.procedure || {}, code = P.cpc ? `${P.cpc} ${P.add}` : '4000 000';
+  const ap = (d.approvals || []).map(a => `<div class="msg ok">Approval read: <b>${esc2(a.reference || 'no number')}</b> · ${esc2((a.kind || '').replace(/_/g, ' '))}${a.issued_by ? ' · ' + esc2(a.issued_by) : ''}${a.percent != null ? ` · ${a.percent}% of ${esc2((a.taxes || []).join(', '))}` : ''}${a.goods ? `<div class="muted">${esc2(a.goods)}</div>` : ''}</div>`).join('');
+  const sug = (S.procSug || []).map((o, k) => `<div class="msg check"><b>${o.code ? esc2(o.code) : 'No exact code'}</b> ${esc2(o.description || '')}<div class="muted">${esc2(o.why || '')}${o.relief_text ? ' · relieves ' + esc2(o.relief_text) : ''}${o.alt ? ' · from a bonded warehouse: ' + esc2(o.alt) : ''}</div>${o.code ? `<button class="btn sec sm" data-psug="${k}" style="margin-top:6px">Use ${esc2(o.code)}</button>` : ''}</div>`).join('');
+  const concession = code !== '4000 000';
+  $('#proc').innerHTML = `
+    <div class="row" style="gap:8px;align-items:center"><span>Is there an exemption or concession on this shipment?</span>
+      <button class="btn ${P.asked === 'no' ? '' : 'sec'} sm" data-pask="no">No — normal entry</button><button class="btn ${P.asked === 'yes' ? '' : 'sec'} sm" data-pask="yes">Yes</button></div>
+    ${ap}
+    <div class="msg ${concession ? 'ok' : ''}" style="margin-top:8px">Procedure: <b>${esc2(code)}</b> ${esc2(concession ? (P.description || '') : 'Direct entry for home use — all taxes payable')}${concession && P.relief_text ? `<div class="muted">Relieves ${esc2(P.relief_text)}</div>` : ''}${concession ? ' <button class="btn sec sm" data-pnormal>Back to normal entry</button>' : ''}</div>
+    ${P.asked === 'yes' || concession || sug ? `${sug ? '<div style="margin-top:8px"><b>Suggested</b></div>' + sug : (P.asked === 'yes' && !concession ? '<p class="muted">No code suggested from the documents. Upload the approval, or search below.</p>' : '')}
+      <div class="grid" style="margin-top:8px"><div><label>Search all procedure codes</label><input id="pq" placeholder="e.g. returning national, fertiliser, 4300 T01, 75% duty"></div>
+        <div><label>Approval reference</label><input id="pref" value="${esc2(P.ref || '')}" placeholder="Cabinet decision, order or letter number"></div>
+        ${concession ? `<div><label>Relief % (only if the approval differs from the code)</label><input id="ppct" type="number" value="${esc2(P.reliefPct ?? '')}"></div><div><label>Taxes relieved (ICD EXC CSC VAT)</label><input id="ptax" value="${esc2(P.reliefTaxes || '')}"></div>` : ''}</div>
+      <div id="pres"></div>` : ''}`;
+  $('#proc').querySelectorAll('[data-pask]').forEach(b => b.onclick = () => { P.asked = b.dataset.pask; if (P.asked === 'no') { delete P.cpc; delete P.add; } renderProc(); refresh(); });
+  $('#proc').querySelectorAll('[data-psug]').forEach(b => b.onclick = () => useProc(S.procSug[+b.dataset.psug]));
+  const nb = $('#proc').querySelector('[data-pnormal]'); if (nb) nb.onclick = () => { for (const k of ['cpc', 'add', 'description', 'relief_text', 'reliefPct', 'reliefTaxes']) delete P[k]; renderProc(); refresh(); };
+  const q = document.getElementById('pq'); let tmr;
+  if (q) q.oninput = () => { clearTimeout(tmr); tmr = setTimeout(async () => { if (q.value.trim().length < 2) { $('#pres').innerHTML = ''; return; }
+    const r = await api('procList', null, '&q=' + encodeURIComponent(q.value.trim())).catch(() => ({ rows: [] }));
+    $('#pres').innerHTML = (r.rows || []).map((o, k) => `<div class="msg"><b>${esc2(o.code)}</b> ${esc2(o.description)}<div class="muted">${esc2(o.relief_text || 'relief: from the approval')} · ${esc2(o.regime)}${o.route !== 'direct' ? ' · ' + esc2(o.route) : ''} · ${esc2(o.confidence)}</div><button class="btn sec sm" data-pres="${k}" style="margin-top:6px">Use</button></div>`).join('') || '<p class="muted">No code found.</p>';
+    $('#pres').querySelectorAll('[data-pres]').forEach(b => b.onclick = () => useProc(r.rows[+b.dataset.pres])); }, 250); };
+  const pr = document.getElementById('pref'); if (pr) pr.onchange = () => { P.ref = pr.value.trim(); refresh(); };
+  const pp = document.getElementById('ppct'); if (pp) pp.onchange = () => { P.reliefPct = pp.value === '' ? null : Number(pp.value); refresh(); };
+  const pt = document.getElementById('ptax'); if (pt) pt.onchange = () => { P.reliefTaxes = pt.value.toUpperCase(); refresh(); };
+}
 function renderReview() {
+  setTimeout(() => { if (S.draft) { if (!S.procSug) loadProcSuggestions(); else renderProc(); } }, 0);
   const d = S.draft, inv = d.invoice, t = d.transport;
   $('#review').classList.remove('hide');
   $('#unc').innerHTML = S.uncertain.map(u => `<div class="msg check">Check this: <b>${u.field}</b> — ${u.reason || ''}</div>`).join('');
@@ -395,17 +433,18 @@ async function doPrep() {
     $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
       ${c.fix || c.go || c.ack || c.undo ? `<div class="row" style="margin-top:6px;gap:8px">
         ${c.fix ? `<input type="${c.fix.text ? 'text' : 'number'}" step="any" data-fixp="${c.fix.path}" data-txt="${c.fix.text ? 1 : ''}" placeholder="${esc(c.fix.label)}" style="max-width:300px">` : ''}
-        ${c.go ? `<button class="btn sec sm" data-go="${c.go}">${c.go === 'docs' ? 'Add document' : c.go === 'classify' ? 'Go to tariff lines' : 'Go to line'}</button>` : ''}
+        ${c.go ? `<button class="btn sec sm" data-go="${c.go}">${c.go === 'docs' ? 'Add document' : c.go === 'classify' ? 'Go to tariff lines' : c.go === 'procedure' ? 'Go to procedure' : 'Go to line'}</button>` : ''}
         ${c.ack ? `<button class="btn sec sm" data-ack="${c.id}">${c.ack}</button>` : ''}
         ${c.undo ? `<button class="btn sec sm" data-unack="${c.id}">Undo</button>` : ''}</div>` : ''}</div>`).join('') || '<div class="msg ok">✓ All checks passed</div>';
     $('#checks').querySelectorAll('[data-fixp]').forEach(el => el.onchange = () => { if (el.value === '') return; set(el.dataset.fixp, el.dataset.txt ? el.value.trim().toUpperCase().replace(/^(\d{4}-\d{2}-\d{2})$/i, '$1') : Number(el.value)); if (S.draft.invoice) renderReview(); refresh(); });
     $('#checks').querySelectorAll('[data-ack]').forEach(b => b.onclick = () => { (S.draft.acks = S.draft.acks || {})[b.dataset.ack] = true; refresh(); });
     $('#checks').querySelectorAll('[data-unack]').forEach(b => b.onclick = () => { if (S.draft.acks) delete S.draft.acks[b.dataset.unack]; refresh(); });
-    $('#checks').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go; const el = g === 'docs' ? $('#thumbs').closest('.card') : g === 'classify' ? $('#classify') : document.querySelectorAll('#clsOut .cls')[+g.slice(4)]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.outline = '3px solid var(--g)'; setTimeout(() => el.style.outline = '', 1800); } });
+    $('#checks').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const g = b.dataset.go; const el = g === 'docs' ? $('#thumbs').closest('.card') : g === 'classify' ? $('#classify') : g === 'procedure' ? $('#proc') : document.querySelectorAll('#clsOut .cls')[+g.slice(4)]; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.style.outline = '3px solid var(--g)'; setTimeout(() => el.style.outline = '', 1800); } });
     if (p.ready) {
       const a = p.assessment;
       $('#assess').innerHTML = `<div style="overflow:auto;margin-top:10px"><table><thead><tr><th>#</th><th>SVG line</th><th class="r">Value EC$</th><th class="r">Duty</th><th class="r">CSC</th><th class="r">VAT</th><th class="r">Line total</th></tr></thead><tbody>${a.items.map((it, i) => { const s = it.assessment, t = Object.fromEntries(s.taxes.map(x => [x.type, x]));
         return `<tr><td>${i + 1}</td><td>${it.svgLine || (it.hs + (it.hsPrecision || ''))}<div class="muted">${(t.ICD.rate)}% duty${t.VAT.rate === 0 ? ' · 0% VAT' : ''}${t.EXC ? ' · excise' : ''}</div></td><td class="r">${s.customsValue.toFixed(2)}</td><td class="r">${t.ICD.amount.toFixed(2)}</td><td class="r">${t.CSC.amount.toFixed(2)}</td><td class="r">${(t.VAT.amount + (t.EXC ? t.EXC.amount : 0)).toFixed(2)}</td><td class="r"><b>${s.total.toFixed(2)}</b></td></tr>`; }).join('')}</tbody></table></div>
+        ${a.totalRelieved ? `<div class="row" style="margin-top:10px"><span class="muted">Relieved under ${esc2((S.draft.procedure || {}).cpc ? S.draft.procedure.cpc + ' ' + S.draft.procedure.add : 'the procedure')}</span><span class="sp"></span><span>−EC$${a.totalRelieved.toFixed(2)}</span></div>` : ''}
         <div class="row" style="margin-top:10px"><span class="muted">Estimated total to pay Customs</span><span class="sp"></span><span class="total">EC$${a.totalDue.toFixed(2)}</span></div>
         <div class="muted">Duty ${(a.totals.ICD || 0).toFixed(2)} · CSC ${(a.totals.CSC || 0).toFixed(2)} · VAT ${(a.totals.VAT || 0).toFixed(2)}${a.totals.EXC ? ' · Excise ' + a.totals.EXC.toFixed(2) : ''}. ASYCUDA's assessment is the official figure.</div>`;
       if (S.draft.items.length) renderClsAlts();
@@ -420,7 +459,7 @@ function download(name, text, type) { const a = document.createElement('a'); a.h
 $('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.xml`, S.prep.xml, 'application/xml'); };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
-  const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
+  const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
 $('#save').onclick = async () => { try { const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null, status: 'draft' } }); S.id = r.id; $('#saveState').textContent = 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
 
