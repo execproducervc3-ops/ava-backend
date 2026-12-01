@@ -30,12 +30,14 @@ const P = d => gl.prepare(d);
 const has = (p, level, re) => p.checks.some(c => c.level === level && re.test(c.msg));
 const anyc = (p, re) => p.checks.some(c => re.test(c.msg));
 
-// ---------- 1. the real UAT paint entry
-{ const d = build([L('Interior paint 5 gal', 1, 827.54, '32091010000')], { invoice: { incoterm: 'FOB' }, transport: { freight: 0 } });
-  // UAT entry: value 2248.42; we reproduce with costs that give that value
-  d.invoice.charges = { external_freight: r2((2248.42 - r2(827.54 * 2.717)) / 2.717) }; const p = P(d);
-  ok('UAT paint: total 907.46', p.ready && Math.abs(p.assessment.totalDue - 907.46) <= 0.02, p.ready ? String(p.assessment.totalDue) : 'not ready'); }
-
+// ---------- 1. the real UAT paint entry (Tae's screenshot): paint US$654.50 of a US$2,500 invoice; shipment costs US$486 freight, 102 inland, 34 insurance, 39 other
+{ const d = build([L('Paint', 34, 19.25, '32091010000'), L('Rest of the invoice', 1, 1845.50, '32091010000')], { invoice: { incoterm: 'CFR', charges: { external_freight: 486, internal_freight: 102, insurance: 34, other: 39 } } }); const p = P(d);
+  const it = p.ready && p.assessment.items[0].assessment;
+  // within a few cents: ASYCUDA's exact rounding of shared costs is confirmed from Tae's XML
+  ok('UAT paint: value ≈ 2,248.42 and total ≈ 907.46 (±0.05)', it && Math.abs(it.customsValue - 2248.42) <= 0.05 && Math.abs(it.total - 907.46) <= 0.05, it && `${it.customsValue} / ${it.total} (${it.valuationFormula})`); }
+// exact, given the item's own EC$ costs as ASYCUDA showed them
+{ const c = require('../netlify/functions/greenlane-calc.js'); const a = c.assessItem({ exchangeRate: 2.717 }, { price: 654.50, dutyRate: 0.15, costsXCD: { externalFreight: 345.68, internalFreight: 72.54, insurance: 24.18, otherCost: 27.74 } });
+  ok('UAT paint exact: 2,248.42 → 337.26 + 134.91 + 435.29 = 907.46', a.customsValue === 2248.42 && a.total === 907.46, `${a.customsValue} ${a.total}`); }
 // ---------- 2. incoterms and where freight/insurance come from
 const ALL = Object.keys(require('../netlify/functions/greenlane-data/svg-tariff-hs2022.json').lines);
 const pick = pre => ALL.find(c => c.startsWith(pre) && T(c) && T(c).vat === 16 && !T(c).excise);
@@ -49,7 +51,8 @@ for (const term of ['EXW', 'FOB', 'FCA', 'CFR', 'CPT', 'CIF', 'CIP', 'DAP', ''])
     if (src === 'awb') d.transport.freight = 85;
     const p = P(d);
     const freightIn = src === 'invoice' ? 85 : (src === 'awb' && ['EXW', 'FCA', 'FOB', 'FAS'].includes(term) ? 85 : 0);
-    const ins = src === 'invoice' ? 6.4 : 0;
+    const sub3 = d.invoice.lines.reduce((a, l) => a + l.amount, 0);
+    const ins = src === 'invoice' ? 6.4 : (['CIF', 'CIP'].includes(term) ? 0 : r2((sub3 + freightIn) * 0.01));
     const e = expected(d, { externalFreight: freightIn, insurance: ins });
     const tot = r2(e.reduce((s, x) => s + x.total, 0));
     ok(`${term || 'no term'} freight on ${src}: total`, p.ready && Math.abs(p.assessment.totalDue - tot) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${tot}` : 'not ready');
@@ -86,7 +89,7 @@ for (const [cur, rate] of [['USD', 2.717], ['GBP', 3.42], ['EUR', 2.93], ['CAD',
 { const d = build(lines3()); d.invoice.charges = { discount: 25 }; const p = P(d); const e = expected(d, { deduction: 25 }); ok('invoice discount deducted from value', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${r2(e.reduce((s, x) => s + x.total, 0))}` : ''); }
 
 // ---------- 5. insurance
-{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } } }); ok('FOB no insurance asks', anyc(P(d), /No insurance/)); }
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } } }); ok('FOB no insurance asks', anyc(P(d), /No insurance/)); const p = P(d), e = expected(d, { externalFreight: 60, insurance: r2((d.invoice.lines.reduce((a, l) => a + l.amount, 0) + 60) * 0.01) }); ok('FOB no insurance: 1% of invoice + freight added', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((a, x) => a + x.total, 0))) <= 0.03, p.ready ? p.assessment.totalDue + ' vs ' + r2(e.reduce((a, x) => a + x.total, 0)) : ''); }
 { const d = build(lines3(), { invoice: { incoterm: 'CIF' } }); ok('CIF no insurance does not ask', !anyc(P(d), /No insurance/)); }
 { const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } }, overrides: { insurance: 10 } }); const p = P(d); const e = expected(d, { externalFreight: 60, insurance: 10 }); ok('broker insurance used', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03); }
 { const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { external_freight: 60 } }, transport: { insurance: 7 } }); const p = P(d); const e = expected(d, { externalFreight: 60, insurance: 7 }); ok('AWB insurance used', p.ready && Math.abs(p.assessment.totalDue - r2(e.reduce((s, x) => s + x.total, 0))) <= 0.03); }
