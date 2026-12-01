@@ -64,7 +64,7 @@ td input{padding:5px 6px}.r{text-align:right}
 
   <div class="card hide" id="review">
     <h2><span class="n">2</span>Check what was read</h2>
-    <p class="muted">Highlighted fields were hard to read. Every field can be corrected.</p>
+    <p class="muted">Highlighted fields were hard to read on the document. Every field can be corrected.</p>
     <div id="unc"></div>
     <div class="grid" id="hdr"></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Transport document</h3><div class="grid" id="trn"></div>
@@ -201,7 +201,9 @@ $('#read').onclick = async () => {
     const r = merge(reads);
     const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
     S.draft = { invoice: inv, transport: r.transport || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
-    S.uncertain = r.uncertain || [];
+    // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values
+    const noise = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
+    const seen = new Set(); S.uncertain = (r.uncertain || []).filter(u => !noise.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
     $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
     renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); refresh();
   } catch (e) { $('#readState').textContent = 'Problem: ' + e.message; }
@@ -216,7 +218,7 @@ function field(obj, key, lbl, path, type = 'text') {
 function renderReview() {
   const d = S.draft, inv = d.invoice, t = d.transport;
   $('#review').classList.remove('hide');
-  $('#unc').innerHTML = S.uncertain.map(u => `<div class="msg check">Hard to read: <b>${u.field}</b> — ${u.reason || ''}</div>`).join('');
+  $('#unc').innerHTML = S.uncertain.map(u => `<div class="msg check">Check this: <b>${u.field}</b> — ${u.reason || ''}</div>`).join('');
   $('#hdr').innerHTML = [field(inv, 'number', 'Invoice no.', 'invoice.number'), field(inv, 'date', 'Invoice date', 'invoice.date'), field(inv, 'currency', 'Currency', 'invoice.currency'),
     field(inv, 'incoterm', 'Terms (Incoterm)', 'invoice.incoterm'), field(inv.seller, 'name', 'Supplier', 'invoice.seller.name'), field(inv.seller, 'country', 'Supplier country (2 letters)', 'invoice.seller.country'),
     field(inv.buyer, 'name', 'Importer / consignee', 'invoice.buyer.name'), field(d, 'consigneeCode', 'Consignee code (e.g. G0001131)', 'consigneeCode'),
