@@ -101,6 +101,21 @@ exports.handler = async (event) => {
       return out(200, { ok: true });
     }
     // Remembered lines: list them, forget one.
+    // Procedure codes: suggestions, the list, and remembering a broker's choice per importer
+    if (action === 'procSuggest') {
+      const who = gl.importerKey(((body.draft || {}).invoice || {}).buyer?.name); let remembered = [];
+      if (who) { const m = await st.get(who); if (m && m.code) remembered = [m]; }
+      return out(200, { suggestions: gl.suggestProcedure(body.draft || {}, remembered) });
+    }
+    if (action === 'procList') {
+      const qq = String(q.q || '').toLowerCase().trim(), words = qq.split(/\s+/).filter(Boolean);
+      const rows = Object.values(gl.rules()).filter(r => !words.length || words.every(w => (r.code + ' ' + r.description + ' ' + r.relief_text).toLowerCase().includes(w))).slice(0, 40);
+      return out(200, { rows: rows.map(r => ({ code: r.code, cpc: r.cpc, add: r.add, description: r.description, relief_text: r.relief_text, confidence: r.confidence, regime: r.regime, route: r.route })) });
+    }
+    if (action === 'procRemember') {
+      const who = gl.importerKey(body.importer); if (!who || !body.code) return out(400, { error: 'importer and code needed' });
+      await st.set(who, { code: String(body.code).slice(0, 12), ref: String(body.ref || '').slice(0, 80), importer: String(body.importer).slice(0, 120), at: new Date().toISOString() }); return out(200, { ok: true });
+    }
     if (action === 'memList') {
       const keys = await st.list('memory/');
       const rows = (await Promise.all(keys.map(async k => ({ key: k, ...((await st.get(k)) || {}) })))).filter(r => r.code).sort((a, b) => String(b.at).localeCompare(String(a.at)));

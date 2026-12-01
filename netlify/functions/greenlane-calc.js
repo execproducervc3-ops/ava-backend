@@ -56,7 +56,14 @@ function assessItem(entry, item) {
   const vat = r2(vatBase * vatRate);
   taxes.push({ type: 'VAT', base: vatBase, rate: r2(vatRate * 100), amount: vat });
 
+  // Concession relief: each tax is worked out in full, then the share the procedure code relieves is taken off
+  // (item.relief = { ICD: 100, VAT: 75, ... } as percentages). Bases stay as worked out in full.
+  if (item.relief) for (const t of taxes) {
+    const pct = Number(item.relief[t.type]) || 0;
+    if (pct > 0) { t.full = t.amount; t.relievedPct = pct; t.relieved = r2(t.amount * pct / 100); t.amount = r2(t.amount - t.relieved); }
+  }
   const total = r2(taxes.reduce((s, t) => s + t.amount, 0));
+  const relieved = r2(taxes.reduce((s, t) => s + (t.relieved || 0), 0));
   return {
     priceXCD,
     costsXCD: { externalFreight: ef, internalFreight: inf, insurance: ins, otherCost: oth, deduction: ded },
@@ -64,6 +71,7 @@ function assessItem(entry, item) {
     customsValue: value,
     taxes,
     total,
+    relieved,
   };
 }
 
@@ -75,6 +83,7 @@ function assessEntry(entry) {
     items,
     totals: byType,
     totalDue: r2(items.reduce((s, it) => s + it.assessment.total, 0)),
+    totalRelieved: r2(items.reduce((s, it) => s + (it.assessment.relieved || 0), 0)),
     currency: 'XCD',
   };
 }

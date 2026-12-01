@@ -106,9 +106,10 @@ function json(text) {
 }
 
 // ------------------------------------------------------------------ 1. read the documents
-const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing, use null. Each call may receive only ONE of the shipment's documents, so never report other documents as missing (no "no air waybill photographed", no "permit not provided"). Put in "uncertain" ONLY values that are printed on THIS document but are hard to read or ambiguous (blurred digits, cut-off text, unclear decimal point, conflicting totals). Do not list values that simply aren't on the document, and ignore watermarks, TEST/SPECIMEN marks, stamps and blank signature lines. Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. An "ASYCUDA waybill" is Customs' own printout of a manifested waybill or bill of lading (from ASYCUDA World: manifest/registration reference, office, voyage or flight, waybill/B-L reference and line number, packages and package code, gross mass, marks, location of goods): put it in "manifest", not "transport" — the carrier's own air waybill or bill of lading goes in "transport". List every charge, fee and discount printed below the goods in "charge_lines", one per printed line, with its own label and amount. Invoice charges: every transport charge from the supplier's door to arrival in St Vincent is freight — air/ocean freight, fuel surcharge, security fee, handling, terminal, documentation and forwarder fees go in "external_freight" (add them up); trucking or delivery from the supplier to the port/airport of export goes in "internal_freight". "other" is only for non-transport costs (packing, certificates, inspection fees, royalties); "discount" for a discount shown as a separate line. Reply with ONE JSON object only, no prose.`;
+const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing, use null. Each call may receive only ONE of the shipment's documents, so never report other documents as missing (no "no air waybill photographed", no "permit not provided"). Put in "uncertain" ONLY values that are printed on THIS document but are hard to read or ambiguous (blurred digits, cut-off text, unclear decimal point, conflicting totals). Do not list values that simply aren't on the document, and ignore watermarks, TEST/SPECIMEN marks, stamps and blank signature lines. Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. An "ASYCUDA waybill" is Customs' own printout of a manifested waybill or bill of lading (from ASYCUDA World: manifest/registration reference, office, voyage or flight, waybill/B-L reference and line number, packages and package code, gross mass, marks, location of goods): put it in "manifest", not "transport" — the carrier's own air waybill or bill of lading goes in "transport". A document granting relief from duties or taxes (Cabinet decision or waiver letter, Hotels Aid or Fiscal Incentives order, returning national approval, diplomatic note, Ministry approval) goes in "approvals": its reference number, who issued it, who it benefits, the percentage and the taxes it relieves exactly as written, and the goods it covers. An import permit stays in "permits". List every charge, fee and discount printed below the goods in "charge_lines", one per printed line, with its own label and amount. Invoice charges: every transport charge from the supplier's door to arrival in St Vincent is freight — air/ocean freight, fuel surcharge, security fee, handling, terminal, documentation and forwarder fees go in "external_freight" (add them up); trucking or delivery from the supplier to the port/airport of export goes in "internal_freight". "other" is only for non-transport costs (packing, certificates, inspection fees, royalties); "discount" for a discount shown as a separate line. Reply with ONE JSON object only, no prose.`;
 const READ_SHAPE = `{
- "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|certificate|other","title":"..."}],
+ "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|approval|certificate|other","title":"..."}],
+ "approvals":[{"kind":"cabinet_waiver|hotels_aid_order|fiscal_incentives_order|returning_national|diplomatic|ministry_approval|government_contract|statutory_body|other","reference":"","date":"","expires":"","issued_by":"","beneficiary":"","percent":null,"taxes":["import duty|excise|CSC|VAT|vehicle surcharge|all taxes"],"goods":"what the approval covers, as written","quantity_limit":"","conditions":["..."],"procedure_code":"if a customs procedure code (e.g. 4300 T01) is printed"}],
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
@@ -339,6 +340,7 @@ function checks(d) {
   // codes the entry will carry must be on the official lists, or ASYCUDA rejects the box
   const pk = pkgCode(t.packaging); if (t.packaging && pk === 'PK' && !/package|pkg|pcs/i.test(t.packaging)) add('check', `Package kind "${t.packaging}" isn't a standard name: entered as PK (package) — pick the right code`, { fix: { path: 'transport.packaging', label: 'Package kind or code, e.g. PX, CT, BX', text: true } });
   (d.items || []).forEach((it, i) => { if (it.cpc && !validCpc(it.cpc, it.nationalProcedure || '000')) add('stop', `Line ${i + 1}: procedure ${it.cpc} ${it.nationalProcedure || '000'} isn't on Customs' procedure code list`, { go: 'line' + i }); });
+  procedureChecks(d, add);
   // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
   lines.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
@@ -364,6 +366,30 @@ const dataFile = (f) => { for (const p of [path.join(__dirname, 'greenlane-data'
 let CODES = null, CPC = null;
 const codes = () => CODES || (CODES = dataFile('codes.json'));
 const cpcList = () => CPC || (CPC = dataFile('svg-cpc.json'));
+// Procedure codes: the draft rules table built from SVG law (tools/cpc-rules). Keyed "4300 A01".
+let RULES = null;
+const rules = () => RULES || (RULES = Object.fromEntries((dataFile('svg-cpc-rules.json') || []).map(r => [r.code, r])));
+const NORMAL = { cpc: '4000', add: '000' };
+// the procedure for one line: the line's own, else the entry's, else a normal entry
+function procFor(d, i) {
+  const it = (d.items || [])[i] || {}, P = d.procedure || {};
+  const cpc = String(it.cpc || P.cpc || NORMAL.cpc), add = String(it.nationalProcedure || it.add || P.add || NORMAL.add);
+  return { cpc, add, code: `${cpc} ${add}`, rule: rules()[`${cpc} ${add}`], own: !!it.cpc };
+}
+// relief for a line: the broker's figures from the approval win, then the rules table (not for "to confirm" codes)
+function reliefFor(d, i) {
+  const p = procFor(d, i), P = d.procedure || {};
+  if (p.code === '4000 000') return null;
+  const pct = num(P.reliefPct), taxes = String(P.reliefTaxes || '').toUpperCase().match(/ICD|EXC|CSC|VAT|VSUR/g);
+  if (pct !== null && taxes && !p.own) return Object.fromEntries(taxes.map(t => [t, pct]));
+  const r = p.rule; if (!r || !r.relief || !Object.keys(r.relief).length) return null;
+  const rel = { ...r.relief }; if (r.regime === 'warehousing' || /^8/.test(p.cpc)) return null; // suspended, not relieved: no taxes now
+  return rel;
+}
+const isConcession = (code) => /^4[3-7]/.test(code) || /^(5|6)/.test(code) && !/ 000$/.test(code);
+// granted by statute with no approval of its own: VAT zero-rating/exemption under the VAT Act, small unsolicited gifts
+const NO_REF = /\s(L35|L36|P20)$/;
+const needsRef = (code) => isConcession(code) && !NO_REF.test(code);
 const validCpc = (c, a) => (cpcList().codes || []).some(r => r.cpc === String(c) && r.add === String(a));
 // a written package description → its Rec 21 code (a 2-character code typed on the document is used as is when valid)
 const pkgCode = (p) => { const raw = String(p || '').trim(), up = raw.toUpperCase(); if (/^[A-Z0-9]{2}$/.test(up) && codes().packages && codes().packages[up]) return up;
@@ -387,7 +413,7 @@ function toEntry(d, costs) {
     items: (inv.lines || []).map((l, i) => {
       const it = (d.items || [])[i] || {}; const T = line(it.code) || {};
       return {
-        hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: it.cpc || '4000', nationalProcedure: it.nationalProcedure || '000',
+        hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
         price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
         packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : pkgCode(t.packaging), kindName: t.packaging || undefined, marks: i === 0 ? ((d.manifest || {}).marks || undefined) : undefined },
@@ -417,6 +443,67 @@ function sortCharges(r) {
   ch.other_label = other.join('; ') || null;
   inv.charges = ch; inv.charge_lines = L.map(c => ({ ...c, kind: chargeKind(c.label) }));
   return r;
+}
+// Suggest procedure codes from what was read: approvals, the importer, the goods, the route, and what was used before.
+const TAXMAP = [['ICD', /import duty|i\.? ?duty|\bicd\b|customs duty/i], ['EXC', /excise/i], ['CSC', /\bcsc\b|customs service/i], ['VAT', /\bvat\b|value added/i], ['VSUR', /surcharge|surtax/i]];
+function approvalTaxes(a) { const t = (a.taxes || []).join(' '); if (/all taxes/i.test(t)) return ['ICD', 'EXC', 'VAT'].concat(/csc/i.test(t) ? ['CSC'] : []); return TAXMAP.filter(([k, re]) => re.test(t)).map(([k]) => k); }
+function suggestProcedure(d, remembered) {
+  const out = [], R = rules(), inv = d.invoice || {}, who = String((inv.buyer || {}).name || ''), goods = (inv.lines || []).map(l => l.description).join(' ');
+  const fromWarehouse = /warehouse|bond/i.test(JSON.stringify(d.transport || {})) ? '70' : '00';
+  const pick = (code, why, extra = {}) => { const r = R[code]; if (r && !out.some(o => o.code === code)) out.push({ code, cpc: r.cpc, add: r.add, description: r.description, why, relief_text: r.relief_text, confidence: r.confidence, ...extra }); };
+  for (const a of d.approvals || []) {
+    const printed = String(a.procedure_code || '').replace(/[^0-9A-Z]/gi, ' ').trim().toUpperCase().match(/(\d{4})\s*([0-9A-Z]{3})/);
+    if (printed && R[`${printed[1]} ${printed[2]}`]) { pick(`${printed[1]} ${printed[2]}`, `printed on approval ${a.reference || ''}`, { ref: a.reference }); continue; }
+    const taxes = approvalTaxes(a), pct = num(a.percent);
+    if (a.kind === 'returning_national') { pick(/vehicle|car|suv|truck|motor/i.test(goods + ' ' + (a.goods || '')) ? '4700 P10' : '4700 P11', `returning national approval ${a.reference || ''}`, { ref: a.reference }); continue; }
+    if (a.kind === 'diplomatic') { pick('4300 D01', `diplomatic note ${a.reference || ''}`, { ref: a.reference }); continue; }
+    if (a.kind === 'hotels_aid_order') { const equip = /equip|applianc|furnit|bed|kitchen|linen/i.test(a.goods || goods); const reno = /renovat|extension|expan/i.test(a.goods || ''); pick(`4300 T0${equip ? (reno ? 4 : 3) : (reno ? 2 : 1)}`, `Hotels Aid order ${a.reference || ''}`, { ref: a.reference }); continue; }
+    if (a.kind === 'fiscal_incentives_order') { pick('4400 I01', `Fiscal Incentives order ${a.reference || ''}`, { ref: a.reference }); continue; }
+    if (a.kind === 'cabinet_waiver' || a.kind === 'ministry_approval' || a.kind === 'other') {
+      // find the Cabinet waiver code whose percentage and taxes match the letter exactly
+      const want = new Set(taxes), saysAll = /all taxes/i.test((a.taxes || []).join(' ')); const cands = [];
+      for (const r of Object.values(R)) { if (r.cpc !== '4700' || !/^W/.test(r.add)) continue; const rk = Object.keys(r.relief || {}); if (!rk.length) continue;
+        if (rk.length === want.size && rk.every(k => want.has(k)) && Object.values(r.relief).every(v => v === pct)) cands.push(r); }
+      // the letter's own wording decides between "all taxes" codes and codes that list the taxes
+      cands.sort((x, y) => (/all taxes/i.test(x.description) === saysAll ? 0 : 1) - (/all taxes/i.test(y.description) === saysAll ? 0 : 1) || x.add.localeCompare(y.add));
+      if (cands[0]) pick(cands[0].code, `${pct}% of ${taxes.join(', ')} on approval ${a.reference || ''}`, { ref: a.reference });
+      else out.push({ code: null, cpc: '4700', add: null, description: 'No Cabinet waiver code matches this approval exactly', why: `approval ${a.reference || ''}: ${pct ?? '?'}% of ${taxes.join(', ') || 'taxes not stated'} — choose the code, or keep 4700 with the relief entered by hand`, ref: a.reference, reliefPct: pct, reliefTaxes: taxes.join(' ') });
+      continue;
+    }
+    if (a.kind === 'government_contract') pick('4300 G05', `government contract ${a.reference || ''}`, { ref: a.reference });
+  }
+  if (/ministry|government of|gov(ernmen)?t\.? of st|police|defence|coast guard/i.test(who)) pick('4300 G01', `importer looks like central government (${who})`);
+  if (/embassy|high commission|consulate/i.test(who)) pick('4300 D01', `importer looks like a diplomatic mission (${who})`);
+  if (/united nations|undp|unicef|paho|who\b|ecla|oecs|cdb|eccb/i.test(who)) pick('4300 D02', `importer looks like an international organisation (${who})`);
+  if (/mustique company/i.test(who)) pick('4500 L20', `Mustique Company`);
+  if (/fertili[sz]er/i.test(goods)) pick('4500 A20', 'fertiliser on the invoice (VAT exempt as an agricultural input)');
+  if (/\bseeds?\b|seedlings?/i.test(goods) && /farm|agri|grower/i.test(who)) pick('4500 A21', 'seeds for an agricultural business');
+  for (const m of remembered || []) pick(m.code, `used for ${who} before (${String(m.at || '').slice(0, 10)})`, { ref: m.ref });
+  if (fromWarehouse === '70') for (const o of out) { const c70 = `${o.cpc.slice(0, 2)}70 ${o.add}`; if (R[c70]) { o.alt = c70; } }
+  return out.slice(0, 5);
+}
+// What a concession needs before it is lodged: a valid code, the approval reference, its conditions, and the open questions on its taxes
+function procedureChecks(d, add) {
+  const P = d.procedure || {};
+  if (P.asked === 'yes' && !P.cpc) add('stop', 'You said there is an exemption or concession: choose its procedure code in the Procedure section', { go: 'procedure' });
+  if (!P.cpc) return;
+  const code = `${P.cpc} ${P.add || '000'}`;
+  if (!validCpc(P.cpc, P.add || '000')) return add('stop', `Procedure ${code} isn't on Customs' procedure code list`, { go: 'procedure' });
+  if (code === '4000 000') return;
+  const r = rules()[code] || {};
+  add('ok', `Procedure ${code}: ${r.description || ''}`);
+  if (needsRef(code) && !P.ref) add('stop', `${code} needs the approval reference (Cabinet decision, order, permit or concession letter number)`, { fix: { path: 'procedure.ref', label: 'Approval reference', text: true }, go: 'procedure' });
+  if (needsRef(code) && P.ref && !(d.approvals || []).some(a => norm(a.reference) === norm(P.ref))) add('check', `Approval ${P.ref} isn't among the documents read: Customs will ask for it`, { go: 'docs', ack: 'It will be presented' });
+  const hasRelief = reliefFor(d, 0) || (d.items || []).some((_, i) => reliefFor(d, i));
+  if (isConcession(code) && !hasRelief) add('stop', `What ${code} relieves isn't known from the law: enter the percentage and the taxes from the approval`, { go: 'procedure' });
+  if (r.confidence === 'law' && hasRelief && (r.relief || {}).ICD && !(r.relief || {}).CSC && !(r.payable || []).includes('CSC')) add('check', `${code}: the law relieves ${r.relief_text}; it says nothing of CSC, so CSC is charged in full — confirm with Customs`, { id: 'cscq', ack: 'CSC payable — confirmed' });
+  if (/all taxes/i.test(r.description || '') && !/csc/i.test(r.description || '')) add('check', `${code} says "all taxes": CSC is kept payable until confirmed`, { id: 'alltax', ack: 'Confirmed' });
+  if (r.approver) add('check', `${code} is granted by: ${r.approver}. Make sure the approval names this importer and these goods`, { id: 'approver', ack: 'Approval checked' });
+  if (r.conditions && r.confidence === 'law') add('check', `${code} conditions: ${String(r.conditions).slice(0, 260)}${r.conditions.length > 260 ? '…' : ''}`, { id: 'cond', ack: 'Conditions met' });
+  for (const n of String(r.notes || '').split('; ').filter(n => /only for|not for private|one motor vehicle|surcharge|4 years|re-?export|bond|link to/i.test(n))) add('check', `${code}: ${n}`, { ack: 'Noted' });
+  const partial = Object.values(hasRelief || {}).some(v => v > 0 && v < 100);
+  if (partial) add('check', `${code} is a partial relief: Green Lane works each tax out in full and takes off the relieved share; ASYCUDA's assessment is the official figure`, { id: 'partial', ack: 'Understood' });
+  if (code === '4700 P10') add('check', 'Returning national vehicle: the vehicle surcharge is payable in full if it is over 4 years old — not yet worked out by Green Lane', { id: 'vsur', ack: 'Will be added in ASYCUDA' });
 }
 // A negative invoice line (discount, credit) is not an item: it comes off the value as a deduction.
 function foldDiscounts(d) {
@@ -469,4 +556,5 @@ async function searchHeadings(q) {
   return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
 }
 
-module.exports = { chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
+module.exports = { importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
