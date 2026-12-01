@@ -171,7 +171,15 @@ const nameMatch = (a, b) => { const x = norm(a), y = norm(b); return !!x && !!y 
 const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function checks(d) {
-  const out = []; const add = (level, msg) => out.push({ level, msg });
+  // Every amber check can be dealt with: a figure to enter (fix), a line to look at (go), or "Noted" (ack).
+  // A noted check turns green and says so; a stop can only be noted where opt.ack says how (e.g. original presented at Customs).
+  const out = [], acks = d.acks || {};
+  const add = (level, msg, opt = {}) => {
+    const id = opt.id || 'k' + [...msg].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+    const canAck = level === 'check' || (level === 'stop' && opt.ack);
+    if (canAck && acks[id]) return out.push({ level: 'ok', msg: `${opt.ack ? opt.ack + ': ' : 'Noted by broker: '}${msg}`, id, undo: true });
+    out.push({ level, msg, id, fix: opt.fix, go: opt.go, ack: canAck ? (opt.ack || 'Noted') : undefined });
+  };
   const inv = d.invoice || {}, t = d.transport || {}, lines = inv.lines || [];
   if (!lines.length) add('stop', 'No invoice lines');
   lines.forEach((l, i) => {
@@ -195,12 +203,12 @@ function checks(d) {
   const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: 0 };
   if (['EXW', 'FCA', 'FOB', 'FAS'].includes(term)) {
     if (!costs.externalFreight && num(t.freight)) { costs.externalFreight = num(t.freight); add('ok', `${term}: freight ${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`); }
-    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document`);
+    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
   if (d.overrides && num(d.overrides.insurance) !== null) { costs.insurance = num(d.overrides.insurance); add('ok', `Insurance set by broker: ${costs.insurance.toFixed(2)}`); }
-  if (!costs.insurance && !['CIF', 'CIP'].includes(term)) add('check', 'No insurance on any document: enter the amount, or the figure Customs applies when none is declared');
-  if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`);
+  if (!costs.insurance && !['CIF', 'CIP'].includes(term)) add('check', 'No insurance on any document: enter the amount, or the figure Customs applies when none is declared', { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance amount (invoice currency)' }, ack: 'Leave to Customs' });
+  if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
   // permits
   for (const p of d.permits || []) {
     const name = `${p.type || 'Permit'} ${p.number || ''}`.trim();
@@ -218,20 +226,22 @@ function checks(d) {
       if (!hits.length) continue;
       const unit = String(g.unit || '').toLowerCase();
       const qty = /kg|kilo/.test(unit) ? hits.reduce((a, l) => a + (num(l.net_kg) || 0), 0) : hits.reduce((a, l) => a + (num(l.quantity) || 0), 0);
-      if (/kg|kilo/.test(unit) && !hits.some(l => num(l.net_kg))) { add('check', `${name}: allows ${max} ${g.unit} of ${g.what} — weight not on the invoice, confirm`); continue; }
+      const qk = 'pq_' + norm(name + g.what).slice(0, 40), given = num((d.permitQty || {})[qk]);
+      if (/kg|kilo/.test(unit) && !hits.some(l => num(l.net_kg)) && given === null) { add('check', `${name}: allows ${max} ${g.unit} of ${g.what} — weight not on the invoice`, { id: qk, fix: { path: 'permitQty.' + qk, label: 'kg in this shipment (from the waybill or packing list)' } }); continue; }
+      if (given !== null) { given <= max ? add('ok', `${name}: ${g.what} — ${given} of ${max} ${g.unit} allowed (weight entered by broker)`) : add('stop', `${name}: ${g.what} — ${given} ${g.unit} exceeds the ${max} allowed`, { fix: { path: 'permitQty.' + qk, label: 'kg in this shipment' } }); continue; }
       qty <= max ? add('ok', `${name}: ${g.what} — ${qty} of ${max} ${g.unit} allowed`) : add('stop', `${name}: ${g.what} — ${qty} exceeds the ${max} ${g.unit} allowed`);
     }
     const haveCert = (d.documents || []).some(doc => /certificate/i.test(`${doc.type} ${doc.title}`));
-    for (const r of [...(p.requires_documents || []), ...((p.requires || []).filter(x => /certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (r) haveCert ? add('ok', `${name}: required document supplied (${r})`) : add('stop', `${name} requires a document that wasn't uploaded: ${r}`);
-    for (const c of [...(p.conditions || []), ...((p.requires || []).filter(x => !/certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (c) add('check', `${name} condition: ${c}`);
+    for (const r of [...(p.requires_documents || []), ...((p.requires || []).filter(x => /certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (r) haveCert ? add('ok', `${name}: required document supplied (${r})`) : add('stop', `${name} requires a document that wasn't uploaded: ${r}`, { go: 'docs', ack: 'Original will be presented to Customs' });
+    for (const c of [...(p.conditions || []), ...((p.requires || []).filter(x => !/certificate|licen[cs]e|permit|declaration/i.test(x)))]) if (c) add('check', `${name} condition: ${c}`, { ack: 'Importer told' });
   }
   // restricted goods without a permit (plants, seeds, animals, meat, fish, firearms, medicines)
   const restricted = [[/^0[1-4]|^0602|^0601|^1209|^0[6-8]/, 'plant/animal/food import permit'], [/^30/, 'pharmacy/medicine import approval'], [/^93/, 'firearms licence']];
   (d.items || []).forEach((it, i) => {
-    for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`);
-    if (it.code && line(it.code) && line(it.code).excise) add('check', `Line ${i + 1}: excise line (${line(it.code).excise}) — confirm how excise is charged on this product`);
-    if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`);
-    if (it.questions && it.questions.length) add('check', `Line ${i + 1}: ${it.questions[0]}`);
+    for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`, { go: 'docs', ack: 'Not needed for these goods' });
+    if (it.code && line(it.code) && line(it.code).excise) add('check', `Line ${i + 1}: excise line (${line(it.code).excise}) — confirm how excise is charged on this product`, { go: 'line' + i });
+    if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`, { go: 'line' + i });
+    if (it.questions && it.questions.length && it.source === 'suggested') add('check', `Line ${i + 1} has ${it.questions.length === 1 ? 'a question' : it.questions.length + ' questions'} that could change the tariff line`, { go: 'line' + i });
   });
   return { checks: out, costs };
 }
