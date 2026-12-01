@@ -145,8 +145,10 @@ function readManifestXml(f) {
         consignee: g(b.getElementsByTagName('Consignee')[0], 'Consignee_name'), exporter: g(b.getElementsByTagName('Exporter')[0], 'Exporter_name'),
         packages: Number(g(goods, 'Number_of_packages')) || null, package_code: g(goods, 'Package_type_code'), gross_kg: Number(g(goods, 'Gross_mass')) || null, marks: g(goods, 'Shipping_marks'), description: g(goods, 'Goods_description'),
         location_code: g(b.getElementsByTagName('Location')[0], 'Location_code'), departure_code: g(b, 'Place_of_loading_code'), destination_code: g(b, 'Place_of_unloading_code'),
-        freight: Number(g(fr, 'Freight_value')) || null, freight_currency: g(fr, 'Freight_currency'), freight_terms: g(fr, 'PC_indicator') || null };
+        freight: Number(g(fr, 'Freight_value')) || null, freight_currency: g(fr, 'Freight_currency'), freight_terms: g(fr, 'PC_indicator') || null,
+        vehicles: [...b.getElementsByTagName('Vehicles_segment')].map(v => ({ chassis: g(v, 'Chassis_number'), engine: g(v, 'Engine_number'), make: g(v, 'Make_code'), year: g(v, 'Manufacturing_year'), color: g(v, 'Color'), condition: g(v, 'Condition') })) };
     }).filter(b => b.bol_reference);
+    if (x.getElementsByTagName('Awamend').length) { alert(`${f.name} is a manifest amendment (changes to a registered manifest), not a manifest. Upload the manifest or bill-of-lading XML, or a photo of the ASYCUDA waybill.`); return; }
     if (x.getElementsByTagName('parsererror').length || !bols.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
     S.manifestBols = S.manifestBols.concat(bols);
     $('#readState').textContent = `Manifest XML: ${bols.length} waybill(s) from ${f.name}.`;
