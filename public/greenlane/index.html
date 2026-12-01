@@ -168,10 +168,15 @@ function merge(reads) {
     (r.documents || []).forEach(d => m.documents.push({ ...d, photo: i + 1 }));
     (r.uncertain || []).forEach(u => m.uncertain.push(u));
     const inv = r.invoice; if (inv && (inv.lines || []).length) { if (!m.invoice) m.invoice = inv; else { m.invoice.lines = m.invoice.lines.concat(inv.lines); m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' }); } }
-    const t = r.transport; if (t && t.number && !m.transport) m.transport = t;
-    const mf = r.manifest; if (mf && (mf.bol_reference || mf.manifest_ref) && !m.manifest) m.manifest = mf;
+    // transport and manifest: gather every read, then combine (an invoice that only quotes the waybill number must not hide the waybill itself)
+    if (r.transport && (r.transport.number || r.transport.freight || r.transport.gross_kg)) (m._t = m._t || []).push({ t: r.transport, isDoc: (r.documents || []).some(x => /^(awb|bl)$/.test(x.type)) });
+    if (r.manifest && (r.manifest.bol_reference || r.manifest.manifest_ref)) (m._m = m._m || []).push(r.manifest);
     (r.permits || []).forEach(p => p && p.number && m.permits.push(p));
   });
+  const fill = (list) => { const out = {}; for (const o of list) for (const [k, v] of Object.entries(o || {})) if ((out[k] === undefined || out[k] === null || out[k] === '') && v !== null && v !== undefined && v !== '') out[k] = v; return out; };
+  const richness = t => ['freight', 'pieces', 'gross_kg', 'carrier', 'consignee', 'packaging'].filter(k => t[k] !== null && t[k] !== undefined && t[k] !== '').length;
+  if (m._t) { m.transport = fill(m._t.sort((a, b) => (b.isDoc - a.isDoc) || (richness(b.t) - richness(a.t))).map(x => x.t)); delete m._t; }
+  if (m._m) { m.manifest = fill(m._m); delete m._m; }
   return m;
 }
 async function pool(items, n, fn) { const out = new Array(items.length); let k = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (k < items.length) { const i = k++; out[i] = await fn(items[i], i); } })); return out; }
