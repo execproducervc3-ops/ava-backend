@@ -99,11 +99,15 @@ async function changePassword(st, who, oldPw, newPw) {
 }
 
 // ---------------------------------------------------------------- administration
+// Blob listings can lag a little after a write, so companies and people are also kept in index records,
+// which read back at once. Listing = index ∪ list.
+async function indexAdd(st, name, id) { const k = 'auth/index/' + name; const ix = (await st.get(k)) || []; if (!ix.includes(id)) { ix.push(id); await st.set(k, ix); } }
+async function allIds(st, name, prefix) { const ix = (await st.get('auth/index/' + name)) || []; const listed = (await st.list(prefix)).map((k) => k.slice(prefix.length)); return [...new Set([...ix, ...listed])]; }
 const canManage = (who, org) => who.role === 'owner' || (who.role === 'admin' && who.org === org);
 
 async function listOrgs(st) {
-  const keys = await st.list('auth/org/');
-  const orgs = (await Promise.all(keys.map((k) => st.get(k)))).filter(Boolean);
+  const ids = await allIds(st, 'orgs', 'auth/org/');
+  const orgs = (await Promise.all(ids.map((id) => st.get('auth/org/' + id)))).filter(Boolean);
   return [{ id: MAIN, name: 'Green Lane (own entries)', plan: 'owner', active: true, created: null }, ...orgs.sort((a, b) => a.name.localeCompare(b.name))];
 }
 
@@ -112,7 +116,7 @@ async function createOrg(st, who, { name, plan, contact }) {
   const id = slug(name); if (!id || id === MAIN) return { error: 'Give the company a name' };
   if (await st.get('auth/org/' + id)) return { error: 'A company with that name already exists' };
   const o = { id, name: String(name).trim().slice(0, 80), plan: String(plan || 'trial').slice(0, 30), contact: String(contact || '').slice(0, 120), active: true, created: new Date().toISOString() };
-  await st.set('auth/org/' + id, o);
+  await st.set('auth/org/' + id, o); await indexAdd(st, 'orgs', id);
   return { ok: true, org: o };
 }
 
@@ -127,8 +131,8 @@ async function updateOrg(st, who, { id, active, plan, name }) {
 }
 
 async function listUsers(st, who, org) {
-  const keys = await st.list('auth/user/');
-  const users = (await Promise.all(keys.map((k) => st.get(k)))).filter(Boolean)
+  const ids = await allIds(st, 'users', 'auth/user/');
+  const users = (await Promise.all(ids.map((e) => st.get('auth/user/' + e)))).filter(Boolean)
     .filter((u) => who.role === 'owner' ? (!org || u.org === org) : u.org === who.org)
     .map((u) => ({ email: u.email, name: u.name, org: u.org, role: u.role, active: u.active !== false, created: u.created, lastLogin: u.lastLogin || null, mustChange: !!u.mustChange }));
   return users.sort((a, b) => a.org.localeCompare(b.org) || a.name.localeCompare(b.name));
@@ -144,7 +148,7 @@ async function createUser(st, who, { org, email, name, role }) {
   if (await st.get('auth/user/' + email)) return { error: 'That email already has an account' };
   const pw = tempPassword();
   const u = { email, name: String(name).trim().slice(0, 80), org, role, active: true, hash: bcrypt.hashSync(pw, 10), mustChange: true, created: new Date().toISOString(), createdBy: who.email };
-  await st.set('auth/user/' + email, u);
+  await st.set('auth/user/' + email, u); await indexAdd(st, 'users', email);
   return { ok: true, tempPassword: pw, user: { email, name: u.name, org, role } };
 }
 
