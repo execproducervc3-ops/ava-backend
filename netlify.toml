@@ -217,3 +217,7 @@
 # Weekly ferry recheck (Mondays 06:00 St Vincent time). Drafts changes for review at /admin-ferry.html
 [functions."agent-ferry"]
   schedule = "0 10 * * 1"
+
+# Green Lane: photo reading and classification calls need the longer limit.
+[functions."greenlane"]
+  timeout = 26

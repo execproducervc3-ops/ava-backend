@@ -16,7 +16,10 @@ exports.handler = async (event) => {
     const st = gl.store(getStore);
     const body = event.body ? JSON.parse(event.body) : {};
 
-    if (action === 'job') return out(200, (await st.get('job/' + q.id)) || { status: 'waiting' });
+    // Reading and classifying run as short calls (each within Netlify's 26 s), one photo or one batch at a time.
+    if (action === 'read') return out(200, await gl.readDocuments([body.image].filter(Boolean)));
+    if (action === 'classifyA') return out(200, { lines: await gl.classifyA((body.items || []).slice(0, 10), (d) => st.get(gl.memKey(d))) });
+    if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
 
     if (action === 'prepare') return out(200, gl.prepare(body.draft || {}));
     if (action === 'note') return out(200, { text: gl.note(body.draft || {}, Number(body.i) || 0) });

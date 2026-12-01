@@ -96,43 +96,42 @@ async function readDocuments(images) {
     else content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType || 'image/jpeg', data: im.data } });
   });
   content.push({ type: 'text', text: `Read every photo. Combine them into this JSON shape (leave out sections with no document; several invoices -> use the first and note the rest in "uncertain"):\n${READ_SHAPE}` });
-  return json(await claude(READ_SYSTEM, content, { maxTokens: 6000 }));
+  return json(await claude(READ_SYSTEM, content, { maxTokens: 4000, ms: 24500 }));
 }
 
 // ------------------------------------------------------------------ 2. classify
 const CLASSIFY_A = `You are a customs classification specialist applying the WCO Harmonized System (HS 2022) and its General Rules of Interpretation. For each invoice line give the most likely HS 2022 six-digit subheading and a serious alternative where one exists. Use GRI 1 (heading texts and section/chapter notes) first, then GRI 3 and GRI 6. Supplier HS codes are hints only (often another country's national code). List the facts that would change the answer. Reply with JSON only.`;
 const CLASSIFY_B = `You are finishing tariff classification for St Vincent and the Grenadines. Each line comes with candidate SVG national tariff lines (11 digits = HS6 + 2 + 3 national digits) and their rates. Pick exactly one line from the candidates for each item, using the facts given (packaging, retail or not, material, use). Explain briefly with the heading and the deciding note or rule. Give confidence 0-1. Give one alternative line from the candidates (or null) where a reasonable officer could choose differently. Reply with JSON only.`;
 
-async function classify(items, getMemory) {
-  // memory first: decisions confirmed by a broker or by Customs win
-  const out = items.map(() => null);
-  const todo = [];
+// Stage A (one quick call): memory hits, else HS 2022 six-digit picks + SVG candidate lines.
+async function classifyA(items, getMemory) {
+  const out = items.map(() => null), todo = [];
   for (let i = 0; i < items.length; i++) {
     const m = await getMemory(items[i].description);
-    if (m && m.code && line(m.code)) {
-      out[i] = { code: m.code, confidence: 1, source: m.source, reason: `${m.source === 'customs' ? 'Customs decided' : 'Broker confirmed'} this line for "${m.description}" on ${String(m.at).slice(0, 10)}.${m.note ? ' ' + m.note : ''}`, alternative: null, questions: [] };
-    } else todo.push(i);
+    if (m && m.code && line(m.code)) out[i] = { final: { code: m.code, confidence: 1, source: m.source, reason: `${m.source === 'customs' ? 'Customs decided' : 'Broker confirmed'} this line for "${m.description}" on ${String(m.at).slice(0, 10)}.${m.note ? ' ' + m.note : ''}`, alternative: null, questions: [] } };
+    else todo.push(i);
   }
-  if (!todo.length) return out;
-
-  const listA = todo.map((i, n) => ({ n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, quantity: items[i].quantity, unit_price: items[i].unit_price, hs_on_invoice: items[i].hs_on_invoice, supplier: items[i].supplier }));
-  const a = json(await claude(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(listA, null, 1)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","reason":"heading and rule","facts_needed":["..."]}]}` }], { maxTokens: 3000 }));
-
-  const listB = [];
-  for (const r of a.lines || []) {
-    const i = todo[r.n]; if (i === undefined) continue;
-    const cands = [...linesUnder(String(r.hs6 || '').slice(0, 6)), ...(r.alt_hs6 ? linesUnder(String(r.alt_hs6).slice(0, 6)) : [])];
-    listB.push({ n: r.n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, hs6_reason: r.reason, facts_needed: r.facts_needed, candidates: cands.map(c => ({ code: c.code, desc: c.desc, duty: c.duty, vat: c.vat })) });
-  }
-  const b = json(await claude(CLASSIFY_B, [{ type: 'text', text: `Items:\n${JSON.stringify(listB, null, 1)}\n\nJSON: {"lines":[{"n":0,"code":"###########","reason":"...","confidence":0.0,"alternative":"###########|null","alt_reason":"...","questions":["question for the broker if a fact is unknown"]}]}` }], { maxTokens: 4000 }));
-  for (const r of b.lines || []) {
-    const i = todo[r.n]; if (i === undefined) continue;
-    const ok = line(r.code);
-    const fallback = listB.find(x => x.n === r.n);
-    out[i] = ok ? { code: r.code, reason: r.reason, confidence: r.confidence, alternative: line(r.alternative || '') ? r.alternative : null, alt_reason: r.alt_reason, questions: r.questions || [], source: 'suggested' }
-      : { code: fallback && fallback.candidates[0] ? fallback.candidates[0].code : null, reason: 'No valid SVG line chosen; first candidate shown. Broker to choose.', confidence: 0.2, alternative: null, questions: [], source: 'suggested' };
+  if (todo.length) {
+    const listA = todo.map((i, n) => ({ n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, quantity: items[i].quantity, unit_price: items[i].unit_price, hs_on_invoice: items[i].hs_on_invoice }));
+    const a = json(await claude(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(listA)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","reason":"heading and rule, one sentence","facts_needed":["..."]}]}` }], { maxTokens: 2500, ms: 24000 }));
+    for (const r of a.lines || []) {
+      const i = todo[r.n]; if (i === undefined) continue;
+      const cands = [...linesUnder(String(r.hs6 || '').replace(/\D/g, '').slice(0, 6)), ...(r.alt_hs6 ? linesUnder(String(r.alt_hs6).replace(/\D/g, '').slice(0, 6)) : [])];
+      out[i] = { stageA: { hs6: r.hs6, alt_hs6: r.alt_hs6, reason: r.reason, facts_needed: r.facts_needed || [], candidates: cands.map(c => ({ code: c.code, desc: c.desc, duty: c.duty, vat: c.vat })) } };
+    }
   }
   return out;
+}
+// Stage B (one quick call): pick the 11-digit SVG line from the candidates.
+async function classifyB(items) {
+  const listB = items.map((it, n) => ({ n, description: it.description, origin: it.origin, unit: it.unit, hs6_reason: it.stageA.reason, facts_needed: it.stageA.facts_needed, candidates: it.stageA.candidates }));
+  const b = json(await claude(CLASSIFY_B, [{ type: 'text', text: `Items:\n${JSON.stringify(listB)}\n\nJSON: {"lines":[{"n":0,"code":"###########","reason":"one or two sentences","confidence":0.0,"alternative":"###########|null","alt_reason":"...","questions":["question for the broker if a deciding fact is unknown"]}]}` }], { maxTokens: 2500, ms: 24000 }));
+  return items.map((it, n) => {
+    const r = (b.lines || []).find(x => x.n === n) || {};
+    if (line(r.code)) return { code: r.code, reason: `${it.stageA.reason || ''} ${r.reason || ''}`.trim(), confidence: r.confidence, alternative: line(r.alternative || '') && r.alternative !== r.code ? r.alternative : null, alt_reason: r.alt_reason, questions: r.questions || [], source: 'suggested' };
+    const c0 = it.stageA.candidates[0];
+    return { code: c0 ? c0.code : null, reason: 'No SVG line chosen; first candidate shown. Broker to choose.', confidence: 0.2, alternative: null, questions: [], source: 'suggested' };
+  });
 }
 
 // ------------------------------------------------------------------ 3. checks
@@ -243,4 +242,4 @@ function note(d, i) {
   ].filter(Boolean).join('\n');
 }
 
-module.exports = { MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classify, checks, prepare, note, r2 };
+module.exports = { MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

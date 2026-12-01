@@ -116,19 +116,21 @@ async function api(action, body, q = '') {
   if (!r.ok) throw new Error(j.error || 'error ' + r.status);
   return j;
 }
-async function job(kind, payload, stateEl) {
-  const id = 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  await fetch(BG, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gl-pass': PW }, body: JSON.stringify({ job: id, kind, ...payload }) });
-  const t0 = Date.now();
-  for (;;) {
-    await new Promise(r => setTimeout(r, 2500));
-    const j = await api('job', null, '&id=' + id);
-    if (stateEl) stateEl.innerHTML = `<span class="spin"></span> ${j.status === 'working' ? 'Working' : 'Queued'}… ${Math.round((Date.now() - t0) / 1000)}s`;
-    if (j.status === 'done') return j.result;
-    if (j.status === 'error') throw new Error(j.error);
-    if (Date.now() - t0 > 600000) throw new Error('took too long');
-  }
+// Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
+function merge(reads) {
+  const m = { invoice: null, transport: null, permits: [], documents: [], uncertain: [] };
+  reads.forEach((r, i) => {
+    if (!r) return;
+    (r.documents || []).forEach(d => m.documents.push({ ...d, photo: i + 1 }));
+    (r.uncertain || []).forEach(u => m.uncertain.push(u));
+    const inv = r.invoice; if (inv && (inv.lines || []).length) { if (!m.invoice) m.invoice = inv; else { m.invoice.lines = m.invoice.lines.concat(inv.lines); m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' }); } }
+    const t = r.transport; if (t && t.number && !m.transport) m.transport = t;
+    (r.permits || []).forEach(p => p && p.number && m.permits.push(p));
+  });
+  return m;
 }
+async function pool(items, n, fn) { const out = new Array(items.length); let k = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (k < items.length) { const i = k++; out[i] = await fn(items[i], i); } })); return out; }
+const chunks = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) : o.push([x]), o), []);
 
 // ---------- login
 async function login() {
@@ -164,8 +166,9 @@ $('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes a
 $('#read').onclick = async () => {
   $('#read').disabled = true;
   try {
-    const images = S.photos.map(p => ({ name: p.name, mediaType: p.mediaType, data: p.data }));
-    const r = await job('read', { images }, $('#readState'));
+    let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} photo(s)…`;
+    const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; });
+    const r = merge(reads);
     const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
     S.draft = { invoice: inv, transport: r.transport || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
     S.uncertain = r.uncertain || [];
@@ -216,7 +219,12 @@ $('#doCls').onclick = async () => {
   const inv = S.draft.invoice; $('#doCls').disabled = true;
   try {
     const items = inv.lines.map(l => ({ description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: inv.seller.name }));
-    const res = await job('classify', { items }, $('#clsState'));
+    $('#clsState').innerHTML = '<span class="spin"></span> Finding headings…';
+    const A = (await pool(chunks(items, 6), 2, c => api('classifyA', { items: c }))).flatMap(x => x.lines);
+    const need = A.map((a, i) => ({ a, i })).filter(x => x.a && x.a.stageA);
+    $('#clsState').innerHTML = '<span class="spin"></span> Choosing SVG tariff lines…';
+    const B = (await pool(chunks(need, 6), 2, c => api('classifyB', { items: c.map(x => ({ ...items[x.i], stageA: x.a.stageA })) }))).flatMap(x => x.lines);
+    const res = A.map(a => a && a.final ? a.final : null); need.forEach((x, k) => res[x.i] = B[k]);
     S.draft.items = res.map(r => r || { code: null, confidence: 0, reason: 'No suggestion', source: 'suggested' });
     $('#clsState').textContent = ''; renderCls(); refresh();
   } catch (e) { $('#clsState').textContent = 'Problem: ' + e.message; }
