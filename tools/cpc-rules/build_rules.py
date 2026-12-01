@@ -46,6 +46,8 @@ def from_description(d):
         for t in ts: rel[t] = pct
         if not ts: notes.append(f'{pct}% waiver stated; which taxes it covers is not stated')
         if re.search(r'&\s*100%\s*excise', s, re.I): rel['EXC'] = 100
+        m2 = re.search(r'&\s*(\d{1,3})\s*%\s*CSC', s, re.I)
+        if m2: rel['CSC'] = int(m2.group(1))
     # "exempt" wording: "-VAT exempt", "ICD & VAT Exempt", "CSC Exempt", "Duty & EXC Exempt", "Not Liable to duty", "relief from CSC"
     m = re.search(r'((?:[\w.]+[ ,&-]*){1,4})\s*exempt', s, re.I)
     if m:

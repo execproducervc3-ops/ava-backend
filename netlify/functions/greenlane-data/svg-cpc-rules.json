@@ -5559,10 +5559,10 @@
   "route": "direct",
   "relief": {
    "ICD": 100,
-   "CSC": 100
+   "CSC": 50
   },
   "payable": [],
-  "relief_text": "100% import duty, 100% CSC",
+  "relief_text": "100% import duty, 50% CSC",
   "payable_text": "",
   "approver": "",
   "source": "",
