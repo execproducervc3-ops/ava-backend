@@ -433,7 +433,7 @@ async function doPrep() {
     const esc = x => String(x).replace(/"/g, '&quot;');
     $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
       ${c.fix || c.go || c.ack || c.undo ? `<div class="row" style="margin-top:6px;gap:8px">
-        ${c.fix ? `<input type="${c.fix.text ? 'text' : 'number'}" step="any" data-fixp="${c.fix.path}" data-txt="${c.fix.text ? 1 : ''}" placeholder="${esc(c.fix.label)}" style="max-width:300px">` : ''}
+        ${c.fix ? `<input type="${c.fix.text ? 'text' : 'number'}" step="any" data-fixp="${c.fix.path}" data-txt="${c.fix.text ? 1 : ''}" placeholder="${esc(c.fix.label)}"${c.fix.value != null ? ` value="${esc(c.fix.value)}"` : ''} style="max-width:300px">` : ''}
         ${c.go ? `<button class="btn sec sm" data-go="${c.go}">${c.go === 'docs' ? 'Add document' : c.go === 'classify' ? 'Go to tariff lines' : c.go === 'procedure' ? 'Go to procedure' : 'Go to line'}</button>` : ''}
         ${c.ack ? `<button class="btn sec sm" data-ack="${c.id}">${c.ack}</button>` : ''}
         ${c.undo ? `<button class="btn sec sm" data-unack="${c.id}">Undo</button>` : ''}</div>` : ''}</div>`).join('') || '<div class="msg ok">✓ All checks passed</div>';
