@@ -346,7 +346,7 @@ function checks(d) {
     // and the 1% is cut down to the cent, not rounded: 2,423.83 -> 24.23, 9,409.50 -> 94.09.
     const cf = r2(sub - Math.abs(num(ch.discount) || 0) + costs.internalFreight + costs.externalFreight + (costs.otherCost || 0));
     costs.insurance = Math.floor(cf + 1e-9) / 100;   // 1% of cf, in cents, cut down
-    add('check', `No insurance declared: ${costs.insurance.toFixed(2)} added — 1% of the C&F value (${cf.toFixed(2)}), as Customs charges. Enter the real figure if insurance was paid`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' }, ack: 'Use 1% of C&F' });
+    add('ok', `Insurance ${costs.insurance.toFixed(2)}: 1% of the C&F value (${cf.toFixed(2)}), worked out the way brokers do. If insurance was actually paid, enter that figure instead`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' } });
   }
   if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
   // permits
@@ -388,7 +388,7 @@ function checks(d) {
     for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`, { go: 'docs', ack: 'Not needed for these goods' });
     if (it.code && tariff()[it.code] && tariff()[it.code].vat == null) add('check', `Line ${i + 1}: the tariff gives no VAT rate for ${it.code}; 16% is used — confirm`, { go: 'line' + i });
     const T = it.code && line(it.code), l = ((d.invoice || {}).lines || [])[i] || {};
-    if (T && T.pdfDuty !== undefined) add('check', `Line ${i + 1}: ASYCUDA charges ${T.duty}% duty${T.vat !== T.pdfVat ? ` and ${T.vat}% VAT` : ''} on ${it.code} (seen on a real entry); the published tariff says ${T.pdfDuty}%${T.vat !== T.pdfVat ? ` and ${T.pdfVat}% VAT` : ''}. Green Lane uses ASYCUDA's`, { id: 'awrate' + i, ack: 'Noted' });
+    if (T && T.pdfDuty !== undefined) add('ok', `Line ${i + 1}: ASYCUDA charges ${T.duty}% duty${T.vat !== T.pdfVat ? ` and ${T.vat}% VAT` : ''} on ${it.code} (seen on a real entry); the published tariff says ${T.pdfDuty}%${T.vat !== T.pdfVat ? ` and ${T.pdfVat}% VAT` : ''}. Green Lane uses ASYCUDA's, which is what Customs charges`);
     if (T && (T.exciseKind === 'per' || T.dbl)) {
       const p = packInfo(l);
       if (T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres === null) add('stop', `Line ${i + 1}: excise on ${it.code} is EC$${T.excise} a litre — enter the total litres (e.g. 48 × 330 ml = 15.84)`, { fix: { path: `invoice.lines.${i}.litres`, label: 'Total litres' }, go: 'line' + i });
@@ -396,6 +396,7 @@ function checks(d) {
       if (T.dbl && p.containers === null) add('stop', `Line ${i + 1}: bottle deposit levy (EC$${T.dbl} a bottle or can) — enter the number of bottles or cans`, { fix: { path: `invoice.lines.${i}.containers`, label: 'Bottles or cans' }, go: 'line' + i });
       else if (T.dbl) add('ok', `Line ${i + 1}: bottle deposit levy on ${p.containers} bottles or cans`);
     }
+    for (const u of (T && T.units) || []) if (MEASURED[u] && measure(l, u) === null) add('check', `Line ${i + 1}: ${it.code} is declared in ${MEASURED[u].name} as well — enter them from the invoice; if the supplier didn't show them, an estimate is what brokers use`, { fix: { path: `invoice.lines.${i}.${MEASURED[u].field}`, label: MEASURED[u].label }, go: 'line' + i, ack: 'Leave it for ASYCUDA' });
     if (T && T.exciseKind === 'per' && T.exciseUnit !== 'LTR') add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${T.excise} per unit) — not in the estimate; ASYCUDA adds it from the quantity`, { go: 'line' + i, ack: 'Noted' });
     if (T && T.exciseKind === 'pct' && /^87/.test(it.code)) add('check', `Line ${i + 1}: vehicle excise depends on engine size, age and fuel — check the rate against Customs' vehicle calculator`, { go: 'line' + i, ack: 'Checked' });
     if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`, { go: 'line' + i });
@@ -410,12 +411,14 @@ function checks(d) {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
     // Some headings (waters, aerated drinks, beer) have their own CARICOM lines - "(Mdc's)" at 70% - instead of a 0% preference
     const mdc = CARICOM.has(o) && it.code && linesUnder(it.code.slice(0, 8)).find(x => x && /mdc/i.test(x.desc) && x.code !== it.code);
-    if (mdc) add('check', `Line ${i + 1}: origin ${o} is CARICOM, and this heading has its own CARICOM line: ${mdc.code} (${mdc.desc}, ${mdc.duty}% duty) — use it with a certificate of origin`, { id: 'mdc' + i, go: 'line' + i, ack: 'Keep this line' });
-    else if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) if a CARICOM invoice or certificate of origin is presented; CSC and VAT are still payable`, { id: 'pref' + i, ack: 'Claim CARICOM preference' });
+    if (mdc) add('check', `Line ${i + 1}: origin ${o} is CARICOM, and this heading has its own CARICOM line: ${mdc.code} (${mdc.desc}, ${mdc.duty}% duty) — only with a CARICOM certificate of origin. Without one it's a regular import on the line as coded`, { id: 'mdc' + i, go: 'line' + i, ack: 'No certificate — keep this line' });
+    else if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM — duty-free (saves the ${T.duty}% duty) only with a CARICOM certificate of origin; CSC and VAT are still payable. Without a certificate it's a regular import at ${T.duty}%, which is how it's charged now`, { id: 'pref' + i, ack: 'Certificate supplied — claim it' });
     else if (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty) add('check', `Line ${i + 1}: origin ${o} is EU — EPA rate ${T.epa}% instead of ${T.duty}% with an EUR.1 or origin declaration`, { id: 'pref' + i, ack: 'Claim EPA rate' });
   });
   return { checks: out, costs };
 }
+const MEASURED = { MTK: { name: 'square metres', field: 'sqm', label: 'Square metres (estimate if not on the invoice)' }, MTR: { name: 'metres', field: 'metres', label: 'Metres' } };
+const measure = (l, u) => { const v = num(l[MEASURED[u].field]); return v !== null && v > 0 ? v : null; };
 const CARICOM = new Set(['AG', 'BS', 'BB', 'BZ', 'DM', 'GD', 'GY', 'HT', 'JM', 'MS', 'KN', 'LC', 'VC', 'SR', 'TT']);
 const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE']);
 
@@ -495,7 +498,7 @@ function toEntry(d, costs) {
         price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
         packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : pkgCode(t.packaging), kindName: t.packaging || undefined, marks: i === 0 ? ((d.manifest || {}).marks || undefined) : undefined },
         ...(() => { const p = packInfo(l), bev = T.dbl || T.exciseKind === 'per'; const nmb = bev && p.containers !== null ? p.containers : (num(l.quantity) || 0);
-          const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : null }));
+          const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : MEASURED[u] ? measure(l, u) : u === 'KGM' ? (W[i].net || null) : null }));
           return { supUnits: list[0], supUnitsList: list,
             exciseSpecific: T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres !== null ? { rate: T.excise, qty: p.litres, unit: 'LTR' } : undefined,
             bottleLevy: T.dbl && p.containers !== null ? { rate: T.dbl, qty: p.containers } : undefined }; })(),
