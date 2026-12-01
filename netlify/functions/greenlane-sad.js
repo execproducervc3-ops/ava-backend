@@ -207,10 +207,7 @@ function generalA(e) {
       G('Consignee', [S('Consignee_code', e.consignee?.code), S('Consignee_name', e.consignee?.name)]),
       G('Financial', [S('Financial_code', e.financial?.code ?? e.consignee?.code), S('Financial_name', e.financial?.name ?? e.consignee?.name)]),
     ]),
-    G('Declarant', [
-      S('Declarant_code', e.declarant?.code), S('Declarant_name', e.declarant?.name), S('Declarant_representative', e.declarant?.representative),
-      G('Reference', [S('Year', e.declarant?.year || String(new Date().getFullYear())), S('Number', e.declarant?.reference)]),
-    ]),
+    // no Declarant segment: real SVG exports leave it out (ASYCUDA takes the declarant from the broker's own login)
     G('General_information', [
       G('Country', [
         S('Country_first_destination', e.countries?.firstDestination), S('Trading_country', e.countries?.trading),
