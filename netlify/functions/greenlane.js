@@ -60,7 +60,7 @@ exports.handler = async (event) => {
       // every word must appear (simple plural handling), in the line's own text
       const words = s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)).map(w => w.replace(/(ies|es|s)$/, ''));
       for (const code of Object.keys(T)) {
-        const d = (T[code].desc || '').toLowerCase();
+        const h = gl.hsDesc(code); const d = `${T[code].desc || ''} ${h.subheading} ${h.heading}`.toLowerCase();
         if ((digits.length >= 4 && !words.length && code.startsWith(digits)) || (words.length && words.every(w => d.includes(w)))) res.push(gl.line(code));
         if (res.length >= 60) break;
       }

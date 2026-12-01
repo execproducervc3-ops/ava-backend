@@ -20,10 +20,17 @@ function tariff() {
   for (const p of candidates) { try { TARIFF = JSON.parse(fs.readFileSync(p, 'utf8')).lines; return TARIFF; } catch (e) {} }
   throw new Error('tariff file missing');
 }
+// Official HS 2022 heading/subheading texts, so a line that only says "Other" still carries its full meaning.
+let HSD = null;
+function hsDesc(code) {
+  if (!HSD) { try { HSD = JSON.parse(fs.readFileSync(path.join(__dirname, 'greenlane-data', 'hs2022-desc.json'), 'utf8')); } catch (e) { try { HSD = JSON.parse(fs.readFileSync(path.join(process.env.LAMBDA_TASK_ROOT || '', 'netlify/functions/greenlane-data/hs2022-desc.json'), 'utf8')); } catch (e2) { HSD = {}; } } }
+  const c = String(code || ''); return { heading: HSD[c.slice(0, 4)] || '', subheading: HSD[c.slice(0, 6)] || '' };
+}
 function line(code) {
   const t = tariff()[code];
   if (!t) return null;
-  return { code, desc: t.desc || '', duty: t.import_duty ?? 0, excise: t.excise, surcharge: t.surcharge, csc: t.csc ?? 6, vat: t.vat ?? 16, epa: t.epa };
+  const h = hsDesc(code);
+  return { code, desc: t.desc || h.subheading || '', hs: [h.heading, h.subheading].filter(Boolean).join(' › '), duty: t.import_duty ?? 0, excise: t.excise, surcharge: t.surcharge, csc: t.csc ?? 6, vat: t.vat ?? 16, epa: t.epa };
 }
 function linesUnder(hs6) { return Object.keys(tariff()).filter(k => k.startsWith(hs6)).map(line); }
 
@@ -146,7 +153,7 @@ async function classifyA(items, getMemory) {
       const cands = [...linesUnder(String(r.hs6 || '').replace(/\D/g, '').slice(0, 6)), ...(r.alt_hs6 ? linesUnder(String(r.alt_hs6).replace(/\D/g, '').slice(0, 6)) : [])];
       const ex = new Set(items[i].exclude || []);
       const left = cands.filter(c => !ex.has(c.code)); if (left.length) cands.length = 0, cands.push(...left);
-      out[i] = { stageA: { hs6: r.hs6, alt_hs6: r.alt_hs6, reason: r.reason, facts_needed: r.facts_needed || [], candidates: cands.map(c => ({ code: c.code, desc: c.desc, duty: c.duty, vat: c.vat })) } };
+      out[i] = { stageA: { hs6: r.hs6, alt_hs6: r.alt_hs6, reason: r.reason, facts_needed: r.facts_needed || [], candidates: cands.map(c => ({ code: c.code, desc: c.desc, hs: c.hs, duty: c.duty, vat: c.vat })) } };
     }
   }
   return out;
@@ -367,4 +374,4 @@ async function searchHeadings(q) {
   return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
 }
 
-module.exports = { searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
