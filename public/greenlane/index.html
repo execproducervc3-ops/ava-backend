@@ -270,7 +270,7 @@ function renderCls() {
     return `<div class="cls"><div class="row"><b>${i + 1}. ${L[i] ? L[i].description : ''}</b><span class="sp"></span>${conf(it)}</div>
       <div class="row" style="margin-top:4px"><span class="code">${it.code || '—'}</span><span class="muted" data-desc="${i}"></span></div>
       <div class="muted" style="margin-top:4px">${it.reason || ''}</div>
-      ${it.alternative ? `<div class="msg check">Alternative: <b>${it.alternative}</b>${alt !== null ? ` — would change this line by ${alt >= 0 ? '+' : ''}EC$${alt.toFixed(2)}` : ''}. ${it.alt_reason || ''} <button class="btn sec sm" data-alt="${i}">Use it</button></div>` : ''}
+      ${it.alternative ? `<div class="msg check">Alternative: <b>${it.alternative}</b><span data-altd="${i}">${alt !== null ? ` — would change this line by ${alt >= 0 ? '+' : ''}EC$${alt.toFixed(2)}` : ''}</span>. ${it.alt_reason || ''} <button class="btn sec sm" data-alt="${i}">Use it</button></div>` : ''}
       ${(it.questions || []).map(q => `<div class="msg check">Question: ${q}</div>`).join('')}
       <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><span class="muted" id="cm${i}"></span></div>
       <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div></div>`;
@@ -278,7 +278,7 @@ function renderCls() {
   S.draft.items.forEach((it, i) => it.code && api('tariff', null, '&q=' + it.code).then(r => { const t = r.lines[0]; const el = document.querySelector(`[data-desc="${i}"]`); if (t && el) el.textContent = `${t.desc} · duty ${t.duty}% · CSC ${t.csc}% · VAT ${t.vat}%`; }).catch(() => {}));
   $('#clsOut').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const i = +b.dataset.ok, it = S.draft.items[i];
     try { await api('decide', { description: L[i].description, code: it.code, source: 'broker' }); it.source = it.source === 'customs' ? 'customs' : 'broker'; it.confidence = 1; $('#cm' + i).textContent = 'Saved for next time'; renderCls(); refresh(); } catch (e) { $('#cm' + i).textContent = e.message; } });
-  $('#clsOut').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { const it = S.draft.items[+b.dataset.alt]; [it.code, it.alternative] = [it.alternative, it.code]; it.confidence = 0.6; it.source = 'suggested'; renderCls(); refresh(); });
+  $('#clsOut').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { const i = +b.dataset.alt, it = S.draft.items[i]; [it.code, it.alternative] = [it.alternative, it.code]; it.reason = `Broker chose ${it.code} instead of ${it.alternative}. Earlier reasoning: ${it.reason || ''}`; it.confidence = 0.6; it.source = 'suggested'; renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = 'Switched. Press Confirm to remember it for next time.'; }, 50); });
   $('#clsOut').querySelectorAll('[data-chg]').forEach(b => b.onclick = () => $('#pk' + b.dataset.chg).classList.toggle('hide'));
   $('#clsOut').querySelectorAll('[data-q]').forEach(inp => { let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { const i = inp.dataset.q; const r = await api('tariff', null, '&q=' + encodeURIComponent(inp.value));
     $('#pl' + i).innerHTML = r.lines.map(t => `<div data-code="${t.code}"><b>${t.code}</b> ${t.desc} · ${t.duty}%</div>`).join('') || '<div class="muted">Nothing found</div>';
@@ -306,7 +306,8 @@ async function doPrep() {
     $('#dlXml').title = p.stops ? 'There are stops to resolve first' : '';
   } catch (e) { $('#checks').innerHTML = `<div class="msg stop">${e.message}</div>`; }
 }
-function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { if (A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; const box = $('#clsOut').children[i]; const m = box && box.querySelector('.msg.check'); if (m && !m.dataset.done) { m.dataset.done = 1; m.innerHTML = m.innerHTML.replace(/<\/b>(\.| —)/, `</b> — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}.`); } } }); }
+// Show what the alternative would cost, without rebuilding the card (rebuilding dropped the "Use it" button's click).
+function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { const el = document.querySelector(`[data-altd="${i}"]`); if (el && A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; el.textContent = ` — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}`; } }); }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
 $('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.xml`, S.prep.xml, 'application/xml'); };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
