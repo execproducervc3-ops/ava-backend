@@ -271,7 +271,9 @@ function renderCls() {
       <div class="row" style="margin-top:4px"><span class="code">${it.code || '—'}</span><span class="muted" data-desc="${i}"></span></div>
       <div class="muted" style="margin-top:4px">${it.reason || ''}</div>
       ${it.alternative ? `<div class="msg check">Alternative: <b>${it.alternative}</b><span data-altd="${i}">${alt !== null ? ` — would change this line by ${alt >= 0 ? '+' : ''}EC$${alt.toFixed(2)}` : ''}</span>. ${it.alt_reason || ''} <button class="btn sec sm" data-alt="${i}">Use it</button></div>` : ''}
-      ${(it.questions || []).map(q => `<div class="msg check">Question: ${q}</div>`).join('')}
+      ${(it.answers || []).map(a => `<div class="msg ok">Answered: ${a.q} <b>${a.a}</b></div>`).join('')}
+      ${(it.questions || []).map((q, k) => `<div class="msg check">Question: ${q}<input data-ans="${i}" data-k="${k}" placeholder="Your answer (leave blank if unknown)" style="margin-top:6px"></div>`).join('')}
+      ${(it.questions || []).length ? `<div class="row"><button class="btn sec sm" data-re="${i}">Recheck with my answers</button></div>` : ''}
       <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><span class="muted" id="cm${i}"></span></div>
       <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div></div>`;
   }).join('');
@@ -279,6 +281,18 @@ function renderCls() {
   $('#clsOut').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const i = +b.dataset.ok, it = S.draft.items[i];
     try { await api('decide', { description: L[i].description, code: it.code, source: 'broker' }); it.source = it.source === 'customs' ? 'customs' : 'broker'; it.confidence = 1; $('#cm' + i).textContent = 'Saved for next time'; renderCls(); refresh(); } catch (e) { $('#cm' + i).textContent = e.message; } });
   $('#clsOut').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { const i = +b.dataset.alt, it = S.draft.items[i]; [it.code, it.alternative] = [it.alternative, it.code]; it.reason = `Broker chose ${it.code} instead of ${it.alternative}. Earlier reasoning: ${it.reason || ''}`; it.confidence = 0.6; it.source = 'suggested'; renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = 'Switched. Press Confirm to remember it for next time.'; }, 50); });
+  $('#clsOut').querySelectorAll('[data-re]').forEach(b => b.onclick = async () => { const i = +b.dataset.re, it = S.draft.items[i], l = L[i];
+    const fresh = [...document.querySelectorAll(`[data-ans="${i}"]`)].map(x => ({ q: it.questions[+x.dataset.k], a: x.value.trim() })).filter(x => x.a);
+    if (!fresh.length) { $('#cm' + i).textContent = 'Type at least one answer first.'; return; }
+    const answers = [...(it.answers || []), ...fresh]; b.disabled = true; $('#cm' + i).innerHTML = '<span class="spin"></span> Rechecking with your answers…';
+    try {
+      const one = { description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: S.draft.invoice.seller.name, answers };
+      const a = (await api('classifyA', { items: [one] })).lines[0];
+      const r = (await api('classifyB', { items: [{ ...one, stageA: a.stageA }] })).lines[0];
+      const was = it.code; S.draft.items[i] = { ...r, answers };
+      renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = r.code === was ? `Your answers support ${r.code}. Press Confirm to remember it.` : `Changed from ${was} to ${r.code} on your answers. Check it, then Confirm.`; }, 50);
+    } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
+  });
   $('#clsOut').querySelectorAll('[data-chg]').forEach(b => b.onclick = () => $('#pk' + b.dataset.chg).classList.toggle('hide'));
   $('#clsOut').querySelectorAll('[data-q]').forEach(inp => { let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { const i = inp.dataset.q; if (inp.value.trim().length < 3) return; $('#pl' + i).innerHTML = '<div class="muted"><span class="spin"></span> Searching…</div>'; const r = await api('tariff', null, '&q=' + encodeURIComponent(inp.value));
     const row = t => `<div data-code="${t.code}"><b>${t.code}</b> ${t.desc || '(no text)'} · duty ${t.duty}%${t.vat === 0 ? ' · 0% VAT' : ''}</div>`;
