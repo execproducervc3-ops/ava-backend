@@ -49,8 +49,10 @@ td input{padding:5px 6px}.r{text-align:right}
 <section id="new" class="hide">
   <div class="card">
     <h2><span class="n">1</span>Documents</h2>
-    <p class="muted">Photograph or upload the invoice, air waybill or bill of lading, and any permits or certificates.</p>
-    <div class="row"><input type="file" id="files" accept="image/*,application/pdf" multiple style="max-width:340px"><button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="reset">Start a new entry</button></div>
+    <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
+    <div class="row"><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
+    <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide">
+    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="reset">Start a new entry</button></div>
     <div class="thumbs" id="thumbs"></div>
   </div>
 
@@ -146,7 +148,7 @@ $('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list')
 // ---------- photos
 function shrink(file) {
   return new Promise((res, rej) => {
-    if (file.type === 'application/pdf') { const fr = new FileReader(); fr.onload = () => res({ name: file.name, mediaType: 'application/pdf', data: fr.result.split(',')[1], url: null }); fr.readAsDataURL(file); return; }
+    if (!file.type.startsWith('image/')) { const fr = new FileReader(); fr.onload = () => res({ name: file.name, mediaType: file.type || (/\.csv$/i.test(file.name) ? 'text/csv' : 'application/octet-stream'), data: fr.result.split(',')[1], url: null }); fr.readAsDataURL(file); return; }
     const img = new Image(); img.onload = () => {
       const m = 1800, k = Math.min(1, m / Math.max(img.width, img.height));
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
@@ -155,13 +157,19 @@ function shrink(file) {
     }; img.onerror = rej; img.src = URL.createObjectURL(file);
   });
 }
-$('#files').onchange = async e => {
-  const fs = [...e.target.files]; for (const f of fs) S.photos.push(await shrink(f));
-  drawThumbs(); $('#read').disabled = !S.photos.length;
-};
-function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => p.url ? `<img src="${p.url}" data-i="${i}" title="Photo ${i + 1}">` : `<div class="cls">PDF ${i + 1}</div>`).join(''); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
+$('#snap').onclick = () => $('#camera').click(); $('#upl').onclick = () => $('#files').click();
+async function addFiles(e) {
+  for (const f of [...e.target.files]) {
+    if (f.size > 4.2e6 && !f.type.startsWith('image/')) { alert(`${f.name} is too large (${(f.size / 1e6).toFixed(1)} MB). Please upload files under 4 MB, or photograph the pages.`); continue; }
+    S.photos.push(await shrink(f));
+  }
+  e.target.value = ''; drawThumbs(); $('#read').disabled = !S.photos.length;
+}
+$('#files').onchange = addFiles; $('#camera').onchange = addFiles;
+function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${p.name}</div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
+  $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
-$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; S = { id: null, photos: [], draft: null, uncertain: [], prep: null }; $('#files').value = ''; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
+$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; S = { id: null, photos: [], draft: null, uncertain: [], prep: null }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
 
 $('#read').onclick = async () => {
   $('#read').disabled = true;

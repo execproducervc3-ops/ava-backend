@@ -93,6 +93,13 @@ async function readDocuments(images) {
   images.forEach((im, i) => {
     content.push({ type: 'text', text: `Photo ${i + 1}${im.name ? ' (' + im.name + ')' : ''}:` });
     if (im.mediaType === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.data } });
+    else if (/sheet|excel|csv/i.test(im.mediaType || '') || /\.(xlsx|xls|csv)$/i.test(im.name || '')) {
+      // Spreadsheet invoices/packing lists: turned into plain text tables for the reader.
+      const XLSX = require('xlsx');
+      const wb = XLSX.read(Buffer.from(im.data, 'base64'), { type: 'buffer' });
+      const text = wb.SheetNames.slice(0, 5).map(n => `Sheet "${n}":\n` + XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0, 400).join('\n')).join('\n\n');
+      content.push({ type: 'text', text: text.slice(0, 60000) });
+    }
     else content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType || 'image/jpeg', data: im.data } });
   });
   content.push({ type: 'text', text: `Read every photo. Combine them into this JSON shape (leave out sections with no document; several invoices -> use the first and note the rest in "uncertain"):\n${READ_SHAPE}` });
