@@ -20,7 +20,7 @@
   # compiled native part that can't be bundled, so it must stay external.
   external_node_modules = ["@supabase/supabase-js", "@resvg/resvg-js", "unpdf"]
   # Fonts used to draw the share preview pictures.
-  included_files = ["netlify/functions/fonts/**"]
+  included_files = ["netlify/functions/fonts/**", "netlify/functions/greenlane-data/**"]
 
 [functions."ingest-news"]
   schedule = "@daily"

@@ -1,0 +1,83 @@
+// Green Lane quick actions: login, checks + duty + XML, saved entries, memory of decisions, tariff search, job results.
+const { getStore, connectLambda } = require('@netlify/blobs');
+const gl = require('./greenlane-core');
+
+const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
+
+exports.handler = async (event) => {
+  if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: H, body: '' };
+  try { connectLambda(event); } catch (e) {}
+  const q = event.queryStringParameters || {};
+  const action = q.action;
+  try {
+    if (!(await gl.authed(event))) return out(401, { error: 'Wrong password' });
+    if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length });
+    const st = gl.store(getStore);
+    const body = event.body ? JSON.parse(event.body) : {};
+
+    if (action === 'job') return out(200, (await st.get('job/' + q.id)) || { status: 'waiting' });
+
+    if (action === 'prepare') return out(200, gl.prepare(body.draft || {}));
+    if (action === 'note') return out(200, { text: gl.note(body.draft || {}, Number(body.i) || 0) });
+
+    if (action === 'tariff') {
+      const s = String(q.q || '').toLowerCase().trim();
+      const T = gl.tariff(); const res = [];
+      const digits = s.replace(/[^0-9]/g, '');
+      for (const code of Object.keys(T)) {
+        const t = T[code];
+        if ((digits.length >= 4 && code.startsWith(digits)) || (!digits && s.length >= 3 && (t.desc || '').toLowerCase().includes(s))) res.push(gl.line(code));
+        if (res.length >= 60) break;
+      }
+      return out(200, { lines: res });
+    }
+
+    if (action === 'save') {
+      const e = body.entry || {}; e.id = e.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      e.updated = new Date().toISOString(); e.created = e.created || e.updated;
+      await st.set('entries/' + e.id, e);
+      return out(200, { ok: true, id: e.id });
+    }
+    if (action === 'list') {
+      const keys = await st.list('entries/');
+      const rows = [];
+      for (const k of keys.slice(-200)) {
+        const e = await st.get(k); if (!e) continue;
+        const inv = (e.draft && e.draft.invoice) || {};
+        rows.push({ id: e.id, updated: e.updated, status: e.status || 'draft', lane: e.lane || null, importer: inv.buyer && inv.buyer.name, supplier: inv.seller && inv.seller.name, invoice: inv.number, total: e.totalDue || null, changes: (e.customsChanges || []).length });
+      }
+      rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+      return out(200, { entries: rows });
+    }
+    if (action === 'get') return out(200, (await st.get('entries/' + q.id)) || { error: 'not found' });
+
+    // A broker confirms a line, or Customs changes one: remembered for next time.
+    if (action === 'decide') {
+      const { description, code, source, note } = body;
+      if (!gl.line(code)) return out(400, { error: 'Not an SVG tariff line: ' + code });
+      const k = gl.memKey(description); const prev = await st.get(k);
+      if (prev && prev.source === 'customs' && source !== 'customs') return out(200, { ok: true, kept: 'customs decision kept' });
+      await st.set(k, { description, code, source: source === 'customs' ? 'customs' : 'broker', note: note || '', at: new Date().toISOString(), history: [...((prev && prev.history) || []), prev ? { code: prev.code, source: prev.source, at: prev.at } : null].filter(Boolean).slice(-10) });
+      return out(200, { ok: true });
+    }
+    if (action === 'lane') {
+      const e = await st.get('entries/' + body.id); if (!e) return out(404, { error: 'not found' });
+      e.lane = body.lane || e.lane; e.status = body.status || e.status;
+      if (body.change) {
+        e.customsChanges = [...(e.customsChanges || []), { ...body.change, at: new Date().toISOString() }];
+        const l = ((e.draft || {}).invoice || {}).lines?.[body.change.i];
+        if (l && gl.line(body.change.code)) await st.set(gl.memKey(l.description), { description: l.description, code: body.change.code, source: 'customs', note: body.change.note || '', at: new Date().toISOString() });
+      }
+      e.updated = new Date().toISOString();
+      await st.set('entries/' + e.id, e);
+      return out(200, { ok: true });
+    }
+    if (action === 'stats') {
+      const keys = await st.list('entries/'); const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
+      for (const k of keys) { const e = await st.get(k); if (!e) continue; s.entries++; if (e.lane) s.lanes[e.lane] = (s.lanes[e.lane] || 0) + 1; s.lines += ((e.draft || {}).items || []).length; s.linesChanged += (e.customsChanges || []).length; }
+      return out(200, s);
+    }
+    return out(400, { error: 'unknown action' });
+  } catch (e) { return out(500, { error: e.message }); }
+};

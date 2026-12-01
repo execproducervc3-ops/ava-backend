@@ -1,0 +1,241 @@
+// Green Lane: digital customs broker for SVG (ASYCUDA World 4.4.0).
+// Shared by greenlane.js (quick actions) and greenlane-work-background.js (photo reading, classification).
+// Green Lane prepares entries; a registered broker/declarant reviews and lodges them in ASYCUDA.
+const path = require('path');
+const fs = require('fs');
+const { checkAuth } = require('./pal-core');
+const { assessEntry, assessItem, r2 } = require('./greenlane-calc');
+const { buildSadXml } = require('./greenlane-sad');
+
+const MODEL = 'claude-sonnet-5-5';
+
+// ------------------------------------------------------------------ tariff (SVG HS 2022 with rates, 7,147 lines)
+let TARIFF = null;
+function tariff() {
+  if (TARIFF) return TARIFF;
+  const candidates = [
+    path.join(__dirname, 'greenlane-data', 'svg-tariff-hs2022.json'),
+    path.join(process.env.LAMBDA_TASK_ROOT || '', 'netlify/functions/greenlane-data/svg-tariff-hs2022.json'),
+  ];
+  for (const p of candidates) { try { TARIFF = JSON.parse(fs.readFileSync(p, 'utf8')).lines; return TARIFF; } catch (e) {} }
+  throw new Error('tariff file missing');
+}
+function line(code) {
+  const t = tariff()[code];
+  if (!t) return null;
+  return { code, desc: t.desc || '', duty: t.import_duty ?? 0, excise: t.excise, surcharge: t.surcharge, csc: t.csc ?? 6, vat: t.vat ?? 16, epa: t.epa };
+}
+function linesUnder(hs6) { return Object.keys(tariff()).filter(k => k.startsWith(hs6)).map(line); }
+
+// ------------------------------------------------------------------ store (Netlify Blobs)
+function store(getStore) {
+  const st = getStore({ name: 'greenlane', consistency: 'strong' });
+  return {
+    get: k => st.get(k, { type: 'json' }).catch(() => null),
+    set: (k, v) => st.setJSON(k, v),
+    del: k => st.delete(k),
+    list: async p => (await st.list({ prefix: p })).blobs.map(b => b.key),
+  };
+}
+const memKey = (desc) => 'memory/' + String(desc || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 12).join('-').slice(0, 120);
+
+// ------------------------------------------------------------------ auth
+// Signed in with the AVA admin password, or a short-lived test pass (hash only; expires on its own).
+const TEST_PASSES = [{ hash: '$2a$10$qPtPDXE8p9DOMe53Wodw5OBDH6AyiRDaAT6lnIWOPMgzrVdc5blMq', until: '2026-12-08' }];
+async function authed(event) {
+  const pw = (event.headers && (event.headers['x-gl-pass'] || event.headers['X-GL-Pass'])) || '';
+  if (!pw) return false;
+  const bcrypt = require('bcryptjs');
+  for (const t of TEST_PASSES) if (new Date().toISOString().slice(0, 10) <= t.until && bcrypt.compareSync(pw, t.hash)) return true;
+  return checkAuth(pw);
+}
+
+// ------------------------------------------------------------------ Claude
+async function claude(system, content, { maxTokens = 4000, ms = 240000 } = {}) {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error('no ANTHROPIC_API_KEY');
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content }] }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || 'Claude error ' + r.status);
+    return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+  } finally { clearTimeout(t); }
+}
+function json(text) {
+  const s = text.indexOf('{'), e = text.lastIndexOf('}');
+  if (s < 0 || e < 0) throw new Error('reader gave no JSON');
+  return JSON.parse(text.slice(s, e + 1));
+}
+
+// ------------------------------------------------------------------ 1. read the documents
+const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing or unreadable, use null and add it to "uncertain". Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. Reply with ONE JSON object only, no prose.`;
+const READ_SHAPE = `{
+ "documents":[{"photo":1,"type":"invoice|awb|bl|permit|certificate|other","title":"..."}],
+ "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
+   "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
+   "subtotal":0,"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null},"total":0,"packages":"","gross_kg":null},
+ "transport":{"kind":"awb|bl|null","number":"","carrier":"","shipper":"","consignee":"","from":"","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
+ "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires":[""]}],
+ "uncertain":[{"field":"","reason":""}]
+}`;
+async function readDocuments(images) {
+  const content = [];
+  images.forEach((im, i) => {
+    content.push({ type: 'text', text: `Photo ${i + 1}${im.name ? ' (' + im.name + ')' : ''}:` });
+    if (im.mediaType === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.data } });
+    else content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType || 'image/jpeg', data: im.data } });
+  });
+  content.push({ type: 'text', text: `Read every photo. Combine them into this JSON shape (leave out sections with no document; several invoices -> use the first and note the rest in "uncertain"):\n${READ_SHAPE}` });
+  return json(await claude(READ_SYSTEM, content, { maxTokens: 6000 }));
+}
+
+// ------------------------------------------------------------------ 2. classify
+const CLASSIFY_A = `You are a customs classification specialist applying the WCO Harmonized System (HS 2022) and its General Rules of Interpretation. For each invoice line give the most likely HS 2022 six-digit subheading and a serious alternative where one exists. Use GRI 1 (heading texts and section/chapter notes) first, then GRI 3 and GRI 6. Supplier HS codes are hints only (often another country's national code). List the facts that would change the answer. Reply with JSON only.`;
+const CLASSIFY_B = `You are finishing tariff classification for St Vincent and the Grenadines. Each line comes with candidate SVG national tariff lines (11 digits = HS6 + 2 + 3 national digits) and their rates. Pick exactly one line from the candidates for each item, using the facts given (packaging, retail or not, material, use). Explain briefly with the heading and the deciding note or rule. Give confidence 0-1. Give one alternative line from the candidates (or null) where a reasonable officer could choose differently. Reply with JSON only.`;
+
+async function classify(items, getMemory) {
+  // memory first: decisions confirmed by a broker or by Customs win
+  const out = items.map(() => null);
+  const todo = [];
+  for (let i = 0; i < items.length; i++) {
+    const m = await getMemory(items[i].description);
+    if (m && m.code && line(m.code)) {
+      out[i] = { code: m.code, confidence: 1, source: m.source, reason: `${m.source === 'customs' ? 'Customs decided' : 'Broker confirmed'} this line for "${m.description}" on ${String(m.at).slice(0, 10)}.${m.note ? ' ' + m.note : ''}`, alternative: null, questions: [] };
+    } else todo.push(i);
+  }
+  if (!todo.length) return out;
+
+  const listA = todo.map((i, n) => ({ n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, quantity: items[i].quantity, unit_price: items[i].unit_price, hs_on_invoice: items[i].hs_on_invoice, supplier: items[i].supplier }));
+  const a = json(await claude(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(listA, null, 1)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","reason":"heading and rule","facts_needed":["..."]}]}` }], { maxTokens: 3000 }));
+
+  const listB = [];
+  for (const r of a.lines || []) {
+    const i = todo[r.n]; if (i === undefined) continue;
+    const cands = [...linesUnder(String(r.hs6 || '').slice(0, 6)), ...(r.alt_hs6 ? linesUnder(String(r.alt_hs6).slice(0, 6)) : [])];
+    listB.push({ n: r.n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, hs6_reason: r.reason, facts_needed: r.facts_needed, candidates: cands.map(c => ({ code: c.code, desc: c.desc, duty: c.duty, vat: c.vat })) });
+  }
+  const b = json(await claude(CLASSIFY_B, [{ type: 'text', text: `Items:\n${JSON.stringify(listB, null, 1)}\n\nJSON: {"lines":[{"n":0,"code":"###########","reason":"...","confidence":0.0,"alternative":"###########|null","alt_reason":"...","questions":["question for the broker if a fact is unknown"]}]}` }], { maxTokens: 4000 }));
+  for (const r of b.lines || []) {
+    const i = todo[r.n]; if (i === undefined) continue;
+    const ok = line(r.code);
+    const fallback = listB.find(x => x.n === r.n);
+    out[i] = ok ? { code: r.code, reason: r.reason, confidence: r.confidence, alternative: line(r.alternative || '') ? r.alternative : null, alt_reason: r.alt_reason, questions: r.questions || [], source: 'suggested' }
+      : { code: fallback && fallback.candidates[0] ? fallback.candidates[0].code : null, reason: 'No valid SVG line chosen; first candidate shown. Broker to choose.', confidence: 0.2, alternative: null, questions: [], source: 'suggested' };
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ 3. checks
+const num = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v));
+const same = (a, b) => String(a || '').toLowerCase().replace(/[^a-z0-9]/g, '') === String(b || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function checks(d) {
+  const out = []; const add = (level, msg) => out.push({ level, msg });
+  const inv = d.invoice || {}, t = d.transport || {}, lines = inv.lines || [];
+  if (!lines.length) add('stop', 'No invoice lines');
+  lines.forEach((l, i) => {
+    const q = num(l.quantity), p = num(l.unit_price), a = num(l.amount);
+    if (q !== null && p !== null && a !== null && Math.abs(r2(q * p) - a) > 0.01) add('stop', `Line ${i + 1}: ${q} × ${p} = ${r2(q * p)}, invoice says ${a}`);
+    if (a === null) add('stop', `Line ${i + 1}: no amount`);
+  });
+  const sub = r2(lines.reduce((s, l) => s + (num(l.amount) || 0), 0));
+  if (num(inv.subtotal) !== null && Math.abs(sub - num(inv.subtotal)) > 0.01) add('stop', `Lines add to ${sub.toFixed(2)}, invoice subtotal says ${num(inv.subtotal).toFixed(2)}`);
+  const ch = inv.charges || {};
+  const chSum = ['external_freight', 'internal_freight', 'insurance', 'other'].reduce((s, k) => s + (num(ch[k]) || 0), 0);
+  if (num(inv.total) !== null && Math.abs(r2(sub + chSum) - num(inv.total)) > 0.01) add('check', `Subtotal + charges = ${r2(sub + chSum).toFixed(2)}, invoice total says ${num(inv.total).toFixed(2)}`);
+  if (!t.number) add('check', 'No air waybill or bill of lading read');
+  else {
+    if (t.invoice_ref && inv.number && !same(t.invoice_ref, inv.number)) add('stop', `${t.kind === 'bl' ? 'B/L' : 'AWB'} quotes invoice ${t.invoice_ref}, not ${inv.number}`);
+    if (t.consignee && inv.buyer && inv.buyer.name && !same(t.consignee, inv.buyer.name)) add('check', `Consignee differs: invoice "${inv.buyer.name}" / transport "${t.consignee}"`);
+    if (num(t.gross_kg) !== null && num(inv.gross_kg) !== null && Math.abs(num(t.gross_kg) - num(inv.gross_kg)) > 1) add('check', `Gross weight: invoice ${inv.gross_kg} kg / transport ${t.gross_kg} kg`);
+  }
+  // costs by Incoterm
+  const term = String(inv.incoterm || '').toUpperCase();
+  const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: 0 };
+  if (['EXW', 'FCA', 'FOB', 'FAS'].includes(term)) {
+    if (!costs.externalFreight && num(t.freight)) { costs.externalFreight = num(t.freight); add('ok', `${term}: freight ${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`); }
+    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document`);
+  }
+  if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
+  if (d.overrides && num(d.overrides.insurance) !== null) { costs.insurance = num(d.overrides.insurance); add('ok', `Insurance set by broker: ${costs.insurance.toFixed(2)}`); }
+  if (!costs.insurance && !['CIF', 'CIP'].includes(term)) add('check', 'No insurance on any document: enter the amount, or the figure Customs applies when none is declared');
+  if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`);
+  // permits
+  for (const p of d.permits || []) {
+    if (p.importer && inv.buyer && !same(p.importer.split(',')[0], inv.buyer.name)) add('check', `Permit ${p.number}: importer "${p.importer}" vs consignee "${inv.buyer.name}"`);
+    else if (p.number) add('ok', `Permit ${p.number} names the importer`);
+    if (p.expires && inv.date && inv.date > p.expires) add('stop', `Permit ${p.number} expired ${p.expires}`);
+    if (p.issued && inv.date && inv.date < p.issued) add('check', `Invoice dated before permit ${p.number} was issued`);
+    for (const r of p.requires || []) if (r && !(d.documents || []).some(doc => doc.type === 'certificate')) add('stop', `Permit ${p.number} requires: ${r}`);
+  }
+  // restricted goods without a permit (plants, seeds, animals, meat, fish, firearms, medicines)
+  const restricted = [[/^0[1-4]|^0602|^0601|^1209|^0[6-8]/, 'plant/animal/food import permit'], [/^30/, 'pharmacy/medicine import approval'], [/^93/, 'firearms licence']];
+  (d.items || []).forEach((it, i) => {
+    for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`);
+    if (it.code && line(it.code) && line(it.code).excise) add('check', `Line ${i + 1}: excise line (${line(it.code).excise}) — confirm how excise is charged on this product`);
+    if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`);
+    if (it.questions && it.questions.length) add('check', `Line ${i + 1}: ${it.questions[0]}`);
+  });
+  return { checks: out, costs };
+}
+
+// ------------------------------------------------------------------ 4. build the entry, assess, XML, note
+function toEntry(d, costs) {
+  const inv = d.invoice || {}, t = d.transport || {};
+  const air = t.kind !== 'bl';
+  return {
+    office: d.office || (air ? { code: 'VCAIA', name: 'ARGYLE INTERNATIONAL AIRPORT' } : { code: d.seaOffice || 'VCKTN', name: 'KINGSTOWN' }),
+    type: 'IM', generalProcedure: '4', totalPackages: num(t.pieces) || undefined,
+    exporter: { name: inv.seller && inv.seller.name },
+    consignee: { code: d.consigneeCode, name: inv.buyer && inv.buyer.name },
+    declarant: { code: d.declarantCode, name: d.declarantName },
+    countries: { trading: inv.seller && inv.seller.country, export: { code: inv.seller && inv.seller.country } },
+    transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier },
+    currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
+    costs, billOfLading: t.number,
+    items: (inv.lines || []).map((l, i) => {
+      const it = (d.items || [])[i] || {}; const T = line(it.code) || {};
+      return {
+        hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: it.cpc || '4000', nationalProcedure: it.nationalProcedure || '000',
+        origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
+        price: num(l.amount) || 0, grossKg: num(l.net_kg) || undefined, netKg: num(l.net_kg) || undefined,
+        supUnits: { code: 'NMB', qty: num(l.quantity) || 0 },
+        dutyRate: (T.duty || 0) / 100, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
+        exciseRate: T.excise && T.excise >= 1 ? T.excise / 100 : undefined,
+      };
+    }),
+  };
+}
+
+function prepare(d) {
+  const { checks: c, costs } = checks(d);
+  const ready = (d.items || []).length === ((d.invoice || {}).lines || []).length && (d.items || []).every(it => it.code && line(it.code));
+  if (!ready || !num(d.exchangeRate)) return { checks: c, costs, ready: false };
+  const entry = toEntry(d, costs);
+  const { xml, assessment } = buildSadXml(entry);
+  // what-if for each alternative
+  assessment.items.forEach((it, i) => {
+    const alt = (d.items[i] || {}).alternative; const T = alt && line(alt);
+    if (T) { const b = assessItem(entry, { ...it, dutyRate: T.duty / 100, vatRate: (T.vat ?? 16) / 100, cscRate: (T.csc ?? 6) / 100, costsXCD: it.assessment.costsXCD }); it.altTotal = b.total; it.altCode = alt; }
+  });
+  return { checks: c, costs, ready: true, assessment, xml, stops: c.filter(x => x.level === 'stop').length };
+}
+
+function note(d, i) {
+  const l = ((d.invoice || {}).lines || [])[i] || {}; const it = (d.items || [])[i] || {}; const T = line(it.code) || {}; const A = it.alternative && line(it.alternative);
+  return [
+    'TARIFF CLASSIFICATION NOTE (prepared with Green Lane)',
+    `Goods: ${l.description}`, `Origin: ${l.origin || '-'}   Quantity: ${l.quantity} ${l.unit || ''}`,
+    `Declared line: ${it.code} — ${T.desc} (duty ${T.duty}%, CSC ${T.csc}%, VAT ${T.vat}%)`,
+    `Reasoning: ${it.reason || '-'}`,
+    A ? `Alternative considered: ${it.alternative} — ${A.desc} (duty ${A.duty}%). ${it.alt_reason || ''}` : '',
+    'Basis: WCO Harmonized System 2022, General Rules of Interpretation, and the SVG Customs HS 2022 tariff with rates.',
+  ].filter(Boolean).join('\n');
+}
+
+module.exports = { MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classify, checks, prepare, note, r2 };

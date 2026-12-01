@@ -1,0 +1,82 @@
+// SVG customs duty calculator, matched to ASYCUDA World 4.4.0 (UAT, Nov 2026).
+//
+// Confirmed against a real UAT entry (paint, HS 32091010, CPC 4000 000):
+//   customs value (XCD) = item price x exchange rate + item's share of freight/insurance/other costs
+//   ICD  = duty rate (from tariff) x customs value
+//   CSC  = 6% x customs value
+//   VAT  = 16% x (customs value + ICD + CSC + excise)
+//   -> 2,248.42 value, 337.26 + 134.91 + 435.29 = 907.46 XCD, exactly as ASYCUDA assessed it.
+//
+// Rates change (budget measures, VAT reviews): keep them in RATES, never inline.
+
+const RATES = {
+  CSC: 0.06,  // Customs Service Charge, on customs value
+  VAT: 0.16,  // on value + duty + CSC (+ excise)
+};
+
+const r2 = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
+
+// General-segment costs (in invoice currency) are spread over items by each
+// item's share of the total invoice, then converted to XCD.
+const COST_KEYS = ['externalFreight', 'internalFreight', 'insurance', 'otherCost', 'deduction'];
+
+function allocateCosts(entry, item) {
+  // An item can carry its own XCD cost lines (as ASYCUDA shows them in box 44);
+  // otherwise its share of the general costs is worked out here.
+  if (item.costsXCD) return COST_KEYS.map((k) => r2(item.costsXCD[k] || 0));
+  const total = entry.invoiceTotal || entry.items.reduce((s, it) => s + it.price, 0);
+  const share = total ? item.price / total : 0;
+  const g = entry.costs || {};
+  return COST_KEYS.map((k) => r2((g[k] || 0) * share * entry.exchangeRate));
+}
+
+function assessItem(entry, item) {
+  const rate = entry.exchangeRate;
+  const priceXCD = r2(item.price * rate);
+  const [ef, inf, ins, oth, ded] = allocateCosts(entry, item);
+  const value = r2(priceXCD + ef + inf + ins + oth - ded);
+
+  const taxes = [];
+  const icd = r2(value * (item.dutyRate || 0));
+  taxes.push({ type: 'ICD', base: value, rate: (item.dutyRate || 0) * 100, amount: icd });
+
+  let excise = 0;
+  if (item.exciseRate) {
+    // Excise base varies by product in practice; confirm per tariff line before relying on it.
+    excise = r2((value + icd) * item.exciseRate);
+    taxes.push({ type: 'EXC', base: r2(value + icd), rate: item.exciseRate * 100, amount: excise });
+  }
+
+  const cscRate = item.cscExempt ? 0 : (item.cscRate ?? RATES.CSC);
+  const csc = r2(value * cscRate);
+  taxes.push({ type: 'CSC', base: value, rate: cscRate * 100, amount: csc });
+
+  const vatBase = r2(value + icd + csc + excise);
+  const vatRate = item.vatExempt ? 0 : (item.vatRate ?? RATES.VAT);
+  const vat = r2(vatBase * vatRate);
+  taxes.push({ type: 'VAT', base: vatBase, rate: vatRate * 100, amount: vat });
+
+  const total = r2(taxes.reduce((s, t) => s + t.amount, 0));
+  return {
+    priceXCD,
+    costsXCD: { externalFreight: ef, internalFreight: inf, insurance: ins, otherCost: oth, deduction: ded },
+    valuationFormula: `${ef.toFixed(2)}+${inf.toFixed(2)}+${ins.toFixed(2)}+${oth.toFixed(2)}-${ded.toFixed(2)}`,
+    customsValue: value,
+    taxes,
+    total,
+  };
+}
+
+function assessEntry(entry) {
+  const items = entry.items.map((it) => ({ ...it, assessment: assessItem(entry, it) }));
+  const byType = {};
+  for (const it of items) for (const t of it.assessment.taxes) byType[t.type] = r2((byType[t.type] || 0) + t.amount);
+  return {
+    items,
+    totals: byType,
+    totalDue: r2(items.reduce((s, it) => s + it.assessment.total, 0)),
+    currency: 'XCD',
+  };
+}
+
+module.exports = { RATES, assessItem, assessEntry, allocateCosts, r2 };

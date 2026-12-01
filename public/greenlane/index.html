@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Green Lane · customs entries</title>
+<style>
+:root{--g:#0b6b4c;--g2:#0f8a62;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--bg:#f5f8f6;--red:#b42318;--redl:#fdecea;--amb:#a15c00;--ambl:#fff4e0;--card:#fff}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header b{font-size:18px;letter-spacing:-.3px}header .dot{width:12px;height:12px;border-radius:50%;background:#7be3b0;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+header nav{margin-left:auto;display:flex;gap:6px}header nav button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}
+header nav button.on{background:#fff;color:var(--g)}
+main{max-width:1100px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}h2 .n{background:var(--g);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
+button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:650}.btn:disabled{opacity:.5}
+.btn.sec{background:#fff;color:var(--g);border:1px solid var(--g)}.btn.sm{padding:6px 10px;font-size:13px}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%;background:#fff;color:var(--ink)}
+input.unc{background:var(--ambl);border-color:#e3b25e}
+label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.thumbs img{width:86px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}th{font-size:12px;color:var(--mut);font-weight:600}
+td input{padding:5px 6px}.r{text-align:right}
+.msg{padding:7px 10px;border-radius:8px;margin:5px 0;font-size:14px}.stop{background:var(--redl);color:var(--red)}.check{background:var(--ambl);color:var(--amb)}.ok{background:var(--gl);color:var(--g)}
+.cls{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}.cls .code{font:700 15px ui-monospace,Menlo,monospace}.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:20px}
+.hi{background:var(--gl);color:var(--g)}.mid{background:var(--ambl);color:var(--amb)}.lo{background:var(--redl);color:var(--red)}.mem{background:#e8eefc;color:#2446a8}
+.muted{color:var(--mut);font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}
+.total{font:800 26px/1.1 -apple-system,Inter,sans-serif;color:var(--g)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--g);border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+#zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:20}#zoom img{max-width:96vw;max-height:94vh}
+.hide{display:none}.lane{border-radius:20px;padding:3px 9px;font-weight:700;font-size:12px}.lane.green{background:#dff5e8;color:#0b6b4c}.lane.yellow{background:#fff4c2;color:#7a5c00}.lane.red{background:#fde0de;color:#b42318}.lane.blue{background:#e2ecff;color:#2446a8}
+.pick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}.pick div{padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer}.pick div:hover{background:var(--gl)}
+@media(max-width:700px){.lines-table th:nth-child(3),.lines-table td:nth-child(3){display:none}}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tList">Entries</button></nav></header>
+<main>
+<section id="login" class="card" style="max-width:380px;margin:40px auto">
+  <h2>Sign in</h2><p class="muted">Use the AVA admin password.</p>
+  <input type="password" id="pw" placeholder="Password" autocomplete="current-password"><div style="height:10px"></div>
+  <button class="btn" id="go">Sign in</button><p id="loginMsg" class="muted"></p>
+</section>
+
+<section id="new" class="hide">
+  <div class="card">
+    <h2><span class="n">1</span>Documents</h2>
+    <p class="muted">Photograph or upload the invoice, air waybill or bill of lading, and any permits or certificates.</p>
+    <div class="row"><input type="file" id="files" accept="image/*,application/pdf" multiple style="max-width:340px"><button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="reset">Start a new entry</button></div>
+    <div class="thumbs" id="thumbs"></div>
+  </div>
+
+  <div class="card hide" id="review">
+    <h2><span class="n">2</span>Check what was read</h2>
+    <p class="muted">Highlighted fields were hard to read. Every field can be corrected.</p>
+    <div id="unc"></div>
+    <div class="grid" id="hdr"></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Transport document</h3><div class="grid" id="trn"></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Charges on the invoice (invoice currency)</h3><div class="grid" id="chg"></div>
+    <h3 style="font-size:14px;margin:16px 0 6px">Invoice lines</h3>
+    <div style="overflow:auto"><table class="lines-table"><thead><tr><th>#</th><th>Description</th><th>Origin</th><th class="r">Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody id="lines"></tbody></table></div>
+    <div class="row" style="margin-top:8px"><button class="btn sec sm" id="addLine">Add line</button></div>
+    <div id="permits"></div>
+  </div>
+
+  <div class="card hide" id="classify">
+    <h2><span class="n">3</span>Tariff lines</h2>
+    <div class="row"><button class="btn" id="doCls">Suggest tariff lines</button><span id="clsState" class="muted"></span></div>
+    <div id="clsOut"></div>
+  </div>
+
+  <div class="card hide" id="quote">
+    <h2><span class="n">4</span>Checks and duty</h2>
+    <div id="checks"></div>
+    <div id="assess"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="dlXml" disabled>Download entry file (XML)</button>
+      <button class="btn sec" id="dlNote" disabled>Classification notes</button>
+      <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button>
+      <span class="sp"></span><button class="btn sec" id="save">Save entry</button><span id="saveState" class="muted"></span>
+    </div>
+    <p class="muted">The broker opens the file in ASYCUDA World (Detailed Declaration → Import XML File), reviews it and submits it under their own account.</p>
+  </div>
+</section>
+
+<section id="list" class="hide">
+  <div class="card"><div class="row"><h2 style="margin:0">Entries</h2><span class="sp"></span><span id="stats" class="muted"></span><button class="btn sec sm" id="refresh">Refresh</button></div>
+  <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Importer</th><th>Supplier / invoice</th><th class="r">Duty</th><th>Status</th><th>Lane</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="card hide" id="after">
+    <h2>After lodging</h2><p class="muted" id="afterWho"></p>
+    <div class="grid">
+      <div><label>Status</label><select id="aStatus"><option value="draft">Draft</option><option value="lodged">Lodged in ASYCUDA</option><option value="assessed">Assessed</option><option value="paid">Paid</option><option value="released">Released</option></select></div>
+      <div><label>Lane</label><select id="aLane"><option value="">—</option><option value="green">Green</option><option value="yellow">Yellow</option><option value="red">Red</option><option value="blue">Blue</option></select></div>
+    </div>
+    <h3 style="font-size:14px;margin:14px 0 6px">Customs changed a tariff line?</h3>
+    <div class="grid"><div><label>Line number</label><input id="cLine" type="number" min="1"></div><div><label>New SVG line (11 digits)</label><input id="cCode" placeholder="e.g. 71179000000"></div><div><label>Officer's reason (optional)</label><input id="cNote"></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="aSave">Save</button><button class="btn sec" id="aOpen">Open in editor</button><span id="aMsg" class="muted"></span></div>
+  </div>
+</section>
+</main>
+<div id="zoom"><img alt=""></div>
+
+<script>
+const API = '/.netlify/functions/greenlane', BG = '/.netlify/functions/greenlane-work-background';
+const $ = s => document.querySelector(s);
+let PW = sessionStorage.getItem('glpw') || '';
+let S = { id: null, photos: [], draft: null, uncertain: [], prep: null };
+
+async function api(action, body, q = '') {
+  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-gl-pass': PW }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status }));
+  if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+  return j;
+}
+async function job(kind, payload, stateEl) {
+  const id = 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  await fetch(BG, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-gl-pass': PW }, body: JSON.stringify({ job: id, kind, ...payload }) });
+  const t0 = Date.now();
+  for (;;) {
+    await new Promise(r => setTimeout(r, 2500));
+    const j = await api('job', null, '&id=' + id);
+    if (stateEl) stateEl.innerHTML = `<span class="spin"></span> ${j.status === 'working' ? 'Working' : 'Queued'}… ${Math.round((Date.now() - t0) / 1000)}s`;
+    if (j.status === 'done') return j.result;
+    if (j.status === 'error') throw new Error(j.error);
+    if (Date.now() - t0 > 600000) throw new Error('took too long');
+  }
+}
+
+// ---------- login
+async function login() {
+  PW = $('#pw').value || PW;
+  try { const j = await api('login'); sessionStorage.setItem('glpw', PW); $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); show('new'); $('#loginMsg').textContent = ''; }
+  catch (e) { $('#loginMsg').textContent = e.message; }
+}
+$('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
+if (PW) login();
+function show(w) { for (const s of ['new', 'list']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); if (w === 'list') loadList(); }
+$('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list');
+
+// ---------- photos
+function shrink(file) {
+  return new Promise((res, rej) => {
+    if (file.type === 'application/pdf') { const fr = new FileReader(); fr.onload = () => res({ name: file.name, mediaType: 'application/pdf', data: fr.result.split(',')[1], url: null }); fr.readAsDataURL(file); return; }
+    const img = new Image(); img.onload = () => {
+      const m = 1800, k = Math.min(1, m / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const url = c.toDataURL('image/jpeg', 0.85); res({ name: file.name, mediaType: 'image/jpeg', data: url.split(',')[1], url });
+    }; img.onerror = rej; img.src = URL.createObjectURL(file);
+  });
+}
+$('#files').onchange = async e => {
+  const fs = [...e.target.files]; for (const f of fs) S.photos.push(await shrink(f));
+  drawThumbs(); $('#read').disabled = !S.photos.length;
+};
+function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => p.url ? `<img src="${p.url}" data-i="${i}" title="Photo ${i + 1}">` : `<div class="cls">PDF ${i + 1}</div>`).join(''); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
+$('#zoom').onclick = () => $('#zoom').style.display = 'none';
+$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; S = { id: null, photos: [], draft: null, uncertain: [], prep: null }; $('#files').value = ''; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
+
+$('#read').onclick = async () => {
+  $('#read').disabled = true;
+  try {
+    const images = S.photos.map(p => ({ name: p.name, mediaType: p.mediaType, data: p.data }));
+    const r = await job('read', { images }, $('#readState'));
+    const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
+    S.draft = { invoice: inv, transport: r.transport || {}, permits: r.permits || [], documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
+    S.uncertain = r.uncertain || [];
+    $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
+    renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); refresh();
+  } catch (e) { $('#readState').textContent = 'Problem: ' + e.message; }
+  $('#read').disabled = false;
+};
+
+// ---------- review form
+const isUnc = f => S.uncertain.some(u => String(u.field || '').toLowerCase().includes(f.toLowerCase()));
+function field(obj, key, lbl, path, type = 'text') {
+  const v = obj[key] ?? ''; return `<div><label>${lbl}</label><input data-p="${path}" type="${type}" value="${String(v).replace(/"/g, '&quot;')}" class="${isUnc(key) ? 'unc' : ''}"></div>`;
+}
+function renderReview() {
+  const d = S.draft, inv = d.invoice, t = d.transport;
+  $('#review').classList.remove('hide');
+  $('#unc').innerHTML = S.uncertain.map(u => `<div class="msg check">Hard to read: <b>${u.field}</b> — ${u.reason || ''}</div>`).join('');
+  $('#hdr').innerHTML = [field(inv, 'number', 'Invoice no.', 'invoice.number'), field(inv, 'date', 'Invoice date', 'invoice.date'), field(inv, 'currency', 'Currency', 'invoice.currency'),
+    field(inv, 'incoterm', 'Terms (Incoterm)', 'invoice.incoterm'), field(inv.seller, 'name', 'Supplier', 'invoice.seller.name'), field(inv.seller, 'country', 'Supplier country (2 letters)', 'invoice.seller.country'),
+    field(inv.buyer, 'name', 'Importer / consignee', 'invoice.buyer.name'), field(d, 'consigneeCode', 'Consignee code (e.g. G0001131)', 'consigneeCode'),
+    field(d, 'exchangeRate', 'Exchange rate to EC$', 'exchangeRate', 'number'), field(d, 'declarantName', 'Broker / declarant', 'declarantName'), field(d, 'declarantCode', 'Declarant code', 'declarantCode'),
+    field(inv, 'subtotal', 'Invoice subtotal', 'invoice.subtotal', 'number'), field(inv, 'total', 'Invoice total', 'invoice.total', 'number')].join('');
+  $('#trn').innerHTML = [`<div><label>Type</label><select data-p="transport.kind"><option value="awb" ${t.kind !== 'bl' ? 'selected' : ''}>Air waybill</option><option value="bl" ${t.kind === 'bl' ? 'selected' : ''}>Bill of lading</option></select></div>`,
+    field(t, 'number', 'Number', 'transport.number'), field(t, 'carrier', 'Carrier', 'transport.carrier'), field(t, 'consignee', 'Consignee on document', 'transport.consignee'),
+    field(t, 'pieces', 'Pieces', 'transport.pieces', 'number'), field(t, 'gross_kg', 'Gross kg', 'transport.gross_kg', 'number'), field(t, 'freight', 'Freight on document', 'transport.freight', 'number'),
+    field(t, 'insurance', 'Insurance on document', 'transport.insurance', 'number'), field(t, 'freight_terms', 'Prepaid / collect', 'transport.freight_terms'), field(t, 'invoice_ref', 'Invoice quoted', 'transport.invoice_ref')].join('');
+  const c = inv.charges;
+  $('#chg').innerHTML = [field(c, 'external_freight', 'Freight to St Vincent', 'invoice.charges.external_freight', 'number'), field(c, 'internal_freight', 'Inland freight (abroad)', 'invoice.charges.internal_freight', 'number'),
+    field(c, 'insurance', 'Insurance', 'invoice.charges.insurance', 'number'), field(c, 'other', c.other_label || 'Other costs', 'invoice.charges.other', 'number'),
+    field(d.overrides, 'insurance', 'Insurance set by broker (if none shown)', 'overrides.insurance', 'number')].join('');
+  renderLines();
+  $('#permits').innerHTML = (d.permits || []).length ? '<h3 style="font-size:14px;margin:16px 0 6px">Permits</h3>' + d.permits.map(p => `<div class="msg ok"><b>${p.type || 'Permit'} ${p.number || ''}</b> · ${p.authority || ''} · valid ${p.issued || '?'} to ${p.expires || '?'}${(p.requires || []).length ? '<br>Requires: ' + p.requires.join('; ') : ''}</div>`).join('') : '';
+  $('#review').querySelectorAll('[data-p]').forEach(el => el.onchange = () => { set(el.dataset.p, el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value); refresh(); });
+}
+function renderLines() {
+  const L = S.draft.invoice.lines;
+  $('#lines').innerHTML = L.map((l, i) => `<tr><td>${i + 1}</td><td><input data-l="${i}.description" value="${(l.description || '').replace(/"/g, '&quot;')}"></td><td style="width:62px"><input data-l="${i}.origin" value="${l.origin || ''}"></td>
+    <td class="r" style="width:80px"><input data-l="${i}.quantity" type="number" value="${l.quantity ?? ''}"></td><td style="width:70px"><input data-l="${i}.unit" value="${l.unit || ''}"></td>
+    <td class="r" style="width:100px"><input data-l="${i}.unit_price" type="number" value="${l.unit_price ?? ''}"></td><td class="r" style="width:110px"><input data-l="${i}.amount" type="number" value="${l.amount ?? ''}"></td></tr>`).join('');
+  $('#lines').querySelectorAll('[data-l]').forEach(el => el.onchange = () => { const [i, k] = el.dataset.l.split('.'); L[i][k] = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value; refresh(); });
+}
+$('#addLine').onclick = () => { S.draft.invoice.lines.push({ description: '', origin: '', quantity: null, unit: '', unit_price: null, amount: null }); renderLines(); };
+function set(p, v) { const ks = p.split('.'); let o = S.draft; for (const k of ks.slice(0, -1)) o = o[k] = o[k] || {}; o[ks.at(-1)] = v; }
+
+// ---------- classification
+$('#doCls').onclick = async () => {
+  const inv = S.draft.invoice; $('#doCls').disabled = true;
+  try {
+    const items = inv.lines.map(l => ({ description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: inv.seller.name }));
+    const res = await job('classify', { items }, $('#clsState'));
+    S.draft.items = res.map(r => r || { code: null, confidence: 0, reason: 'No suggestion', source: 'suggested' });
+    $('#clsState').textContent = ''; renderCls(); refresh();
+  } catch (e) { $('#clsState').textContent = 'Problem: ' + e.message; }
+  $('#doCls').disabled = false;
+};
+const conf = it => it.source === 'customs' || it.source === 'broker' ? `<span class="badge mem">${it.source === 'customs' ? 'Customs decision' : 'Broker confirmed'}</span>` : `<span class="badge ${it.confidence >= 0.85 ? 'hi' : it.confidence >= 0.6 ? 'mid' : 'lo'}">${Math.round((it.confidence || 0) * 100)}% sure</span>`;
+function renderCls() {
+  const L = S.draft.invoice.lines, A = (S.prep && S.prep.assessment) ? S.prep.assessment.items : [];
+  $('#clsOut').innerHTML = S.draft.items.map((it, i) => {
+    const a = A[i] && A[i].assessment; const alt = A[i] && A[i].altTotal !== undefined ? A[i].altTotal - a.total : null;
+    return `<div class="cls"><div class="row"><b>${i + 1}. ${L[i] ? L[i].description : ''}</b><span class="sp"></span>${conf(it)}</div>
+      <div class="row" style="margin-top:4px"><span class="code">${it.code || '—'}</span><span class="muted" data-desc="${i}"></span></div>
+      <div class="muted" style="margin-top:4px">${it.reason || ''}</div>
+      ${it.alternative ? `<div class="msg check">Alternative: <b>${it.alternative}</b>${alt !== null ? ` — would change this line by ${alt >= 0 ? '+' : ''}EC$${alt.toFixed(2)}` : ''}. ${it.alt_reason || ''} <button class="btn sec sm" data-alt="${i}">Use it</button></div>` : ''}
+      ${(it.questions || []).map(q => `<div class="msg check">Question: ${q}</div>`).join('')}
+      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><span class="muted" id="cm${i}"></span></div>
+      <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div></div>`;
+  }).join('');
+  S.draft.items.forEach((it, i) => it.code && api('tariff', null, '&q=' + it.code).then(r => { const t = r.lines[0]; const el = document.querySelector(`[data-desc="${i}"]`); if (t && el) el.textContent = `${t.desc} · duty ${t.duty}% · CSC ${t.csc}% · VAT ${t.vat}%`; }).catch(() => {}));
+  $('#clsOut').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const i = +b.dataset.ok, it = S.draft.items[i];
+    try { await api('decide', { description: L[i].description, code: it.code, source: 'broker' }); it.source = it.source === 'customs' ? 'customs' : 'broker'; it.confidence = 1; $('#cm' + i).textContent = 'Saved for next time'; renderCls(); refresh(); } catch (e) { $('#cm' + i).textContent = e.message; } });
+  $('#clsOut').querySelectorAll('[data-alt]').forEach(b => b.onclick = () => { const it = S.draft.items[+b.dataset.alt]; [it.code, it.alternative] = [it.alternative, it.code]; it.confidence = 0.6; it.source = 'suggested'; renderCls(); refresh(); });
+  $('#clsOut').querySelectorAll('[data-chg]').forEach(b => b.onclick = () => $('#pk' + b.dataset.chg).classList.toggle('hide'));
+  $('#clsOut').querySelectorAll('[data-q]').forEach(inp => { let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { const i = inp.dataset.q; const r = await api('tariff', null, '&q=' + encodeURIComponent(inp.value));
+    $('#pl' + i).innerHTML = r.lines.map(t => `<div data-code="${t.code}"><b>${t.code}</b> ${t.desc} · ${t.duty}%</div>`).join('') || '<div class="muted">Nothing found</div>';
+    $('#pl' + i).querySelectorAll('[data-code]').forEach(dv => dv.onclick = () => { const it = S.draft.items[i]; it.alternative = it.code; it.code = dv.dataset.code; it.reason = 'Chosen by the broker.'; it.confidence = 1; it.source = 'suggested'; renderCls(); refresh(); }); }, 300); }; });
+}
+
+// ---------- checks, duty, XML
+let refT;
+function refresh() { clearTimeout(refT); refT = setTimeout(doPrep, 350); }
+async function doPrep() {
+  if (!S.draft) return;
+  try {
+    S.prep = await api('prepare', { draft: S.draft });
+    const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
+    $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}</div>`).join('') || '<div class="msg ok">✓ All checks passed</div>';
+    if (p.ready) {
+      const a = p.assessment;
+      $('#assess').innerHTML = `<div style="overflow:auto;margin-top:10px"><table><thead><tr><th>#</th><th>SVG line</th><th class="r">Value EC$</th><th class="r">Duty</th><th class="r">CSC</th><th class="r">VAT</th><th class="r">Line total</th></tr></thead><tbody>${a.items.map((it, i) => { const s = it.assessment, t = Object.fromEntries(s.taxes.map(x => [x.type, x]));
+        return `<tr><td>${i + 1}</td><td>${it.svgLine || (it.hs + (it.hsPrecision || ''))}<div class="muted">${(t.ICD.rate)}% duty${t.VAT.rate === 0 ? ' · 0% VAT' : ''}${t.EXC ? ' · excise' : ''}</div></td><td class="r">${s.customsValue.toFixed(2)}</td><td class="r">${t.ICD.amount.toFixed(2)}</td><td class="r">${t.CSC.amount.toFixed(2)}</td><td class="r">${(t.VAT.amount + (t.EXC ? t.EXC.amount : 0)).toFixed(2)}</td><td class="r"><b>${s.total.toFixed(2)}</b></td></tr>`; }).join('')}</tbody></table></div>
+        <div class="row" style="margin-top:10px"><span class="muted">Estimated total to pay Customs</span><span class="sp"></span><span class="total">EC$${a.totalDue.toFixed(2)}</span></div>
+        <div class="muted">Duty ${(a.totals.ICD || 0).toFixed(2)} · CSC ${(a.totals.CSC || 0).toFixed(2)} · VAT ${(a.totals.VAT || 0).toFixed(2)}${a.totals.EXC ? ' · Excise ' + a.totals.EXC.toFixed(2) : ''}. ASYCUDA's assessment is the official figure.</div>`;
+      if (S.draft.items.length) renderClsAlts();
+    } else $('#assess').innerHTML = '<p class="muted">Duty appears once every line has an SVG tariff line and the exchange rate is set.</p>';
+    for (const b of ['dlXml', 'dlNote', 'copyQuote']) $('#' + b).disabled = !p.ready;
+    $('#dlXml').title = p.stops ? 'There are stops to resolve first' : '';
+  } catch (e) { $('#checks').innerHTML = `<div class="msg stop">${e.message}</div>`; }
+}
+function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { if (A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; const box = $('#clsOut').children[i]; const m = box && box.querySelector('.msg.check'); if (m && !m.dataset.done) { m.dataset.done = 1; m.innerHTML = m.innerHTML.replace(/<\/b>(\.| —)/, `</b> — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}.`); } } }); }
+function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.xml`, S.prep.xml, 'application/xml'); };
+$('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
+$('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
+  const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
+  await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
+$('#save').onclick = async () => { try { const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null, status: 'draft' } }); S.id = r.id; $('#saveState').textContent = 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
+
+// ---------- entries
+let CUR = null;
+async function loadList() {
+  const [r, s] = await Promise.all([api('list'), api('stats').catch(() => null)]);
+  if (s) $('#stats').textContent = `${s.entries} entries · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
+  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td><button class="btn sec sm" data-open="${e.id}">Open</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
+  $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { CUR = await api('get', null, '&id=' + b.dataset.open); $('#after').classList.remove('hide'); $('#afterWho').textContent = `${(CUR.draft.invoice.buyer || {}).name || ''} · invoice ${CUR.draft.invoice.number || ''}`; $('#aStatus').value = CUR.status || 'draft'; $('#aLane').value = CUR.lane || ''; $('#aMsg').textContent = ''; });
+}
+$('#refresh').onclick = loadList;
+$('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStatus').value, lane: $('#aLane').value || null };
+  if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
+  try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
+$('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, uncertain: [], prep: null }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
+</script>
+</body>
+</html>
