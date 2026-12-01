@@ -120,7 +120,7 @@ td input{padding:5px 6px}.r{text-align:right}
 const API = '/.netlify/functions/greenlane', BG = '/.netlify/functions/greenlane-work-background';
 const $ = s => document.querySelector(s);
 let PW = sessionStorage.getItem('glpw') || '';
-let S = { id: null, photos: [], draft: null, uncertain: [], prep: null };
+let S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
 
 async function api(action, body, q = '') {
   const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'x-gl-pass': PW }, body: body ? JSON.stringify(body) : undefined });
@@ -130,7 +130,7 @@ async function api(action, body, q = '') {
 }
 // Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
 // Manifest or bill-of-lading XML (ASYCUDA Awmds / Awbolds, as carriers and consolidators send Customs): one entry per waybill.
-S.manifestBols = [];
+const BOLS = () => (S.manifestBols = S.manifestBols || []);
 function readManifestXml(f) {
   const rd = new FileReader();
   rd.onload = () => {
@@ -150,7 +150,7 @@ function readManifestXml(f) {
     }).filter(b => b.bol_reference);
     if (x.getElementsByTagName('Awamend').length) { alert(`${f.name} is a manifest amendment (changes to a registered manifest), not a manifest. Upload the manifest or bill-of-lading XML, or a photo of the ASYCUDA waybill.`); return; }
     if (x.getElementsByTagName('parsererror').length || !bols.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
-    S.manifestBols = S.manifestBols.concat(bols);
+    S.manifestBols = BOLS().concat(bols);
     $('#readState').textContent = `Manifest XML: ${bols.length} waybill(s) from ${f.name}.`;
     if (S.draft) { const m = pickManifest(S.draft.transport, S.draft.invoice); if (m) { S.draft.manifest = m; renderReview(); refresh(); } else renderReview(); }
   };
@@ -159,7 +159,8 @@ function readManifestXml(f) {
 // the waybill in an uploaded manifest that belongs to this shipment: same waybill number, else same consignee
 function pickManifest(t, inv) {
   const key = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), n = key(t && t.number), who = key(inv && inv.buyer && inv.buyer.name);
-  return S.manifestBols.find(b => n && (key(b.bol_reference) === n || n.endsWith(key(b.bol_reference)) || key(b.bol_reference).endsWith(n))) || (who ? S.manifestBols.find(b => key(b.consignee).includes(who.slice(0, 10))) : null) || null;
+  const L = BOLS();
+  return L.find(b => n && (key(b.bol_reference) === n || n.endsWith(key(b.bol_reference)) || key(b.bol_reference).endsWith(n))) || (who ? L.find(b => key(b.consignee).includes(who.slice(0, 10))) : null) || null;
 }
 function merge(reads) {
   const m = { invoice: null, transport: null, manifest: null, permits: [], documents: [], uncertain: [] };
@@ -234,7 +235,7 @@ $('#files').onchange = addFiles; $('#camera').onchange = addFiles;
 function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${p.name}</div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
   $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
-$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
+$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
 
 $('#read').onclick = async () => {
   $('#read').disabled = true;
@@ -275,8 +276,8 @@ function renderReview() {
   $('#mfn').innerHTML = [field(mf, 'manifest_ref', 'Manifest reference (e.g. 2026 38)', 'manifest.manifest_ref'), field(mf, 'bol_reference', 'Waybill / B-L on the manifest (box 40)', 'manifest.bol_reference'),
     field(mf, 'packages', 'Packages manifested', 'manifest.packages', 'number'), field(mf, 'package_code', 'Package code (PX, CT, BX…)', 'manifest.package_code'), field(mf, 'gross_kg', 'Gross kg manifested', 'manifest.gross_kg', 'number'),
     field(mf, 'marks', 'Marks', 'manifest.marks'), field(mf, 'location_code', 'Location of goods (box 30)', 'manifest.location_code'), field(mf, 'departure_code', 'Place of loading (UN/LOCODE)', 'manifest.departure_code'), field(mf, 'consignee', 'Consignee on the manifest', 'manifest.consignee')].join('')
-    + (S.manifestBols.length > 1 ? `<div><label>Waybill from the manifest XML</label><select id="mfPick"><option value="">—</option>${S.manifestBols.map((b, k) => `<option value="${k}" ${b.bol_reference === mf.bol_reference ? 'selected' : ''}>${b.bol_reference} · ${b.consignee || ''} · ${b.packages || '?'} ${b.package_code || ''}</option>`).join('')}</select></div>` : '');
-  const pk = document.getElementById('mfPick'); if (pk) pk.onchange = () => { if (pk.value !== '') { d.manifest = { ...S.manifestBols[+pk.value] }; renderReview(); refresh(); } };
+    + (BOLS().length > 1 ? `<div><label>Waybill from the manifest XML</label><select id="mfPick"><option value="">—</option>${BOLS().map((b, k) => `<option value="${k}" ${b.bol_reference === mf.bol_reference ? 'selected' : ''}>${b.bol_reference} · ${b.consignee || ''} · ${b.packages || '?'} ${b.package_code || ''}</option>`).join('')}</select></div>` : '');
+  const pk = document.getElementById('mfPick'); if (pk) pk.onchange = () => { if (pk.value !== '') { d.manifest = { ...BOLS()[+pk.value] }; renderReview(); refresh(); } };
   const c = inv.charges;
   $('#chg').innerHTML = [field(c, 'external_freight', 'Freight to St Vincent', 'invoice.charges.external_freight', 'number'), field(c, 'internal_freight', 'Inland freight (abroad)', 'invoice.charges.internal_freight', 'number'),
     field(c, 'insurance', 'Insurance', 'invoice.charges.insurance', 'number'), field(c, 'other', c.other_label || 'Other costs', 'invoice.charges.other', 'number'),
@@ -426,7 +427,7 @@ $('#refresh').onclick = loadList;
 $('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStatus').value, lane: $('#aLane').value || null };
   if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
   try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
-$('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, uncertain: [], prep: null }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
+$('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
 </script>
 </body>
 </html>
