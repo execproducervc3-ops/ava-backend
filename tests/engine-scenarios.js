@@ -157,6 +157,11 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
 { const d = build(lines3(), { invoice: { incoterm: 'CFR' } }); const p = P(d); const sub = d.invoice.lines.reduce((a, l) => a + l.amount, 0);
   ok('CFR price is already C&F: 1% of the invoice', Math.abs(r2(p.assessment.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0)) - r2(r2(sub * 0.01) * 2.717)) <= 0.02); }
 
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { internal_freight: 40 } }, transport: { freight: 486 } }); const p = P(d);
+  ok('inland on invoice + freight from waybill: double-count question asked', anyc(p, /already in it/));
+  d.invoice.charges.internal_freight = 0; ok('answering 0 clears it', !anyc(P(d), /already in it/)); }
+{ const d = build(lines3(), { invoice: { incoterm: 'FOB', charges: { internal_freight: 40, external_freight: 486 } } }); ok('breakdown on the invoice itself: no double-count question', !anyc(P(d), /already in it/)); }
+
 // ---------- 12. manifest matching
 { const mf = { manifest_ref: '2026 38', bol_reference: '001-1234', packages: 2, package_code: 'PX', gross_kg: 850, marks: 'Gibson', location_code: 'AIACS', departure_code: 'AIAXA', consignee: 'Island Traders Ltd', bol_nature: '23' };
   let d = build(lines3(), { transport: { pieces: 2, gross_kg: 850, packaging: '2 pallets' }, manifest: mf }); let p = P(d);
