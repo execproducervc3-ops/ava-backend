@@ -106,12 +106,12 @@ function json(text) {
 }
 
 // ------------------------------------------------------------------ 1. read the documents
-const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing, use null. Each call may receive only ONE of the shipment's documents, so never report other documents as missing (no "no air waybill photographed", no "permit not provided"). Put in "uncertain" ONLY values that are printed on THIS document but are hard to read or ambiguous (blurred digits, cut-off text, unclear decimal point, conflicting totals). Do not list values that simply aren't on the document, and ignore watermarks, TEST/SPECIMEN marks, stamps and blank signature lines. Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. An "ASYCUDA waybill" is Customs' own printout of a manifested waybill or bill of lading (from ASYCUDA World: manifest/registration reference, office, voyage or flight, waybill/B-L reference and line number, packages and package code, gross mass, marks, location of goods): put it in "manifest", not "transport" — the carrier's own air waybill or bill of lading goes in "transport". Invoice charges: every transport charge from the supplier's door to arrival in St Vincent is freight — air/ocean freight, fuel surcharge, security fee, handling, terminal, documentation and forwarder fees go in "external_freight" (add them up); trucking or delivery from the supplier to the port/airport of export goes in "internal_freight". "other" is only for non-transport costs (packing, certificates, inspection fees, royalties); "discount" for a discount shown as a separate line. Reply with ONE JSON object only, no prose.`;
+const READ_SYSTEM = `You read shipping documents photographed by a customs broker in St Vincent and the Grenadines: supplier invoices, air waybills, bills of lading, import permits and certificates. Extract exactly what is printed. Never invent values: if something is missing, use null. Each call may receive only ONE of the shipment's documents, so never report other documents as missing (no "no air waybill photographed", no "permit not provided"). Put in "uncertain" ONLY values that are printed on THIS document but are hard to read or ambiguous (blurred digits, cut-off text, unclear decimal point, conflicting totals). Do not list values that simply aren't on the document, and ignore watermarks, TEST/SPECIMEN marks, stamps and blank signature lines. Numbers as plain numbers (no commas or currency signs). Dates as YYYY-MM-DD. Country and origin as ISO 2-letter codes. An "ASYCUDA waybill" is Customs' own printout of a manifested waybill or bill of lading (from ASYCUDA World: manifest/registration reference, office, voyage or flight, waybill/B-L reference and line number, packages and package code, gross mass, marks, location of goods): put it in "manifest", not "transport" — the carrier's own air waybill or bill of lading goes in "transport". List every charge, fee and discount printed below the goods in "charge_lines", one per printed line, with its own label and amount. Invoice charges: every transport charge from the supplier's door to arrival in St Vincent is freight — air/ocean freight, fuel surcharge, security fee, handling, terminal, documentation and forwarder fees go in "external_freight" (add them up); trucking or delivery from the supplier to the port/airport of export goes in "internal_freight". "other" is only for non-transport costs (packing, certificates, inspection fees, royalties); "discount" for a discount shown as a separate line. Reply with ONE JSON object only, no prose.`;
 const READ_SHAPE = `{
  "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|certificate|other","title":"..."}],
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
-   "subtotal":0,"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
+   "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
  "transport":{"kind":"awb|bl|null","number":"","carrier":"","shipper":"","consignee":"","from":"","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
  "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
@@ -132,7 +132,7 @@ async function readDocuments(images) {
     else content.push({ type: 'image', source: { type: 'base64', media_type: im.mediaType || 'image/jpeg', data: im.data } });
   });
   content.push({ type: 'text', text: `Read every photo. Combine them into this JSON shape (leave out sections with no document; several invoices -> use the first and note the rest in "uncertain"):\n${READ_SHAPE}` });
-  return askJSON(READ_SYSTEM, content, { maxTokens: 4000, ms: 12500 });
+  return sortCharges(await askJSON(READ_SYSTEM, content, { maxTokens: 4000, ms: 12500 }));
 }
 
 // ------------------------------------------------------------------ 2. classify
@@ -400,6 +400,24 @@ function toEntry(d, costs) {
   };
 }
 
+// Invoice charges are sorted by fixed rules from the lines the reader lists, not by the reader's own judgement:
+// anything that moves the goods from the supplier's door to St Vincent is freight; getting them to the port of export is inland freight.
+const CHARGE_RULES = [
+  ['discount', /discount|rebate|credit|less\b|allowance/i],
+  ['insurance', /insur/i],
+  ['internal_freight', /pick ?-?up|trucking|truck|drayage|cartage|inland|collection|to (the )?(port|pier|wharf|airport|warehouse)|local (delivery|freight)|delivery to (port|airport|forwarder)/i],
+  ['external_freight', /freight|fuel|bunker|\bbaf\b|\bcaf\b|security|handling|\bthc\b|terminal|forward|documentation|\bdoc(s)?\b|awb|b\/?l fee|bill of lading|surcharge|shipping|carriage|courier|postage|airline|ocean|air ?cargo|consolidat|transport/i],
+];
+const chargeKind = (label) => { for (const [k, re] of CHARGE_RULES) if (re.test(label || '')) return k; return 'other'; };
+function sortCharges(r) {
+  const inv = r && r.invoice; const L = inv && Array.isArray(inv.charge_lines) ? inv.charge_lines.filter(c => c && num(c.amount) !== null && !/sub ?-?total|^total|amount due|balance/i.test(c.label || '')) : [];
+  if (!L.length) return r;
+  const ch = { external_freight: null, internal_freight: null, insurance: null, other: null, other_label: null, discount: null }, other = [];
+  for (const c of L) { const k = chargeKind(c.label), a = Math.abs(num(c.amount)); ch[k] = r2((ch[k] || 0) + a); if (k === 'other') other.push(`${c.label} ${a.toFixed(2)}`); }
+  ch.other_label = other.join('; ') || null;
+  inv.charges = ch; inv.charge_lines = L.map(c => ({ ...c, kind: chargeKind(c.label) }));
+  return r;
+}
 // A negative invoice line (discount, credit) is not an item: it comes off the value as a deduction.
 function foldDiscounts(d) {
   const L = (d.invoice || {}).lines || [];
@@ -451,4 +469,4 @@ async function searchHeadings(q) {
   return (a.headings || []).map(h => ({ ...h, hs6: String(h.hs6 || '').replace(/\D/g, '').slice(0, 6) })).filter(h => h.hs6.length === 6).map(h => ({ ...h, lines: linesUnder(h.hs6) })).filter(h => h.lines.length);
 }
 
-module.exports = { codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
