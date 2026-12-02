@@ -122,6 +122,13 @@ exports.handler = async (event) => {
       e.updated = new Date().toISOString(); e.created = e.created || e.updated;
       await os.set('entries/' + e.id, e);
       await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null });
+      // an entry made from a batch: the waybill's line in the batch shows it
+      if (e.batch && e.batch.id && e.batch.key) {
+        const b = await os.get('batches/' + e.batch.id);
+        const h = b && (b.houses || []).find(x => x.key === e.batch.key);
+        if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
+          b.updated = e.updated; await os.set('batches/' + b.id, b); }
+      }
       return out(200, { ok: true, id: e.id });
     }
     if (action === 'list') {
@@ -136,6 +143,37 @@ exports.handler = async (event) => {
       return out(200, { entries: rows });
     }
     if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
+    // Batches: one manifest (a consolidated flight or vessel) -> one entry per house waybill
+    if (action === 'batchSave') {
+      const b = body.batch || {}; b.id = String(b.id || ('b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))).replace(/[^a-z0-9]/gi, '');
+      const old = await os.get('batches/' + b.id);
+      const keep = new Map(((old && old.houses) || []).map(h => [h.key, h]));
+      b.houses = (b.houses || []).slice(0, 400).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; });
+      b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
+      await os.set('batches/' + b.id, b);
+      return out(200, { ok: true, id: b.id, batch: b });
+    }
+    if (action === 'batchList') {
+      const rows = [];
+      for (const k of (await os.list('batches/')).slice(-100)) { const b = await os.get(k); if (!b) continue;
+        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => h.status === 'ready' || h.status === 'downloaded').length, started: H.filter(h => h.entryId).length }); }
+      rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+      return out(200, { batches: rows });
+    }
+    if (action === 'batchGet') return out(200, (await os.get('batches/' + String(q.id || '').replace(/[^a-z0-9]/gi, ''))) || { error: 'not found' });
+    if (action === 'batchDelete') { const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); if (id) await os.del('batches/' + id); return out(200, { ok: true }); }
+    if (action === 'batchXml') {
+      const b = await os.get('batches/' + String((body || {}).id || '').replace(/[^a-z0-9]/gi, '')); if (!b) return out(404, { error: 'Batch not found' });
+      const want = new Set((body.keys || []).map(String)), files = [];
+      for (const h of b.houses || []) {
+        if (!h.entryId || (want.size && !want.has(h.key))) continue;
+        const e = await os.get('entries/' + h.entryId); if (!e || !e.draft) continue;
+        const p = gl.prepare(e.draft);
+        files.push({ key: h.key, bol: h.bol_reference, consignee: h.consignee, ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
+        if (p.ready) await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', batch: b.id });
+      }
+      return out(200, { files });
+    }
 
     // A broker confirms a line, or Customs changes one: remembered for next time.
     if (action === 'decide') {

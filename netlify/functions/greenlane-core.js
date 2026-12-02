@@ -328,6 +328,10 @@ function checks(d) {
     if (!mf.location_code) add('check', 'Location of goods (box 30) not on the manifest read — enter the shed code', { fix: { path: 'manifest.location_code', label: 'Location code, e.g. AIACS', text: true } });
     else { const lc = locCode(mf.location_code); if (!knownLocations(d).has(lc)) add('check', `New location code ${lc}: Green Lane hasn't seen it on a waybill before — check it's the right shed or bond (box 30). Once confirmed it's remembered`, { id: 'loc-' + lc, ack: 'Code is right — remember it', fix: { path: 'manifest.location_code', label: 'Location code', text: true, value: lc } }); else if ((d.acks || {})['loc-' + lc]) add('ok', `Location code ${lc} confirmed and remembered`); }
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
+  if (d._parts) {
+    if (d._parts.currencies.length > 1) add('stop', `The invoices on this waybill are in different currencies (${d._parts.currencies.join(', ')}) — an entry has one invoice currency. Convert one invoice, or make separate entries`, { go: 'docs' });
+    add('ok', `${d._parts.info.length} invoices on this waybill: ` + d._parts.info.map(p => `${p.number} (${p.lines} line${p.lines === 1 ? '' : 's'}${p.extra ? `, its own charges ${p.extra.toFixed(2)} kept on its goods` : ''})`).join('; ') + '. Waybill freight and insurance are shared over all items by value');
+  }
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
   if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)', { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
   { const lp = loadingPlace(d);
@@ -501,7 +505,8 @@ function loadingPlace(d) {
 }
 function attachedDocs(d) {
   const inv = d.invoice || {}, t = d.transport || {}, out = [];
-  if (inv.number) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(inv.number).slice(0, 35), date: awDate(inv.date) });
+  if ((inv.parts || []).length > 1) for (const p of inv.parts) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(p.number || '').slice(0, 35), date: awDate(p.date || inv.date) });
+  else if (inv.number) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(inv.number).slice(0, 35), date: awDate(inv.date) });
   if (t.number) out.push(t.kind === 'bl' ? { code: 'BL10', name: 'BILL OF LADING COPY', reference: String(t.number).slice(0, 35) } : { code: 'BL07', name: 'AIR WAY BILL COPY', reference: String(t.number).slice(0, 35) });
   if (t.number) out[out.length - 1].date = awDate(t.date || (d.manifest || {}).arrival_date || inv.date);
   for (const p of d.permits || []) if (p.number && /animal|livestock|poultry|chick/i.test(`${p.type} ${JSON.stringify(p.goods || [])}`)) out.push({ code: 'PM13', name: 'PERMIT TO IMPORT ANIMALS', reference: String(p.number).slice(0, 35), date: awDate(p.issued) });
@@ -630,8 +635,28 @@ function foldDiscounts(d) {
   const ch = { ...(d.invoice.charges || {}) }; ch.discount = r2(Math.abs(num(ch.discount) || 0) + neg);
   return { ...d, _negLines: r2(neg), invoice: { ...d.invoice, lines: keep, charges: ch, subtotal: null }, items: (d.items || []).length ? items : [] };
 }
+// Several invoices on one waybill (consolidated cargo): each invoice's own extras — packing, its freight and inland lines,
+// other costs, less its discount — ride on that invoice's goods only, as brokers' valuation worksheets do. The waybill's
+// freight and the insurance are then shared over every item by value (ASYCUDA's apportionment per value).
+const PART_KEYS = ['external_freight', 'internal_freight', 'other', 'insurance'];
+function foldParts(d) {
+  const inv = d.invoice || {}, parts = inv.parts || [];
+  if (parts.length < 2) return d;
+  const curs = [...new Set(parts.map(p => String(p.currency || inv.currency || '').toUpperCase()).filter(Boolean))];
+  const L = (inv.lines || []).map(l => ({ ...l })), info = [];
+  parts.forEach((p, k) => {
+    const idx = L.map((l, i) => ((l.part ?? 0) === k ? i : -1)).filter(i => i >= 0);
+    const ch = p.charges || {}, extra = r2(PART_KEYS.reduce((s, key) => s + (num(ch[key]) || 0), 0) - Math.abs(num(ch.discount) || 0));
+    const sum = idx.reduce((s, i) => s + (num(L[i].amount) || 0), 0);
+    if (extra && sum > 0) { let left = extra;
+      idx.forEach((i, j) => { const add = j === idx.length - 1 ? r2(left) : r2(extra * (num(L[i].amount) || 0) / sum); left = r2(left - add);
+        L[i].invoice_amount = num(L[i].amount); L[i].amount = r2((num(L[i].amount) || 0) + add); L[i].unit_price = null; }); }
+    info.push({ number: p.number || `invoice ${k + 1}`, lines: idx.length, extra, goods: r2(sum) });
+  });
+  return { ...d, _parts: { info, currencies: curs }, invoice: { ...inv, lines: L, subtotal: null } };
+}
 function prepare(d) {
-  d = foldDiscounts(d);
+  d = foldDiscounts(foldParts(d));
   const { checks: c, costs } = checks(d);
   const ready = (d.items || []).length === ((d.invoice || {}).lines || []).length && (d.items || []).every(it => it.code && line(it.code));
   if (!ready || !num(d.exchangeRate)) {
@@ -683,4 +708,4 @@ const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' 
 const searchText = (r) => { const head = (String(r.description).match(/^\s*(\w+:)/) || [])[1]; const raw = `${r.code} ${r.cpc}${r.add} ${r.description} ${head ? ABBR[head.toLowerCase()] || '' : ''} ${r.relief_text} ${r.regime} ${r.route}`.replace(/\bi\.?\s?duty\b|\bimp\.?\s?duty\b|\bicd\b/gi, 'import duty');
   return ' ' + raw.toLowerCase().replace(/[.,;:()&\/-]/g, ' ').split(/\s+/).map(stem).join(' ') + ' '; };
 const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
-module.exports = { LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

@@ -38,7 +38,7 @@ td input{padding:5px 6px}.r{text-align:right}
 </head>
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
-<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <main>
 <section id="login" class="card" style="max-width:380px;margin:40px auto">
   <h2>Sign in</h2><p class="muted">Use your email and password. Green Lane's own admin: leave the email empty and use the AVA admin password.</p>
@@ -55,6 +55,7 @@ td input{padding:5px 6px}.r{text-align:right}
 </section>
 
 <section id="new" class="hide">
+  <div class="msg ok hide" id="batchBar" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"></div>
   <div class="card">
     <h2><span class="n">1</span>Documents</h2>
     <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
@@ -106,6 +107,25 @@ td input{padding:5px 6px}.r{text-align:right}
   </div>
 </section>
 
+<section id="batch" class="hide">
+  <div class="card">
+    <h2>Batches: consolidated cargo</h2>
+    <p class="muted">One flight or vessel, many customers. Load the manifest once (the ASYCUDA manifest XML, or photos of the ASYCUDA waybills) and Green Lane lists every house waybill. Each one becomes its own entry with the manifest details already filled in, so only the customer's invoice is needed.</p>
+    <div class="row"><button class="btn sec" id="bXml">Upload manifest XML</button><button class="btn sec" id="bPhotos">Add ASYCUDA waybill photos</button><button class="btn" id="bRead" disabled>Read waybills</button><span id="bState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="bNew">New batch</button>
+      <input type="file" id="bXmlFile" accept=".xml,text/xml" class="hide"><input type="file" id="bPhotoFiles" accept="image/*,application/pdf,.pdf" multiple class="hide"></div>
+    <div class="thumbs" id="bThumbs"></div>
+  </div>
+  <div class="card hide" id="bCur">
+    <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div></div>
+    <div style="overflow:auto;margin-top:10px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Select all"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="btn sec sm" id="bAdd">Add a waybill by hand</button><span class="sp"></span><span id="bSum" class="muted"></span>
+      <button class="btn sec" id="bSave">Save batch</button><button class="btn" id="bZip">Download ready entries (zip)</button></div>
+    <p class="muted" id="bMsg"></p>
+  </div>
+  <div class="card"><div class="row"><h2 style="margin:0">Saved batches</h2><span class="sp"></span><button class="btn sec sm" id="bRefresh">Refresh</button></div>
+    <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Batch</th><th>Manifest</th><th class="r">Waybills</th><th class="r">Started</th><th class="r">Ready</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div></div>
+</section>
+
 <section id="list" class="hide">
   <div class="card"><div class="row"><h2 style="margin:0">Entries</h2><span class="sp"></span><span id="stats" class="muted"></span><button class="btn sec sm" id="refresh">Refresh</button></div>
   <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Importer</th><th>Supplier / invoice</th><th class="r">Duty</th><th>Status</th><th>Lane</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
@@ -143,7 +163,7 @@ async function api(action, body, q = '') {
 // Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
 // Manifest or bill-of-lading XML (ASYCUDA Awmds / Awbolds, as carriers and consolidators send Customs): one entry per waybill.
 const BOLS = () => (S.manifestBols = S.manifestBols || []);
-function readManifestXml(f) {
+function readManifestXml(f, done) {
   const rd = new FileReader();
   rd.onload = () => {
     const x = new DOMParser().parseFromString(rd.result, 'application/xml');
@@ -162,6 +182,9 @@ function readManifestXml(f) {
     }).filter(b => b.bol_reference);
     if (x.getElementsByTagName('Awamend').length) { alert(`${f.name} is a manifest amendment (changes to a registered manifest), not a manifest. Upload the manifest or bill-of-lading XML, or a photo of the ASYCUDA waybill.`); return; }
     if (x.getElementsByTagName('parsererror').length || !bols.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
+    const mref = (() => { const y = g(gen, 'Registration_year') || g(x.documentElement, 'Registration_year'), n = g(gen, 'Registration_number') || g(x.documentElement, 'Registration_number'); return y && n ? `${y} ${n}` : ''; })();
+    if (mref) bols.forEach(b => b.manifest_ref = mref);
+    if (done) { done(bols, f.name); return; }
     S.manifestBols = BOLS().concat(bols);
     $('#readState').textContent = `Manifest XML: ${bols.length} waybill(s) from ${f.name}.`;
     if (S.draft) { const m = pickManifest(S.draft.transport, S.draft.invoice); if (m) { S.draft.manifest = m; renderReview(); refresh(); } else renderReview(); }
@@ -200,10 +223,18 @@ function merge(reads) {
   // invoice pages: lines in photo order; header, totals and charges combined (charges are often only on the last page)
   if (m._i) {
     const pages = m._i; delete m._i;
-    const head = fill(pages.map(p => ({ ...p, lines: undefined, charges: undefined, seller: undefined, buyer: undefined })));
-    m.invoice = { ...head, lines: pages.flatMap(p => p.lines || []), charges: fill(pages.map(p => p.charges || {})), seller: fill(pages.map(p => p.seller || {})), buyer: fill(pages.map(p => p.buyer || {})) };
+    // pages of the same invoice combine; different invoice numbers stay separate invoices on one waybill (consolidated cargo)
+    const nk = n => String(n || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), groups = [];
+    for (const p of pages) { const k = nk(p.number); let g = k ? groups.find(x => x.k === k) : groups[groups.length - 1];
+      if (!g) { const last = groups[groups.length - 1]; if (last && !last.k) { last.k = k; g = last; } else { g = { k, pages: [] }; groups.push(g); } } g.pages.push(p); }
+    groups.sort((a, b) => a.k.localeCompare(b.k));   // the same order whatever order the photos were read in
+    const one = ps => ({ ...fill(ps.map(p => ({ ...p, lines: undefined, charges: undefined, seller: undefined, buyer: undefined }))), lines: ps.flatMap(p => p.lines || []), charges: fill(ps.map(p => p.charges || {})), seller: fill(ps.map(p => p.seller || {})), buyer: fill(ps.map(p => p.buyer || {})) });
+    const invs = groups.map(g => one(g.pages));
+    if (invs.length > 1) m.invoice = { ...invs[0], number: invs.map(x => x.number).filter(Boolean).join(' / '), lines: invs.flatMap((x, k) => x.lines.map(l => ({ ...l, part: k }))), charges: {}, subtotal: null, total: null,
+      parts: invs.map(x => ({ number: x.number || '', date: x.date || '', currency: x.currency || '', incoterm: x.incoterm || '', seller: x.seller, charges: x.charges })) };
+    else m.invoice = invs[0];
     delete m.invoice.lines_undefined;
-    if (pages.filter(p => (p.lines || []).length).length > 1) m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' });
+    if (groups.some(g => g.pages.filter(p => (p.lines || []).length).length > 1)) m.uncertain.push({ field: 'invoice', reason: 'Lines from more than one invoice page/photo were combined - check totals' });
   }
   if (m._t) { m.transport = fill(m._t.sort((a, b) => (b.isDoc - a.isDoc) || (richness(b.t) - richness(a.t))).map(x => x.t)); delete m._t; }
   if (m._m) { m.manifest = fill(m._m); delete m._m; }
@@ -233,7 +264,7 @@ async function login() {
   } catch (e) { $('#loginMsg').textContent = e.message; if (/session|password/i.test(e.message)) setSess(''); }
 }
 function pwForm(forced) {
-  for (const s of ['new', 'list']) $('#' + s).classList.add('hide');
+  for (const s of ['new', 'list', 'batch']) $('#' + s).classList.add('hide');
   $('#pwBox').classList.remove('hide'); $('#pwCancel').classList.toggle('hide', !!forced);
   $('#pwWhy').textContent = forced ? 'You signed in with a temporary password. Choose your own before you start: at least 10 characters.' : 'Enter your current password, then a new one of at least 10 characters.';
   $('#pwMsg').textContent = '';
@@ -248,8 +279,8 @@ $('#tPw').onclick = () => pwForm(false);
 $('#tOut').onclick = async () => { try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
 $('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 if (PW || SESS) login();
-function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); if (w === 'list') loadList(); }
-$('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list');
+function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { drawBatch(); loadBatches(); } }
+$('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list'); $('#tBat').onclick = () => show('batch');
 
 // ---------- photos
 function shrink(file) {
@@ -292,7 +323,7 @@ $('#files').onchange = addFiles; $('#camera').onchange = addFiles;
 function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${p.name}</div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
   $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
-$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; };
+$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
 
 $('#read').onclick = async () => {
   $('#read').disabled = true;
@@ -303,6 +334,7 @@ $('#read').onclick = async () => {
     const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
     S.procSug = null;
     S.draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || pickManifest(r.transport) || {}, permits: r.permits || [], approvals: r.approvals || [], procedure: {}, documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
+    if (S.prefill) applyPrefill(S.draft, S.prefill);
     // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values
     const noise = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
     const seen = new Set(); S.uncertain = (r.uncertain || []).filter(u => !noise.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
@@ -372,7 +404,11 @@ function renderReview() {
     + (BOLS().length > 1 ? `<div><label>Waybill from the manifest XML</label><select id="mfPick"><option value="">—</option>${BOLS().map((b, k) => `<option value="${k}" ${b.bol_reference === mf.bol_reference ? 'selected' : ''}>${b.bol_reference} · ${b.consignee || ''} · ${b.packages || '?'} ${b.package_code || ''}</option>`).join('')}</select></div>` : '');
   const pk = document.getElementById('mfPick'); if (pk) pk.onchange = () => { if (pk.value !== '') { d.manifest = { ...BOLS()[+pk.value] }; renderReview(); refresh(); } };
   const c = inv.charges;
-  $('#chg').innerHTML = [field(c, 'external_freight', 'Freight to St Vincent', 'invoice.charges.external_freight', 'number'), field(c, 'internal_freight', 'Inland freight (abroad)', 'invoice.charges.internal_freight', 'number'),
+  if ((inv.parts || []).length > 1) {
+    $('#chg').innerHTML = `<div class="msg ok" style="grid-column:1/-1">${inv.parts.length} invoices on this waybill. Each invoice's own charges stay on its own goods; the waybill freight and insurance are shared over all items.</div>` + inv.parts.map((p, k) => { const pc = p.charges = p.charges || {};
+      return `<div style="grid-column:1/-1;font-weight:700;margin-top:6px">Invoice ${k + 1}: ${esc2(p.number || '')} · ${esc2((p.seller || {}).name || '')}${p.currency ? ' · ' + esc2(p.currency) : ''}</div>` + [field(pc, 'external_freight', 'Freight on this invoice', `invoice.parts.${k}.charges.external_freight`, 'number'), field(pc, 'internal_freight', 'Inland freight', `invoice.parts.${k}.charges.internal_freight`, 'number'), field(pc, 'other', 'Packing / other', `invoice.parts.${k}.charges.other`, 'number'), field(pc, 'discount', 'Discount', `invoice.parts.${k}.charges.discount`, 'number')].join(''); }).join('')
+      + field(d.overrides, 'insurance', 'Insurance set by broker (if none shown)', 'overrides.insurance', 'number');
+  } else $('#chg').innerHTML = [field(c, 'external_freight', 'Freight to St Vincent', 'invoice.charges.external_freight', 'number'), field(c, 'internal_freight', 'Inland freight (abroad)', 'invoice.charges.internal_freight', 'number'),
     field(c, 'insurance', 'Insurance', 'invoice.charges.insurance', 'number'), field(c, 'other', c.other_label || 'Other costs', 'invoice.charges.other', 'number'),
     field(d.overrides, 'insurance', 'Insurance set by broker (if none shown)', 'overrides.insurance', 'number')].join('');
   renderLines();
@@ -381,7 +417,8 @@ function renderReview() {
 }
 function renderLines() {
   const L = S.draft.invoice.lines;
-  $('#lines').innerHTML = L.map((l, i) => `<tr><td>${i + 1}</td><td><input data-l="${i}.description" value="${(l.description || '').replace(/"/g, '&quot;')}"></td><td style="width:62px"><input data-l="${i}.origin" value="${l.origin || ''}"></td>
+  const multi = (S.draft.invoice.parts || []).length > 1;
+  $('#lines').innerHTML = L.map((l, i) => `<tr><td>${i + 1}${multi ? `<div class="muted" style="font-size:11px">inv ${(l.part ?? 0) + 1}</div>` : ''}</td><td><input data-l="${i}.description" value="${(l.description || '').replace(/"/g, '&quot;')}"></td><td style="width:62px"><input data-l="${i}.origin" value="${l.origin || ''}"></td>
     <td class="r" style="width:80px"><input data-l="${i}.quantity" type="number" value="${l.quantity ?? ''}"></td><td style="width:70px"><input data-l="${i}.unit" value="${l.unit || ''}"></td>
     <td class="r" style="width:100px"><input data-l="${i}.unit_price" type="number" value="${l.unit_price ?? ''}"></td><td class="r" style="width:110px"><input data-l="${i}.amount" type="number" value="${l.amount ?? ''}"></td></tr>`).join('');
   $('#lines').querySelectorAll('[data-l]').forEach(el => el.onchange = () => { const [i, k] = el.dataset.l.split('.'); L[i][k] = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value; refresh(); });
@@ -502,7 +539,10 @@ $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.dra
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
-$('#save').onclick = async () => { try { const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null, status: 'draft' } }); S.id = r.id; $('#saveState').textContent = 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
+$('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
+  const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id;
+  if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: bs, totalDue: tot, invoice: S.draft.invoice.number }); }
+  $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
 
 // ---------- entries
 let CUR = null;
@@ -524,6 +564,125 @@ $('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStat
   if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
   try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
 $('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
+
+// ---------- batches: one manifest, one entry per house waybill
+let B = null, BPHOTOS = [];
+const hkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+const STATUS = { waiting: ['Needs invoice', ''], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
+function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', houses: [] }; }
+function addHouses(list) {
+  if (!B) newBatch();
+  for (const m of list) { const key = hkey(m.bol_reference); if (!key) continue;
+    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '' };
+    if (h) { for (const [k, v] of Object.entries(rec)) if (v !== '' && v !== null && v !== undefined && (h[k] === '' || h[k] === null || h[k] === undefined)) h[k] = v; }
+    else B.houses.push({ ...rec, status: 'waiting' });
+    if (!B.manifestRef && m.manifest_ref) B.manifestRef = m.manifest_ref; if (!B.flight && m.voyage_or_flight) B.flight = m.voyage_or_flight; }
+  B.houses.sort((a, b) => (a.line_number ?? 1e9) - (b.line_number ?? 1e9) || a.key.localeCompare(b.key));
+  if (!B.name) B.name = [B.flight, B.manifestRef].filter(Boolean).join(' · ');
+  drawBatch();
+}
+function drawBatch() {
+  $('#bCur').classList.toggle('hide', !B);
+  $('#bThumbs').innerHTML = BPHOTOS.map(p => p.url ? `<img src="${p.url}" title="${esc2(p.name)}">` : `<div class="cls" style="width:110px;height:110px;font-size:12px">${esc2(p.name)}</div>`).join('');
+  $('#bRead').disabled = !BPHOTOS.length;
+  if (!B) return;
+  $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || '';
+  $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting;
+    return `<tr><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code ? `<div class="muted">${esc2(h.consignee_code)}</div>` : ''}</td>
+      <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
+      <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
+      <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No waybills yet.</td></tr>';
+  const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => h.status === 'ready' || h.status === 'downloaded').length;
+  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready` : '';
+  $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
+  $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { const h = B.houses[+b.dataset.bdel]; if (!confirm(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
+  $('#bHouses').querySelectorAll('[data-bsel]').forEach(b => b.onchange = () => { B.houses[+b.dataset.bsel].sel = b.checked; });
+}
+for (const [id, k] of [['bName', 'name'], ['bRef', 'manifestRef'], ['bFlight', 'flight']]) $('#' + id).onchange = () => { if (B) B[k] = $('#' + id).value.trim(); };
+$('#bAll').onchange = () => { if (B) { B.houses.forEach(h => h.sel = $('#bAll').checked); drawBatch(); } };
+$('#bNew').onclick = () => { if (B && B.houses.length && !confirm('Start a new batch? Save this one first if you want to keep it.')) return; newBatch(); BPHOTOS = []; $('#bState').textContent = ''; drawBatch(); };
+$('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () => $('#bPhotoFiles').click();
+$('#bXmlFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
+$('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
+$('#bRead').onclick = async () => {
+  $('#bRead').disabled = true; let done = 0;
+  const reads = await pool(BPHOTOS, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(() => null); done++; $('#bState').innerHTML = `<span class="spin"></span> Read ${done} of ${BPHOTOS.length}…`; return r && tidyNumbers(r); });
+  const found = [], skipped = [];
+  reads.forEach((r, i) => { const m = r && r.manifest, t = r && r.transport;
+    if (m && m.bol_reference) found.push({ ...m, kind: /air/i.test(`${m.office} ${m.voyage_or_flight}`) ? 'awb' : '' });
+    else if (t && t.number) found.push({ bol_reference: t.number, consignee: t.consignee, packages: t.pieces, gross_kg: t.gross_kg, freight: t.freight, kind: t.kind, description: '' });
+    else skipped.push(BPHOTOS[i].name); });
+  addHouses(found); BPHOTOS = []; drawBatch();
+  $('#bState').textContent = `${found.length} waybill(s) read${skipped.length ? ` · couldn't find a waybill on: ${skipped.join(', ')}` : ''}`;
+};
+$('#bAdd').onclick = () => { const n = prompt('Waybill / B-L number'); if (!n) return; addHouses([{ bol_reference: n.trim(), consignee: prompt('Consignee (optional)') || '' }]); };
+$('#bSave').onclick = async () => { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; $('#bMsg').textContent = 'Batch saved.'; loadBatches(); } catch (e) { $('#bMsg').textContent = e.message; } };
+async function saveBatchQuiet() { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; } catch (e) {} }
+async function loadBatches() {
+  try { const r = await api('batchList', {});
+    $('#bRows').innerHTML = r.batches.map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No batches yet.</td></tr>';
+    $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } drawBatch(); });
+    $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { if (!confirm('Delete this batch? The entries made from it are kept under Entries.')) return; await api('batchDelete', { id: x.dataset.bdrop }); if (B && B.id === x.dataset.bdrop) B = null; drawBatch(); loadBatches(); });
+  } catch (e) { $('#bRows').innerHTML = `<tr><td colspan="7">${esc2(e.message)}</td></tr>`; }
+}
+$('#bRefresh').onclick = loadBatches;
+// the waybill's manifest details, as a starting draft for its entry
+function houseDraft(h) {
+  const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air/i.test(h.office || '');
+  return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
+    manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, consignee: h.consignee, consignee_code: h.consignee_code, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
+}
+function applyPrefill(d, pf) {
+  const nonEmpty = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined));
+  d.manifest = { ...nonEmpty(d.manifest), ...nonEmpty(pf.manifest) };            // Customs' manifest is the record
+  d.transport = { ...nonEmpty(pf.transport), ...nonEmpty(d.transport) };          // the carrier's own document, where photographed, adds to it
+  if (!d.consigneeCode && pf.consigneeCode) d.consigneeCode = pf.consigneeCode;
+  if (!d.invoice.buyer.name && pf.manifest.consignee) d.invoice.buyer.name = pf.manifest.consignee;
+}
+async function startHouse(h) {
+  if (!B.id) await saveBatchQuiet();
+  clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
+  S = { id: h.entryId || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, prefill: houseDraft(h) };
+  drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = '';
+  show('new'); batchBar();
+  if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); } }
+  else $('#readState').textContent = `Add ${h.consignee || 'the customer'}'s invoice (all pages; several invoices are fine), then Read documents. The manifest details for ${h.bol_reference} are filled in for you.`;
+}
+function batchBar() {
+  const el = $('#batchBar'); if (!S.batch) { el.classList.add('hide'); el.innerHTML = ''; return; }
+  el.classList.remove('hide');
+  const L = B && B.id === S.batch.id ? B.houses : [], i = L.findIndex(x => x.key === S.batch.key), next = L.slice(i + 1).find(x => !x.entryId);
+  el.innerHTML = `<span>Batch <b>${esc2(S.batch.name || '')}</b> · waybill <b>${esc2(S.batch.bol)}</b>${S.batch.consignee ? ' · ' + esc2(S.batch.consignee) : ''}</span><span class="sp"></span><button class="btn sec sm" id="bBack">Back to batch</button>${next ? `<button class="btn sec sm" id="bNext">Save and next: ${esc2(next.bol_reference)}</button>` : ''}`;
+  $('#bBack').onclick = async () => { if (S.draft) await $('#save').onclick(); show('batch'); };
+  const nb = document.getElementById('bNext'); if (nb) nb.onclick = async () => { if (S.draft) await $('#save').onclick(); startHouse(next); };
+}
+// zip (stored, no compression): enough for a set of XML files
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xFFFFFFFF; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const f of files) { const name = enc.encode(f.name), data = enc.encode(f.text), crc = CRC(data);
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+    parts.push(new Uint8Array(head), name, data);
+    dir.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += head.length + name.length + data.length; }
+  const dsize = dir.reduce((s, x) => s + x.length, 0);
+  return new Blob([...parts, ...dir, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(dsize), ...u32(off), ...u16(0)])], { type: 'application/zip' });
+}
+$('#bZip').onclick = async () => {
+  if (!B || !B.id) { $('#bMsg').textContent = 'Save the batch first.'; return; }
+  const sel = B.houses.filter(h => h.sel && h.entryId).map(h => h.key);
+  $('#bMsg').innerHTML = '<span class="spin"></span> Building the entry files…';
+  try { const r = await api('batchXml', { id: B.id, keys: sel });
+    const ok = r.files.filter(f => f.ready && !f.stops), held = r.files.filter(f => !f.ready || f.stops);
+    if (!ok.length) { $('#bMsg').textContent = held.length ? `None ready yet: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : 'No entries started yet.'; return; }
+    const blob = zip(ok.map(f => ({ name: `entry-${String(f.bol).replace(/\W+/g, '-')}.xml`, text: f.xml })));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `batch-${String(B.name || B.manifestRef || B.id).replace(/\W+/g, '-')}.zip`; a.click();
+    for (const f of ok) { const h = B.houses.find(x => x.key === f.key); if (h) h.status = 'downloaded'; }
+    drawBatch(); saveBatchQuiet();
+    $('#bMsg').textContent = `${ok.length} entry file${ok.length === 1 ? '' : 's'} downloaded.${held.length ? ` Held back: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : ''}`;
+  } catch (e) { $('#bMsg').textContent = e.message; }
+};
 </script>
 </body>
 </html>
