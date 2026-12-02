@@ -16,7 +16,7 @@ async function saveEntry(os, st, who, e) {
   if (e.batch && e.batch.id && e.batch.key) {
     const b = await os.get('batches/' + e.batch.id);
     const h = b && (b.houses || []).find(x => x.key === e.batch.key);
-    if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
+    if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
       b.updated = e.updated; await os.set('batches/' + b.id, b); }
   }
   return e;
@@ -209,6 +209,8 @@ exports.handler = async (event) => {
       return out(200, L.localAction('procSuggest', { draft: body.draft || {}, remembered }));
     }
     if (action === 'procList') return out(200, L.localAction('procList', body, q));
+    // Batch drop: which waybill each dropped document belongs to
+    if (action === 'batchMatch') return out(200, L.localAction('batchMatch', body, q));
     if (action === 'procRemember') {
       const imp = gl.importerKey(body.importer); if (!imp || !body.code) return out(400, { error: 'importer and code needed' });
       await os.set(imp, { code: String(body.code).slice(0, 12), ref: String(body.ref || '').slice(0, 80), importer: String(body.importer).slice(0, 120), at: new Date().toISOString() }); return out(200, { ok: true });

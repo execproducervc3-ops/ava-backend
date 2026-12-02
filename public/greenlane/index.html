@@ -21,6 +21,7 @@ input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8p
 input.unc{background:var(--ambl);border-color:#e3b25e}
 label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
 .grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.dropzone{border:2px dashed var(--line);border-radius:12px;padding:14px;margin-top:12px;text-align:center;color:var(--mut)}#batch.dragging .dropzone{border-color:var(--g);background:rgba(95,211,160,.12)}#batch.dragging #bHouses tr.droprow td{background:rgba(95,211,160,.25)}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.thumbs img{width:86px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
 table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}th{font-size:12px;color:var(--mut);font-weight:600}
 td input{padding:5px 6px}.r{text-align:right}
@@ -119,6 +120,9 @@ td input{padding:5px 6px}.r{text-align:right}
   <div class="card hide" id="bCur">
     <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div></div>
     <div style="overflow:auto;margin-top:10px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Select all"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div class="dropzone" id="bDropZone"><b>Drop invoices here</b> — photos, PDFs or spreadsheets, as many as you like. Each one goes to its customer's entry. Drop on a waybill's row to put it there yourself.
+      <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sec sm" id="bInv">Choose invoice files</button><input type="file" id="bInvFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"><span id="bDropState" class="muted"></span></div></div>
+    <div id="bDrops"></div>
     <div class="row" style="margin-top:10px"><button class="btn sec sm" id="bAdd">Add a waybill by hand</button><span class="sp"></span><span id="bSum" class="muted"></span>
       <button class="btn sec" id="bSave">Save batch</button><button class="btn" id="bZip">Download ready entries (zip)</button></div>
     <p class="muted" id="bMsg"></p>
@@ -434,19 +438,24 @@ function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ?
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
 $('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
 
+// what was read, as an entry's draft (prefill: the waybill's manifest details, for an entry in a batch)
+const READ_NOISE = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
+function draftFromReads(reads, prefill, useManifestList) {
+  const r = tidyNumbers(merge(reads));
+  const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
+  const draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || (useManifestList ? pickManifest(r.transport) : null) || {}, permits: r.permits || [], approvals: r.approvals || [], procedure: {}, documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
+  if (prefill) applyPrefill(draft, prefill);
+  // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values
+  const seen = new Set(), uncertain = (r.uncertain || []).filter(u => !READ_NOISE.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
+  return { draft, uncertain };
+}
 $('#read').onclick = async () => {
   $('#read').disabled = true;
   try {
     let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} photo(s)…`;
     const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; });
-    const r = tidyNumbers(merge(reads));
-    const inv = r.invoice || {}; inv.lines = inv.lines || []; inv.charges = inv.charges || {}; inv.seller = inv.seller || {}; inv.buyer = inv.buyer || {};
     S.procSug = null;
-    S.draft = { invoice: inv, transport: r.transport || {}, manifest: r.manifest || pickManifest(r.transport) || {}, permits: r.permits || [], approvals: r.approvals || [], procedure: {}, documents: r.documents || [], items: [], exchangeRate: (inv.currency || 'USD') === 'USD' ? 2.717 : (inv.currency === 'XCD' ? 1 : null), overrides: {} };
-    if (S.prefill) applyPrefill(S.draft, S.prefill);
-    // keep only real reading doubts: drop notes about documents read from other photos, test marks, signatures, absent values
-    const noise = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
-    const seen = new Set(); S.uncertain = (r.uncertain || []).filter(u => !noise.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
+    const got = draftFromReads(reads, S.prefill, true); S.draft = got.draft; S.uncertain = got.uncertain;
     $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
     renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); refresh();
   } catch (e) { $('#readState').textContent = 'Problem: ' + e.message; }
@@ -750,7 +759,7 @@ $('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, un
 // ---------- batches: one manifest, one entry per house waybill
 let B = null, BPHOTOS = [];
 const hkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-const STATUS = { waiting: ['Needs invoice', ''], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
+const STATUS = { waiting: ['Needs invoice', ''], invoice: ['Invoice in', 'check'], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
 function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', houses: [] }; }
 function addHouses(list) {
   if (!B) newBatch();
@@ -770,7 +779,7 @@ function drawBatch() {
   if (!B) return;
   $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || '';
   $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting;
-    return `<tr><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code ? `<div class="muted">${esc2(h.consignee_code)}</div>` : ''}</td>
+    return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code ? `<div class="muted">${esc2(h.consignee_code)}</div>` : ''}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
       <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No waybills yet.</td></tr>';
@@ -827,7 +836,7 @@ async function startHouse(h) {
   S = { id: h.entryId || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, prefill: houseDraft(h) };
   drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = '';
   show('new'); batchBar();
-  if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); } }
+  if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; S.uncertain = e.draft._uncertain || []; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); } }
   else $('#readState').textContent = `Add ${h.consignee || 'the customer'}'s invoice (all pages; several invoices are fine), then Read documents. The manifest details for ${h.bol_reference} are filled in for you.`;
 }
 function batchBar() {
@@ -837,6 +846,147 @@ function batchBar() {
   el.innerHTML = `<span>Batch <b>${esc2(S.batch.name || '')}</b> · waybill <b>${esc2(S.batch.bol)}</b>${S.batch.consignee ? ' · ' + esc2(S.batch.consignee) : ''}</span><span class="sp"></span><button class="btn sec sm" id="bBack">Back to batch</button>${next ? `<button class="btn sec sm" id="bNext">Save and next: ${esc2(next.bol_reference)}</button>` : ''}`;
   $('#bBack').onclick = async () => { if (S.draft) await $('#save').onclick(); show('batch'); };
   const nb = document.getElementById('bNext'); if (nb) nb.onclick = async () => { if (S.draft) await $('#save').onclick(); startHouse(next); };
+}
+// ---------- drop invoices on a batch: each one goes to the entry of the customer it belongs to
+// The pages are read, grouped into documents and matched to waybills (greenlane-match.js). A clear match goes straight
+// into that waybill's entry; anything less waits in the list under the table for the operator to pick the waybill.
+let DROPS = [];
+const nkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+const hasV = v => v !== null && v !== undefined && v !== '';
+const fillEmpty = (a, b) => { for (const [k, v] of Object.entries(b || {})) if (!hasV(a[k]) && hasV(v)) a[k] = v; return a; };
+// an invoice as its separate invoices (one when it isn't consolidated), each with its own lines
+function partsOf(I) {
+  if (I.parts && I.parts.length) return I.parts.map((p, k) => ({ ...p, lines: (I.lines || []).filter(l => (l.part || 0) === k).map(({ part, ...l }) => l) }));
+  return (I.lines || []).length || I.number ? [{ number: I.number, date: I.date, currency: I.currency, incoterm: I.incoterm, incoterm_place: I.incoterm_place, seller: I.seller || {}, charges: I.charges || {}, subtotal: I.subtotal, total: I.total, _g: I._g, lines: (I.lines || []).slice() }] : [];
+}
+function setParts(I, P) {
+  if (P.length <= 1) { const p = P[0] || { number: '', seller: {}, charges: {}, lines: [] }; delete I.parts;
+    Object.assign(I, { number: p.number || '', date: p.date ?? I.date ?? null, currency: p.currency || I.currency, incoterm: p.incoterm ?? I.incoterm ?? null, incoterm_place: p.incoterm_place ?? I.incoterm_place ?? null, seller: p.seller || {}, charges: p.charges || {}, subtotal: p.subtotal ?? null, total: p.total ?? null, _g: p._g, lines: p.lines });
+    return; }
+  I.parts = P.map(({ lines, subtotal, total, incoterm_place, ...m }) => m);
+  I.lines = P.flatMap((p, k) => p.lines.map(l => ({ ...l, part: k })));
+  Object.assign(I, { number: P.map(p => p.number).filter(Boolean).join(' / '), charges: {}, subtotal: null, total: null, _g: undefined });
+  if (!I.seller || !I.seller.name) I.seller = P[0].seller || {}; I.currency = I.currency || P[0].currency;
+}
+// the tariff lines already chosen stay with their invoice lines however the lines move
+const holdItems = d => { const it = d.items || []; (d.invoice.lines || []).forEach((l, i) => { l._it = it[i]; }); return it.length > 0; };
+const NEW_ITEM = () => ({ code: null, confidence: 0, reason: 'Added from a dropped invoice: press "Suggest tariff lines"', source: 'suggested' });
+const placeItems = (d, had) => { d.items = had ? d.invoice.lines.map(l => l._it || NEW_ITEM()) : []; d.invoice.lines.forEach(l => { delete l._it; }); };
+// add document g (already a draft of its own) to an entry's draft, keeping everything the broker has done
+function addToDraft(d, n, g, label) {
+  const I = d.invoice = d.invoice || {}; I.lines = I.lines || []; I.charges = I.charges || {}; I.seller = I.seller || {}; I.buyer = I.buyer || {};
+  const had = holdItems(d), P = partsOf(I), N = n.invoice || {};
+  for (const np of partsOf(N)) {
+    np.lines = np.lines.map(l => ({ ...l, _g: g })); np._g = g;
+    const k = nkey(np.number), ep = k ? P.find(p => nkey(p.number) === k) : null;
+    if (ep) { ep.lines.push(...np.lines); for (const f of ['date', 'currency', 'incoterm', 'incoterm_place', 'subtotal', 'total']) if (!hasV(ep[f]) && hasV(np[f])) ep[f] = np[f];
+      ep.charges = fillEmpty({ ...ep.charges }, np.charges); ep.seller = fillEmpty({ ...ep.seller }, np.seller); }
+    else P.push(np);
+  }
+  setParts(I, P); placeItems(d, had);
+  I.buyer = fillEmpty(I.buyer, N.buyer); for (const f of ['packages', 'gross_kg', 'references']) if (!hasV(I[f]) && hasV(N[f])) I[f] = N[f];
+  const tag = a => (a || []).map(x => ({ ...x, _g: g }));
+  for (const f of ['permits', 'approvals', 'documents']) d[f] = [...(d[f] || []), ...tag(n[f])];
+  d.transport = fillEmpty({ ...(d.transport || {}) }, n.transport); d.manifest = fillEmpty({ ...(d.manifest || {}) }, n.manifest);
+  if (!hasV(d.exchangeRate)) d.exchangeRate = n.exchangeRate;
+  d._uncertain = [...(d._uncertain || []), ...tag(n._uncertain)];
+  d._drops = [...(d._drops || []), { g, label: label || '', at: new Date().toISOString() }];
+  return d;
+}
+// take document g back out of an entry's draft (it was put in the wrong one)
+function removeGroup(d, g) {
+  const I = d.invoice = d.invoice || {}; I.lines = I.lines || [];
+  const had = holdItems(d);
+  const P = partsOf(I).map(p => { const hadG = p.lines.some(l => l._g === g); return { ...p, hadG, lines: p.lines.filter(l => l._g !== g) }; })
+    .filter(p => p.lines.length || (!p.hadG && p._g !== g)).map(({ hadG, ...p }) => p);
+  setParts(I, P); placeItems(d, had);
+  for (const f of ['permits', 'approvals', 'documents', '_uncertain']) d[f] = (d[f] || []).filter(x => x._g !== g);
+  d._drops = (d._drops || []).filter(x => x.g !== g);
+  return d;
+}
+// only what the matcher needs from each read
+const slimRead = r => r && { documents: r.documents, invoice: r.invoice && { number: r.invoice.number, buyer: r.invoice.buyer, seller: { name: (r.invoice.seller || {}).name }, references: r.invoice.references, gross_kg: r.invoice.gross_kg, total: r.invoice.total, lines: (r.invoice.lines || []).map(() => ({})) },
+  transport: r.transport, manifest: r.manifest, permits: (r.permits || []).map(p => ({ number: p.number, importer: p.importer })), approvals: (r.approvals || []).map(a => ({ beneficiary: a.beneficiary })) };
+async function putDrop(x, h) {
+  const n = draftFromReads(x.reads).draft; n._uncertain = draftFromReads(x.reads).uncertain;
+  const e = h.entryId ? await api('get', null, '&id=' + h.entryId) : null;
+  const d = e && e.draft ? e.draft : draftFromReads([], houseDraft(h)).draft;
+  addToDraft(d, n, x.g, x.label);
+  const status = h.entryId && !['waiting', 'invoice'].includes(h.status) ? 'draft' : 'invoice';
+  const r = await api('save', { entry: { ...(e && !e.error ? e : {}), id: h.entryId || null, draft: d, totalDue: null, status: (e && e.status) || 'draft', batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: status } });
+  Object.assign(h, { entryId: r.id, status, totalDue: null, invoice: d.invoice.number || null });
+  if (S.id === r.id) { S.draft = d; S.prep = null; }
+  x.house = h.key;
+}
+async function takeDrop(x) {
+  const h = B.houses.find(y => y.key === x.house); x.house = null; if (!h || !h.entryId) return;
+  const e = await api('get', null, '&id=' + h.entryId); if (!e || !e.draft) return;
+  removeGroup(e.draft, x.g);
+  const left = (e.draft.invoice.lines || []).length > 0, status = !left && !(e.draft.items || []).length ? 'waiting' : h.status === 'invoice' ? 'invoice' : 'draft';
+  await api('save', { entry: { ...e, draft: e.draft, totalDue: null, batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: status } });
+  Object.assign(h, { status, totalDue: null, invoice: e.draft.invoice.number || null });
+  if (S.id === e.id) { S.draft = e.draft; S.prep = null; }
+}
+async function dropOnBatch(files, toKey) {
+  if (!B) newBatch();
+  files = [...files]; if (!files.length) return;
+  const xml = files.filter(f => /\.xml$/i.test(f.name) || f.type === 'text/xml'), rest = files.filter(f => !xml.includes(f));
+  for (const f of xml) readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; });
+  if (!rest.length) return;
+  if (!B.houses.length && !xml.length) { $('#bDropState').textContent = 'Load the manifest first, so Green Lane knows the waybills.'; }
+  const photos = [], tooBig = [];
+  for (const f of rest) { if (f.size > 4.2e6 && !f.type.startsWith('image/')) { tooBig.push(f.name); continue; } photos.push(await shrink(f)); }
+  let done = 0; const st = $('#bDropState'); st.innerHTML = `<span class="spin"></span> Reading ${photos.length} file(s)…`;
+  const reads = await pool(photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(() => null); done++; st.innerHTML = `<span class="spin"></span> Read ${done} of ${photos.length}…`; return r && tidyNumbers(r); });
+  if (!B.id) await saveBatchQuiet();
+  const houses = B.houses.map(h => ({ key: h.key, bol_reference: h.bol_reference, consignee: h.consignee, consignee_code: h.consignee_code, exporter: h.exporter, gross_kg: h.gross_kg, entryId: h.entryId || null, invoice: h.invoice || null }));
+  const m = await api('batchMatch', { reads: reads.map(slimRead), houses });
+  const waybills = [], mine = [];
+  for (const grp of m.groups) {
+    const names = grp.pages.map(i => photos[i].name);
+    if (grp.kind === 'waybill') { const r = reads[grp.pages[0]], mm = r.manifest, t = r.transport;
+      waybills.push(mm && mm.bol_reference ? { ...mm, kind: /air/i.test(`${mm.office} ${mm.voyage_or_flight}`) ? 'awb' : '' } : { bol_reference: t.number, consignee: t.consignee, packages: t.pieces, gross_kg: t.gross_kg, freight: t.freight, kind: t.kind, description: '' }); continue; }
+    const x = { g: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label: grp.label, names, reads: grp.pages.map(i => reads[i]), house: null, how: grp.how, candidates: grp.candidates || [], kind: grp.kind, state: '' };
+    if (grp.kind === 'unread') { x.state = 'unread'; DROPS.unshift(x); continue; }
+    const target = toKey || (grp.sure ? grp.house : null);
+    if (toKey) x.how = 'dropped on its row';
+    DROPS.unshift(x); mine.push(x);
+    if (target) { const h = B.houses.find(y => y.key === target); try { await putDrop(x, h); x.state = 'placed'; } catch (e) { x.state = 'error'; x.err = e.message; } }
+    else x.state = 'pick';
+  }
+  if (waybills.length) addHouses(waybills);
+  const placed = mine.filter(x => x.state === 'placed').length, pick = mine.filter(x => x.state === 'pick').length;
+  st.textContent = `${photos.length} file(s) read${placed ? ` · ${placed} document(s) put in their entries` : ''}${waybills.length ? ` · ${waybills.length} waybill(s) added` : ''}${pick ? ` · ${pick} need you to pick the waybill` : ''}${tooBig.length ? ` · too large: ${tooBig.join(', ')}` : ''}`;
+  drawBatch(); drawDrops(); loadBatches();
+}
+function drawDrops() {
+  const el = $('#bDrops'); if (!B || !DROPS.length) { el.innerHTML = ''; return; }
+  const opts = sel => `<option value="">${sel ? 'Move to…' : 'Pick the waybill…'}</option>` + B.houses.map(h => `<option value="${esc2(h.key)}">${esc2(h.bol_reference)} · ${esc2(h.consignee || '')}</option>`).join('');
+  el.innerHTML = `<h3 style="margin:14px 0 6px">Dropped documents</h3><table><tbody>${DROPS.map((x, k) => { const h = x.house && B.houses.find(y => y.key === x.house);
+    const where = x.state === 'placed' && h ? `<span class="msg ok" style="display:inline-block;padding:2px 8px;margin:0">In ${esc2(h.bol_reference)} · ${esc2(h.consignee || '')}</span> <span class="muted">${esc2(x.how || '')}</span>`
+      : x.state === 'unread' ? `<span class="msg stop" style="display:inline-block;padding:2px 8px;margin:0">Couldn't be read: photograph it again</span>`
+      : x.state === 'error' ? `<span class="msg stop" style="display:inline-block;padding:2px 8px;margin:0">${esc2(x.err || 'Not saved')}</span>`
+      : `<span class="msg check" style="display:inline-block;padding:2px 8px;margin:0">Which waybill?</span>${x.candidates.length ? ` <span class="muted">Likeliest: ${x.candidates.map(c => { const hh = B.houses.find(y => y.key === c.key); return `<a href="#" data-dpick="${k}" data-key="${esc2(c.key)}">${esc2(hh ? hh.bol_reference : c.key)}</a> (${esc2(c.why)})`; }).join(', ')}</span>` : ' <span class="muted">No waybill fits: is this customer on the manifest?</span>'}`;
+    return `<tr><td>${esc2(x.label)}<div class="muted">${esc2(x.names.join(', '))}</div></td><td>${where}</td><td style="white-space:nowrap">${x.state === 'unread' ? '' : `<select data-dmove="${k}" style="width:auto">${opts(x.state === 'placed')}</select>`} <button class="btn sec sm" data-dx="${k}" title="Clear from this list">×</button></td></tr>`; }).join('')}</tbody></table>`;
+  const move = async (k, key) => { const x = DROPS[k]; if (!key || key === x.house) return; $('#bDropState').innerHTML = '<span class="spin"></span> Moving…';
+    try { if (x.house) await takeDrop(x); await putDrop(x, B.houses.find(y => y.key === key)); x.state = 'placed'; x.how = 'put there by you'; $('#bDropState').textContent = ''; } catch (e) { x.state = 'error'; x.err = e.message; }
+    drawBatch(); drawDrops(); };
+  el.querySelectorAll('[data-dmove]').forEach(s => s.onchange = () => move(+s.dataset.dmove, s.value));
+  el.querySelectorAll('[data-dpick]').forEach(a => a.onclick = ev => { ev.preventDefault(); move(+a.dataset.dpick, a.dataset.key); });
+  el.querySelectorAll('[data-dx]').forEach(b => b.onclick = () => { DROPS.splice(+b.dataset.dx, 1); drawDrops(); });
+}
+$('#bInv').onclick = () => $('#bInvFiles').click();
+$('#bInvFiles').onchange = e => { const f = [...e.target.files]; e.target.value = ''; dropOnBatch(f); };
+// drag and drop: anywhere on the batch screen; on a waybill's row, straight into that waybill's entry
+{ const sec = $('#batch'); let depth = 0;
+  const hasFiles = ev => [...((ev.dataTransfer || {}).types || [])].includes('Files');
+  sec.addEventListener('dragenter', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); depth++; sec.classList.add('dragging'); });
+  sec.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; sec.classList.remove('dragging'); } });
+  sec.addEventListener('dragover', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy';
+    sec.querySelectorAll('tr.droprow').forEach(r => r.classList.remove('droprow')); const tr = ev.target.closest && ev.target.closest('tr[data-bkey]'); if (tr) tr.classList.add('droprow'); });
+  sec.addEventListener('drop', ev => { if (!hasFiles(ev)) return; ev.preventDefault(); depth = 0; sec.classList.remove('dragging');
+    sec.querySelectorAll('tr.droprow').forEach(r => r.classList.remove('droprow'));
+    const tr = ev.target.closest && ev.target.closest('tr[data-bkey]'); dropOnBatch(ev.dataTransfer.files, tr ? tr.dataset.bkey : null); });
 }
 // zip (stored, no compression): enough for a set of XML files
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xFFFFFFFF; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();

@@ -2,6 +2,7 @@
 // procedure codes and places. The server answers them with this module, and so does the browser when the
 // internet is down (offline mode), so the two can never give different answers.
 const gl = require('./greenlane-core');
+const M = require('./greenlane-match');
 
 function localAction(action, body, q) {
   body = body || {}; q = q || {};
@@ -22,6 +23,7 @@ function localAction(action, body, q) {
     return { rows: scored.slice(0, 40).map(x => x.r).map(r => ({ code: r.code, cpc: r.cpc, add: r.add, description: r.description, relief_text: r.relief_text, confidence: r.confidence, regime: r.regime, route: r.route })) };
   }
   if (action === 'procSuggest') return { suggestions: gl.suggestProcedure(body.draft || {}, body.remembered || []) };
+  if (action === 'batchMatch') return M.matchDrop(body.reads, body.houses);
   return undefined;
 }
 
@@ -38,5 +40,5 @@ function tariffSearch(text) {
   return res;
 }
 
-const LOCAL_ACTIONS = ['prepare', 'note', 'codes', 'place', 'tariff', 'procList', 'procSuggest'];
+const LOCAL_ACTIONS = ['prepare', 'note', 'codes', 'place', 'tariff', 'procList', 'procSuggest', 'batchMatch'];
 module.exports = { localAction, tariffSearch, LOCAL_ACTIONS };
