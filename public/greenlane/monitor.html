@@ -39,7 +39,7 @@ button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;
   <h2>Companies</h2>
   <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
   <div id="addOrg" class="row hide" style="margin-top:12px">
-    <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise</option></select>
+    <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise (cloud)</option><option value="enterprise-box">Enterprise + Green Lane Box</option></select>
     <input id="oContact" placeholder="Contact (optional)"><button class="btn" id="oAdd">Add company</button>
   </div>
 </section>
@@ -74,6 +74,9 @@ async function api(action, body, q = '') {
 }
 const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 const orgName = id => (ORGS.find(o => o.id === id) || {}).name || id;
+const PLANS = [['trial', 'Trial'], ['per-entry', 'Per entry'], ['monthly', 'Monthly plan'], ['enterprise', 'Enterprise (cloud)'], ['enterprise-box', 'Enterprise + Green Lane Box']];
+const planName = p => (PLANS.find(x => x[0] === p) || [p, p || ''])[1];
+const PLANSET = {};   // plan changes made here, shown until the server's copy catches up
 const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
 function fail(e) { $('#err').classList.remove('hide'); $('#err').innerHTML = `<b>${esc(e.message)}</b><p class="muted">Sign in on the <a href="./">entries page</a> first, with an admin account.</p>`; }
 
@@ -84,14 +87,15 @@ async function load() {
     for (const o of EXTRA.orgs) if (!mon.companies.some(c => c.id === o.id)) mon.companies.push({ ...o, signIns: 0, photosRead: 0, linesClassified: 0, entriesSaved: 0, xmlExports: 0, activeUsers: 0, lastActive: null });
     for (const u of EXTRA.users) if (!us.users.some(x => x.email === u.email)) us.users.push(u);
     mon.companies = mon.companies.filter(c => !GONE.orgs.has(c.id)); us.users = us.users.filter(u => !GONE.users.has(u.email));
+    for (const c of mon.companies) if (PLANSET[c.id]) { const was = c.offlineAllowed; c.plan = PLANSET[c.id]; c.offlineAllowed = ['enterprise', 'enterprise-box'].includes(c.plan); if (!c.offlineAllowed) c.offlineDays = 0; else if (!was) c.offlineDays = 3; }
     ORGS = mon.companies;
     const sum = k => mon.companies.reduce((s, c) => s + (c[k] || 0), 0);
     $('#tiles').innerHTML = [['Companies', mon.companies.filter(c => c.id !== 'main').length], ['People', us.users.filter(u => u.active).length], ['Entry files (XML)', sum('xmlExports')], ['Entries saved', sum('entriesSaved')], ['Photos read', sum('photosRead')], ['Lines classified', sum('linesClassified')]]
       .map(([k, v]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
     const owner = WHO.role === 'owner';
-    $('#orgs').innerHTML = mon.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.plan || '')}</td><td><span class="pill ${c.active ? 'on' : 'off'}">${c.active ? 'Active' : 'Suspended'}</span></td>
+    $('#orgs').innerHTML = mon.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${owner && c.id !== 'main' ? `<select data-plan="${esc(c.id)}">${PLANS.map(([v, n]) => `<option value="${v}" ${c.plan === v ? 'selected' : ''}>${n}</option>`).join('')}</select>` : esc(planName(c.plan))}</td><td><span class="pill ${c.active ? 'on' : 'off'}">${c.active ? 'Active' : 'Suspended'}</span></td>
       <td class="r">${c.activeUsers}</td><td class="r">${c.signIns}</td><td class="r">${c.photosRead}</td><td class="r">${c.linesClassified}</td><td class="r">${c.entriesSaved}</td><td class="r"><b>${c.xmlExports}</b></td><td>${when(c.lastActive)}</td>
-      <td>${owner && c.id !== 'main' ? `<select data-offdays="${esc(c.id)}">${[0, 1, 2, 3, 5, 7, 14, 30].map(n => `<option value="${n}" ${Number(c.offlineDays) === n ? 'selected' : ''}>${n === 0 ? 'Off' : n + ' day' + (n === 1 ? '' : 's')}</option>`).join('')}</select>` : esc(c.offlineDays)}${c.lastOffline ? `<div class="muted" style="font-size:11px">offline work synced ${when(c.lastOffline)}</div>` : ''}</td>
+      <td>${!c.offlineAllowed ? '<span class="muted" title="Offline use comes with the Enterprise plans">Enterprise only</span>' : owner && c.id !== 'main' ? `<select data-offdays="${esc(c.id)}">${[0, 1, 2, 3, 5, 7, 14, 30].map(n => `<option value="${n}" ${Number(c.offlineDays) === n ? 'selected' : ''}>${n === 0 ? 'Off' : n + ' day' + (n === 1 ? '' : 's')}</option>`).join('')}</select>` : esc(c.offlineDays)}${c.lastOffline ? `<div class="muted" style="font-size:11px">offline work synced ${when(c.lastOffline)}</div>` : ''}</td>
       <td class="row">${owner && c.id !== 'main' ? `<button class="btn sec sm" data-org="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Suspend' : 'Reactivate'}</button><button class="btn sec sm" data-orgdel="${esc(c.id)}">Remove</button>` : ''}</td></tr>`).join('');
     const opts = mon.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
     const f = $('#uFilter').value; $('#uFilter').innerHTML = `<option value="">All companies</option>` + opts; $('#uFilter').value = f;
@@ -105,8 +109,12 @@ async function load() {
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
-document.addEventListener('change', async ev => { const sel = ev.target.closest('[data-offdays]'); if (!sel) return;
-  try { await api('adminOrgUpdate', { id: sel.dataset.offdays, offlineDays: Number(sel.value) }); } catch (e) { fail(e); } });
+document.addEventListener('change', async ev => {
+  const sel = ev.target.closest('[data-offdays]'), pl = ev.target.closest('[data-plan]');
+  try {
+    if (sel) await api('adminOrgUpdate', { id: sel.dataset.offdays, offlineDays: Number(sel.value) });
+    if (pl) { await api('adminOrgUpdate', { id: pl.dataset.plan, plan: pl.value }); PLANSET[pl.dataset.plan] = pl.value; load(); }
+  } catch (e) { fail(e); } });
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   try {

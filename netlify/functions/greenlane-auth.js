@@ -78,6 +78,9 @@ async function identify(event, st, gl) {
 // the server secret; the page holds only the public half. It names the person and company and when it ends
 // (each company's offline days, default 3), and is renewed every time they're online.
 const OFFLINE_DEFAULT_DAYS = 3;
+// offline use is part of the Enterprise plans (cloud, or with a Green Lane Box); Green Lane's own admin keeps it for testing and demos
+const OFFLINE_PLANS = ['enterprise', 'enterprise-box'];
+const offlineDaysFor = (o) => !o ? OFFLINE_DEFAULT_DAYS : !OFFLINE_PLANS.includes(o.plan) ? 0 : (o.offlineDays !== undefined && o.offlineDays !== null ? Number(o.offlineDays) : OFFLINE_DEFAULT_DAYS);
 let OFFKEY = null;
 function offlineKeys() {
   if (OFFKEY) return OFFKEY;
@@ -91,8 +94,8 @@ function offlineKeys() {
 }
 async function offlineLicence(st, who) {
   const o = who.org === MAIN ? null : await st.get('auth/org/' + who.org);
-  const days = o && o.offlineDays !== undefined && o.offlineDays !== null ? Number(o.offlineDays) : OFFLINE_DEFAULT_DAYS;
-  if (!(days > 0)) return { disabled: true };
+  const days = offlineDaysFor(o);
+  if (!(days > 0)) return { disabled: true, reason: o && !OFFLINE_PLANS.includes(o.plan) ? 'not on an Enterprise plan' : 'turned off for this company' };
   const now = Date.now(), exp = now + days * 864e5;
   const data = Buffer.from(JSON.stringify({ e: who.email, n: who.name, o: who.org, on: who.orgName, r: who.role, iat: now, exp })).toString('base64url');
   const sig = crypto.sign('sha256', Buffer.from(data), { key: offlineKeys().priv, dsaEncoding: 'ieee-p1363' }).toString('base64url');
@@ -262,9 +265,9 @@ async function monitor(st, who, month) {
   const orgs = who.role === 'owner' ? await listOrgs(st) : [{ id: who.org, name: who.orgName }];
   return {
     month,
-    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.offlineDays ?? OFFLINE_DEFAULT_DAYS, lastOffline: p.lastOffline || null }; }),
+    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.id === MAIN ? OFFLINE_DEFAULT_DAYS : offlineDaysFor(o), offlineAllowed: o.id === MAIN || OFFLINE_PLANS.includes(o.plan), lastOffline: p.lastOffline || null }; }),
     recent,
   };
 }
 
-module.exports = { offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { OFFLINE_PLANS, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
