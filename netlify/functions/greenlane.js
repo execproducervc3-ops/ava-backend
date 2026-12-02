@@ -143,6 +143,16 @@ exports.handler = async (event) => {
       return out(200, { entries: rows });
     }
     if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
+    if (action === 'deleteEntry') {
+      const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); const e = id && await os.get('entries/' + id);
+      if (!e) return out(404, { error: 'Entry not found' });
+      // a batch waybill that pointed at it goes back to needing an invoice
+      if (e.batch && e.batch.id) { const bt = await os.get('batches/' + e.batch.id); const h = bt && (bt.houses || []).find(x => x.entryId === id);
+        if (h) { delete h.entryId; delete h.totalDue; delete h.invoice; h.status = 'waiting'; bt.updated = new Date().toISOString(); await os.set('batches/' + bt.id, bt); } }
+      await os.del('entries/' + id);
+      await A.log(st, who, 'delete', { entry: id, invoice: (((e.draft || {}).invoice) || {}).number || null });
+      return out(200, { ok: true });
+    }
     // Batches: one manifest (a consolidated flight or vessel) -> one entry per house waybill
     if (action === 'batchSave') {
       const b = body.batch || {}; b.id = String(b.id || ('b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))).replace(/[^a-z0-9]/gi, '');
