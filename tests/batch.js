@@ -48,6 +48,13 @@ const settle = d => { let p = gl.prepare(d); for (const c of p.checks) if (c.lev
   // duty differs from spreading everything evenly, because cheese (5%) and fruit (40%) carry different extras
   ok('keeping charges per invoice changes the duty', Math.abs(settle(single).assessment.totalDue - p.assessment.totalDue) > 1);
 
+  // --- the valuation worksheet, in the brokers' layout, from the same figures as the XML
+  const esc = page.match(/const esc2 = [^\n]*\n/)[0], ws = page.match(/function worksheetHtml\(d, p\) \{[\s\S]*?\n\}\n/)[0];
+  const sheetHtml = new Function('WHO', esc + ws + ';return worksheetHtml')({ orgName: 'Swift Test' })(d, p);
+  for (const [lbl, v] of [['cost', '1,685.78'], ['freight', '1,220.00'], ['C&F', '2,905.78'], ['bread value', '47.15'], ['bananas value', '728.57'], ['total due', p.assessment.totalDue.toLocaleString('en-US', { minimumFractionDigits: 2 })]]) ok(`worksheet shows ${lbl} ${v}`, sheetHtml.includes(`>${v}<`));
+  ok('worksheet HS codes in the dotted form', sheetHtml.includes('1905.90.90.000') && sheetHtml.includes('0803.90.11.000'));
+  ok("worksheet carries the company's name", sheetHtml.includes('Swift Test — Valuation worksheet'));
+
   // --- reading: photos of two invoices stay two invoices, whatever order they were read in
   const inv1 = { invoice: { number: 'FAK 12200', currency: 'USD', seller: { name: 'THE BEST BAKER' }, lines: [L('Bread', 1, 24.43, 'US')], charges: { internal_freight: 97.45 } }, documents: [{ type: 'invoice' }] };
   const inv2 = { invoice: { number: 'DOCK644', currency: 'USD', seller: { name: 'DOLE FARMS' }, lines: [L('Apples', 5, 319, 'CN')], charges: { other: 34 } }, documents: [{ type: 'invoice' }] };

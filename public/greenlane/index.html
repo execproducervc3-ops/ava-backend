@@ -99,6 +99,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <div class="row" style="margin-top:12px">
       <button class="btn" id="dlXml" disabled>Download entry file (XML)</button>
       <select id="xmlLayout" title="File layout: until a real SVG export confirms which one ASYCUDA accepts, both are offered" style="max-width:260px"><option value="asycuda">Layout: ASYCUDA export (default)</option><option value="unctad">Layout: UNCTAD spec (older)</option></select>
+      <button class="btn sec" id="dlSheet" disabled>Valuation worksheet</button>
       <button class="btn sec" id="dlNote" disabled>Classification notes</button>
       <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button>
       <span class="sp"></span><button class="btn sec" id="save">Save entry</button><span id="saveState" class="muted"></span>
@@ -545,7 +546,7 @@ async function doPrep() {
         <div class="muted">Duty ${(a.totals.ICD || 0).toFixed(2)} · CSC ${(a.totals.CSC || 0).toFixed(2)} · VAT ${(a.totals.VAT || 0).toFixed(2)}${a.totals.EXT ? ' · Excise ' + a.totals.EXT.toFixed(2) : ''}${a.totals.DBL ? ' · Bottle deposit levy ' + a.totals.DBL.toFixed(2) : ''}. ASYCUDA's assessment is the official figure.</div>`;
       if (S.draft.items.length) renderClsAlts();
     } else $('#assess').innerHTML = '<p class="muted">Duty appears once every line has an SVG tariff line and the exchange rate is set.</p>';
-    for (const b of ['dlXml', 'dlNote', 'copyQuote']) $('#' + b).disabled = !p.ready;
+    for (const b of ['dlXml', 'dlSheet', 'dlNote', 'copyQuote']) $('#' + b).disabled = !p.ready;
     $('#dlXml').title = p.stops ? 'There are stops to resolve first' : '';
   } catch (e) { $('#checks').innerHTML = `<div class="msg stop">${e.message}</div>`; }
 }
@@ -556,6 +557,43 @@ $('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
+// Valuation worksheet in the layout brokers keep: general valuation note, then each item with its value and taxes
+function worksheetHtml(d, p) {
+  const a = p.assessment, c = p.costs || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {}, R = Number(d.exchangeRate) || 1, cur = inv.currency || '';
+  const f2 = x => (Number(x) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), e = esc2;
+  const hs = it => `${it.hs.slice(0, 4)}.${it.hs.slice(4, 6)}.${it.hs.slice(6, 8)}.${it.hsPrecision || '000'}`;
+  const cost = a.items.reduce((s2, it) => s2 + it.price, 0), oc = (c.internalFreight || 0) + (c.otherCost || 0) - (c.deduction || 0), fob = cost + oc, cf = fob + (c.externalFreight || 0), cif = cf + (c.insurance || 0);
+  const cifX = a.items.reduce((s2, it) => s2 + it.assessment.customsValue, 0), tx = (it, k) => (it.assessment.taxes.find(x => x.type === k) || {}).amount || 0;
+  const P = d.procedure || {}, proc = P.cpc ? `${P.cpc}-${P.add || '000'}` : '4000-000', split = a.items.some(it => `${it.cpc}-${it.nationalProcedure}` !== proc);
+  const lineQty = (it, i) => { const l = inv.lines[i] || {}; return it.supUnits && it.supUnits.code === 'NMB' && it.supUnits.qty ? it.supUnits.qty : (l.quantity ?? ''); };
+  const cols = ['ICD', 'CSC', 'EXT', 'VAT', 'DBL'].filter(k => k === 'ICD' || k === 'CSC' || k === 'VAT' || a.items.some(it => tx(it, k)));
+  const name = { ICD: 'Duty', CSC: 'CSC', EXT: 'Excise', VAT: 'VAT', DBL: 'Bottle levy' };
+  const rows = a.items.map((it, i) => `<tr><td>${i + 1}</td><td class="m">${hs(it)}</td><td>${e(it.commercialDescription || '')}<div class="s">${e(it.description || '')}</div></td><td class="r">${e(lineQty(it, i))}</td><td>${e(it.origin || '')}</td><td class="r">${f2(it.grossKg)}</td><td class="r">${f2(it.price)}</td>${split ? `<td>${e(it.cpc)}-${e(it.nationalProcedure)}</td>` : ''}<td class="r">${f2(it.assessment.customsValue)}</td>${cols.map(k => `<td class="r">${f2(tx(it, k))}</td>`).join('')}<td class="r b">${f2(it.assessment.total)}</td></tr>`).join('');
+  const tot = k => a.items.reduce((s2, it) => s2 + tx(it, k), 0);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Valuation worksheet ${e(t.number || inv.number || '')}</title><style>
+    body{font:12px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;margin:24px}h1{font-size:17px;margin:0 0 2px;text-align:center}.sub{text-align:center;color:#555;margin-bottom:14px}
+    .hd{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 24px;margin-bottom:12px}.hd div{display:flex;gap:8px}.hd b{min-width:110px}
+    h2{font-size:13px;margin:14px 0 4px;text-decoration:underline}table{border-collapse:collapse;width:100%}th,td{border:1px solid #999;padding:3px 6px;vertical-align:top}th{background:#eef3ef;text-align:left}
+    .r{text-align:right}.m{font-family:ui-monospace,Menlo,monospace;white-space:nowrap}.b{font-weight:700}.s{color:#666;font-size:11px}.gv td{border:none;padding:1px 6px}.gv .ln td{border-top:1px solid #333}
+    .note{color:#555;font-size:11px;margin-top:10px}.no-print{margin-bottom:12px}@media print{.no-print{display:none}body{margin:10mm}}</style></head><body>
+    <div class="no-print"><button onclick="print()">Print or save as PDF</button></div>
+    <h1>${e((WHO && WHO.orgName && WHO.orgName !== 'Green Lane') ? WHO.orgName : 'Green Lane')} — Valuation worksheet</h1><div class="sub">${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <div class="hd"><div><b>Manifest / BL</b>${e(mf.manifest_ref || '')}&nbsp;&nbsp;${e(mf.bol_reference || t.number || '')}</div><div><b>Procedure</b>${e(proc)}${split ? ' (see lines)' : ''}</div>
+      <div><b>Exporter</b>${e((inv.seller || {}).name || '')}</div><div><b>Invoice(s)</b>${e(inv.number || '')}</div>
+      <div><b>Consignee</b>${e((inv.buyer || {}).name || '')}${d.consigneeCode || mf.consignee_code ? ' · ' + e(d.consigneeCode || mf.consignee_code) : ''}</div><div><b>Terms</b>${e(inv.incoterm || '')}</div>
+      <div><b>Shed</b>${e(mf.location_code || '')}</div><div><b>Currency / rate</b>${e(cur)} at ${R}</div></div>
+    <h2>General valuation note (${e(cur)})</h2>
+    <table class="gv" style="width:auto"><tr><td>Cost</td><td class="r">${f2(cost)}</td></tr><tr><td>O/Cost${oc ? ' (inland, other, less discounts)' : ''}</td><td class="r">${oc ? f2(oc) : '-'}</td></tr>
+      <tr class="ln"><td>FOB</td><td class="r">${f2(fob)}</td></tr><tr><td>Freight</td><td class="r">${f2(c.externalFreight)}</td></tr><tr class="ln"><td>C&amp;F</td><td class="r">${f2(cf)}</td></tr>
+      <tr><td>Insurance</td><td class="r">${f2(c.insurance)}</td></tr><tr class="ln"><td class="b">CIF</td><td class="r b">${f2(cif)}</td><td>&nbsp;× ${R} =&nbsp;</td><td class="r b">EC$ ${f2(cifX)}</td></tr></table>
+    <h2>Item valuation note</h2>
+    <table><thead><tr><th>Item</th><th>HS code</th><th>Description</th><th class="r">Number</th><th>C of origin</th><th class="r">Weight</th><th class="r">Value (${e(cur)})</th>${split ? '<th>Procedure</th>' : ''}<th class="r">CIF EC$</th>${cols.map(k => `<th class="r">${name[k]}</th>`).join('')}<th class="r">Total EC$</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><td colspan="5" class="b">Totals</td><td class="r b">${f2(a.items.reduce((s2, it) => s2 + (it.grossKg || 0), 0))}</td><td class="r b">${f2(cost)}</td>${split ? '<td></td>' : ''}<td class="r b">${f2(cifX)}</td>${cols.map(k => `<td class="r b">${f2(tot(k))}</td>`).join('')}<td class="r b">${f2(a.totalDue)}</td></tr></tfoot></table>
+    ${a.totalRelieved ? `<p class="b">Relieved under procedure: EC$ ${f2(a.totalRelieved)}</p>` : ''}
+    <p class="note">Value includes each invoice's own charges (packing, inland freight) where shown on the invoice. Freight and insurance are shared over the items by value, as ASYCUDA apportions them. Weights are each item's share of the manifested gross weight. Prepared with Green Lane; ASYCUDA's assessment is the official figure.</p>
+    </body></html>`;
+}
+$('#dlSheet').onclick = () => { if (!S.prep || !S.prep.ready) return; const w = window.open('', '_blank'); if (!w) { download(`worksheet-${(S.draft.transport.number || S.draft.invoice.number || 'entry').replace(/\W+/g, '-')}.html`, worksheetHtml(S.draft, S.prep), 'text/html'); return; } w.document.write(worksheetHtml(S.draft, S.prep)); w.document.close(); };
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
