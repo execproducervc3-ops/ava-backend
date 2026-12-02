@@ -114,6 +114,25 @@ for (let k = 0; k < N; k++) {
     if (insPaid) { stat.insPaid++; if (Math.abs(ins - r2(insPaid * rate)) > 0.01 * a.items.length + 0.01) fail('insurance paid not used', k, `${ins} vs ${r2(insPaid * rate)}`); }
     else { const want = Math.floor(r2(lines.reduce((s, l) => s + l.amount, 0) + freight) + 1e-9) / 100; if (Math.abs(ins - r2(want * rate)) > 0.01 * a.items.length + 0.01) fail('insurance not 1% of C&F cut to the cent', k, `${ins} vs ${r2(want * rate)}`); }
 
+    // --- per-line procedures: relief only on that line, only on the taxes its code relieves; payable + relieved = full
+    if (chance(0.35)) {
+      const RULES = Object.values(gl.rules()).filter(r => r.relief && Object.keys(r.relief).length && r.regime !== 'warehousing' && !/^[78]/.test(r.cpc));
+      const j = int(0, lines.length - 1), r = pick(RULES), dl = JSON.parse(JSON.stringify(d));
+      Object.assign(dl.items[j], { cpc: r.cpc, nationalProcedure: r.add, ref: 'LREF-' + k }); dl.approvals = [{ reference: 'LREF-' + k }];
+      let q = gl.prepare(dl); for (const c of q.checks) if (c.level === 'check' && c.ack && !/^pref|^mdc/.test(c.id || '')) dl.acks[c.id] = true; q = gl.prepare(dl);
+      if (q.ready && !q.stops) {
+        q.assessment.items.forEach((it, i) => {
+          if (i !== j && Math.abs(it.assessment.total - a.items[i].assessment.total) > 0.011) fail('per-line procedure changed another line', k, `${r.code} on line ${j + 1}, line ${i + 1} ${it.assessment.total} vs ${a.items[i].assessment.total}`);
+          for (const t of it.assessment.taxes) {
+            if (t.relieved !== undefined && Math.abs(t.amount + t.relieved - t.full) > 0.011) fail('per-line relief: payable + relieved ≠ full', k, `${r.code} ${t.type}`);
+            if (i === j && t.relieved && !r.relief[t.type] && !(t.type === 'EXT' && r.relief.EXC)) fail('per-line relief on a tax the code does not relieve', k, `${r.code} ${t.type}`);
+          }
+        });
+        const xj = q.xml.split('<Item>')[j + 1] || ''; if (!xj.includes(`<Extended_customs_procedure>${r.cpc}<`) || !xj.includes(`<National_customs_procedure>${r.add}<`)) fail('per-line procedure missing from that item in the XML', k, r.code);
+        stat.perLine = (stat.perLine || 0) + 1;
+      } else if (!q.checks.some(c => c.level === 'stop')) fail('per-line entry not ready, no stop says why', k, r.code);
+    }
+
     // --- XML against real ASYCUDA exports
     const errs = []; const doc = new DOMParser({ onError: (lv, m) => { if (lv !== 'warning') errs.push(m); } }).parseFromString(p.xml, 'text/xml');
     if (errs.length) { fail('XML not well-formed', k, errs[0]); continue; }
@@ -147,7 +166,7 @@ for (let k = 0; k < N; k++) {
   } catch (e) { fail('crash: ' + e.message.slice(0, 80), k, e.stack.split('\n')[1]); }
 }
 const names = Object.keys(fails).sort((a, b) => fails[b].n - fails[a].n);
-console.log(`${cases} random ASYCUDA entries (${ready} complete, no stops) — per-litre excise ${stat.litres}, bottle levy ${stat.dbl}, square-metre units ${stat.mtk}, CARICOM claimed ${stat.caricomClaimed} / full rate ${stat.caricomFull}, insurance paid ${stat.insPaid}`);
+console.log(`${cases} random ASYCUDA entries (${ready} complete, no stops) — per-litre excise ${stat.litres}, bottle levy ${stat.dbl}, square-metre units ${stat.mtk}, CARICOM claimed ${stat.caricomClaimed} / full rate ${stat.caricomFull}, insurance paid ${stat.insPaid}, per-line procedures ${stat.perLine || 0}`);
 if (!names.length) console.log('ALL INVARIANTS HELD');
 for (const n of names) { console.log(`\nFAIL ×${fails[n].n}  ${n}`); for (const e of fails[n].ex) console.log('   ' + e); }
 process.exitCode = names.length ? 1 : 0;

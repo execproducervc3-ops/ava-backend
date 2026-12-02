@@ -351,6 +351,10 @@ function field(obj, key, lbl, path, type = 'text') {
 }
 // ---- Procedure: normal entry unless there's an exemption or concession; Green Lane suggests the code, the broker confirms
 const esc2 = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// a line's own procedure (split shipments) survives re-suggesting its tariff line
+const PROC_KEYS = ['cpc', 'nationalProcedure', 'procDesc', 'ref', 'reliefPct', 'reliefTaxes'];
+const keepProc = (old, nw) => { if (old) for (const k of PROC_KEYS) if (old[k] !== undefined && nw[k] === undefined) nw[k] = old[k]; return nw; };
+const entryProc = () => { const P = (S.draft && S.draft.procedure) || {}; return P.cpc ? `${P.cpc} ${P.add || '000'}` : '4000 000'; };
 async function loadProcSuggestions() { try { S.procSug = (await api('procSuggest', { draft: S.draft })).suggestions || []; } catch (e) { S.procSug = []; } renderProc();
   const P = S.draft.procedure; if (!P.cpc && S.procSug.length && S.procSug[0].code && (S.draft.approvals || []).length) { P.asked = 'yes'; } renderProc(); }
 function useProc(o) { const P = S.draft.procedure; Object.assign(P, { cpc: o.cpc, add: o.add, description: o.description, relief_text: o.relief_text, asked: 'yes' });
@@ -439,7 +443,8 @@ $('#doCls').onclick = async () => {
     $('#clsState').innerHTML = '<span class="spin"></span> Choosing SVG tariff lines…';
     const B = (await pool(chunks(need, 6), 2, c => tryEach(cc => api('classifyB', { items: cc.map(x => ({ ...items[x.i], stageA: x.a.stageA })) }), c))).flatMap(x => x.lines);
     const res = A.map(a => a && a.final ? a.final : null); need.forEach((x, k) => res[x.i] = B[k]);
-    S.draft.items = res.map(r => r || { code: null, confidence: 0, reason: 'No suggestion came back for this line — press "Suggest another tariff line" or use Change', source: 'suggested' });
+    const prev = S.draft.items || [];
+    S.draft.items = res.map((r, i) => keepProc(prev[i], r || { code: null, confidence: 0, reason: 'No suggestion came back for this line — press "Suggest another tariff line" or use Change', source: 'suggested' }));
     $('#clsState').textContent = ''; renderCls(); refresh();
   } catch (e) { $('#clsState').textContent = 'Problem: ' + e.message; }
   $('#doCls').disabled = false;
@@ -458,7 +463,12 @@ function renderCls() {
       ${(it.questions || []).map((q, k) => `<div class="msg check">Question: ${q}<input data-ans="${i}" data-k="${k}" placeholder="Your answer (leave blank if unknown)" style="margin-top:6px"></div>`).join('')}
       ${(it.questions || []).length ? `<div class="row"><button class="btn sec sm" data-re="${i}">Recheck with my answers</button></div>` : ''}
       <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">${it.source === 'broker' || it.source === 'customs' ? 'Suggest again' : 'Suggest another tariff line'}</button><span class="muted" id="cm${i}"></span></div>
-      <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div></div>`;
+      <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div>
+      <div class="row" style="margin-top:8px;gap:8px;align-items:center;border-top:1px dashed #d8e3dc;padding-top:8px"><span class="muted">Procedure:</span> <b>${esc2(it.cpc ? `${it.cpc} ${it.nationalProcedure || '000'}` : entryProc())}</b><span class="muted">${esc2(it.cpc ? (it.procDesc || 'this line only') : '(same as the entry)')}</span><span class="sp"></span>
+        <button class="btn sec sm" data-lp="${i}">${it.cpc ? 'Change' : 'Different procedure for this line'}</button>${it.cpc ? `<button class="btn sec sm" data-lpx="${i}">Same as the entry</button>` : ''}</div>
+      <div class="${it.cpc ? '' : 'hide'}" id="lp${i}"><div class="grid" style="margin-top:6px"><div><label>Search procedure codes</label><input data-lpq="${i}" placeholder="e.g. 4000 000, 4300, hotel, warehouse"></div>
+        ${it.cpc ? `<div><label>Approval reference</label><input data-lpf="${i}.ref" value="${esc2(it.ref || '')}"></div><div><label>Relief % (if the approval differs from the code)</label><input type="number" data-lpf="${i}.reliefPct" value="${esc2(it.reliefPct ?? '')}"></div><div><label>Taxes relieved (ICD EXC CSC VAT)</label><input data-lpf="${i}.reliefTaxes" value="${esc2(it.reliefTaxes || '')}"></div>` : ''}</div>
+        <div id="lpr${i}"></div></div></div>`;
   }).join('');
   S.draft.items.forEach((it, i) => it.code && api('tariff', null, '&ai=0&q=' + it.code).then(r => { const t = r.lines[0]; const el = document.querySelector(`[data-desc="${i}"]`); if (t && el) el.textContent = `${t.desc} · duty ${t.duty}% · CSC ${t.csc}% · VAT ${t.vat}%`; }).catch(() => {}));
   $('#clsOut').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const i = +b.dataset.ok, it = S.draft.items[i];
@@ -472,7 +482,7 @@ function renderCls() {
       const one = { description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: S.draft.invoice.seller.name, answers };
       const a = (await api('classifyA', { items: [one] })).lines[0];
       const r = (await api('classifyB', { items: [{ ...one, stageA: a.stageA }] })).lines[0];
-      const was = it.code; S.draft.items[i] = { ...r, answers };
+      const was = it.code; S.draft.items[i] = keepProc(it, { ...r, answers });
       renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = r.code === was ? `Your answers support ${r.code}. Press Confirm to remember it.` : `Changed from ${was} to ${r.code} on your answers. Check it, then Confirm.`; }, 50);
     } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
   });
@@ -485,12 +495,22 @@ function renderCls() {
       const a = (await api('classifyA', { items: [one] })).lines[0];
       const r = a && a.stageA ? (await api('classifyB', { items: [{ ...one, stageA: a.stageA }] })).lines[0] : null;
       if (!r || !r.code || exclude.includes(r.code)) { $('#cm' + i).textContent = 'No other likely line found. Use Change to search the tariff.'; b.disabled = false; return; }
-      if (remembered && r.code === it.code) { S.draft.items[i] = { ...r, answers: it.answers || it.confirmedOn }; renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = `A fresh look agrees with the remembered line ${it.code}.`; }, 50); return; }
-      S.draft.items[i] = { ...r, answers: it.answers, rejected: remembered ? exclude : [...exclude], alternative: it.code, alt_reason: `The line shown before${it.source === 'broker' || it.source === 'customs' ? ' (previously confirmed)' : ''}.` };
+      if (remembered && r.code === it.code) { S.draft.items[i] = keepProc(it, { ...r, answers: it.answers || it.confirmedOn }); renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = `A fresh look agrees with the remembered line ${it.code}.`; }, 50); return; }
+      S.draft.items[i] = keepProc(it, { ...r, answers: it.answers, rejected: remembered ? exclude : [...exclude], alternative: it.code, alt_reason: `The line shown before${it.source === 'broker' || it.source === 'customs' ? ' (previously confirmed)' : ''}.` });
       renderCls(); refresh(); setTimeout(() => { const m = document.getElementById('cm' + i); if (m) m.textContent = remembered ? `Fresh suggestion shown. The remembered line ${it.code} is the alternative; press "Use it" to keep it.` : `Another option. The previous line ${it.code} is kept as the alternative; press "Use it" to go back.`; }, 50);
     } catch (e) { $('#cm' + i).textContent = 'Problem: ' + e.message; b.disabled = false; }
   });
   $('#clsOut').querySelectorAll('[data-chg]').forEach(b => b.onclick = () => $('#pk' + b.dataset.chg).classList.toggle('hide'));
+  $('#clsOut').querySelectorAll('[data-lp]').forEach(b => b.onclick = () => { const el = $('#lp' + b.dataset.lp); el.classList.toggle('hide'); const q = el.querySelector('[data-lpq]'); if (q) q.focus(); });
+  $('#clsOut').querySelectorAll('[data-lpx]').forEach(b => b.onclick = () => { const it = S.draft.items[+b.dataset.lpx]; for (const k of PROC_KEYS) delete it[k]; renderCls(); refresh(); });
+  $('#clsOut').querySelectorAll('[data-lpf]').forEach(el => el.onchange = () => { const [i, k] = el.dataset.lpf.split('.'), it = S.draft.items[+i]; it[k] = k === 'reliefPct' ? (el.value === '' ? null : Number(el.value)) : k === 'reliefTaxes' ? el.value.toUpperCase() : el.value.trim(); refresh(); });
+  $('#clsOut').querySelectorAll('[data-lpq]').forEach(q => { let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { const i = +q.dataset.lpq, box = $('#lpr' + i); if (q.value.trim().length < 2) { box.innerHTML = ''; return; }
+    const r = await api('procList', null, '&q=' + encodeURIComponent(q.value.trim())).catch(() => ({ rows: [] }));
+    box.innerHTML = (r.rows || []).slice(0, 8).map((o, k) => `<div class="msg"><b>${esc2(o.code)}</b> ${esc2(o.description)}<div class="muted">${esc2(o.relief_text || 'relief: from the approval')} · ${esc2(o.regime)}</div><button class="btn sec sm" data-lpuse="${k}" style="margin-top:6px">Use for line ${i + 1}</button></div>`).join('') || '<p class="muted">No code found.</p>';
+    box.querySelectorAll('[data-lpuse]').forEach(b => b.onclick = () => { const o = r.rows[+b.dataset.lpuse], it = S.draft.items[i];
+      if (`${o.cpc} ${o.add}` === entryProc()) { for (const k of PROC_KEYS) delete it[k]; }
+      else { Object.assign(it, { cpc: o.cpc, nationalProcedure: o.add, procDesc: o.description }); if (o.reliefPct != null) { it.reliefPct = o.reliefPct; it.reliefTaxes = o.reliefTaxes; } }
+      renderCls(); refresh(); }); }, 250); }; });
   $('#clsOut').querySelectorAll('[data-q]').forEach(inp => { let tm; inp.oninput = () => { clearTimeout(tm); tm = setTimeout(async () => { const i = inp.dataset.q; if (inp.value.trim().length < 3) return; $('#pl' + i).innerHTML = '<div class="muted"><span class="spin"></span> Searching…</div>'; const r = await api('tariff', null, '&q=' + encodeURIComponent(inp.value));
     const row = t => `<div data-code="${t.code}"><b>${t.code}</b> ${t.desc || '(no text)'} · duty ${t.duty}%${t.vat === 0 ? ' · 0% VAT' : ''}</div>`;
     $('#pl' + i).innerHTML = r.lines.map(row).join('') + (r.headings || []).map(h => `<div class="muted" style="background:var(--bg);cursor:default"><b>${h.hs6.slice(0, 4)}.${h.hs6.slice(4)}</b> ${h.label}${h.why ? ' — ' + h.why : ''} <i>(suggested heading)</i></div>` + h.lines.map(row).join('')).join('') || '<div class="muted">Nothing found. Try other words or a code.</div>';

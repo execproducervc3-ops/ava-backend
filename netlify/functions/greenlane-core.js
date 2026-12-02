@@ -461,10 +461,11 @@ function procFor(d, i) {
 }
 // relief for a line: the broker's figures from the approval win, then the rules table (not for "to confirm" codes)
 function reliefFor(d, i) {
-  const p = procFor(d, i), P = d.procedure || {};
+  const p = procFor(d, i), P = d.procedure || {}, it = (d.items || [])[i] || {};
   if (p.code === '4000 000') return null;
-  const pct = num(P.reliefPct), taxes = String(P.reliefTaxes || '').toUpperCase().match(/ICD|EXC|CSC|VAT|VSUR/g);
-  if (pct !== null && taxes && !p.own) return Object.fromEntries(taxes.map(t => [t, pct]));
+  // the approval's own figures: the line's, for a line with its own procedure; else the entry's
+  const src = p.own ? it : P, pct = num(src.reliefPct), taxes = String(src.reliefTaxes || '').toUpperCase().match(/ICD|EXC|CSC|VAT|VSUR/g);
+  if (pct !== null && taxes) return Object.fromEntries(taxes.map(t => [t, pct]));
   const r = p.rule; if (!r || !r.relief || !Object.keys(r.relief).length) return null;
   const rel = { ...r.relief }; if (r.regime === 'warehousing' || /^8/.test(p.cpc)) return null; // suspended, not relieved: no taxes now
   return rel;
@@ -604,7 +605,24 @@ function suggestProcedure(d, remembered) {
   return out.slice(0, 5);
 }
 // What a concession needs before it is lodged: a valid code, the approval reference, its conditions, and the open questions on its taxes
-function procedureChecks(d, add) {
+function procedureChecks(d, add) { entryProcedureChecks(d, add); lineProcedureChecks(d, add); }
+// Lines with their own procedure (a split shipment: concession lines and duty-paid lines on one entry)
+function lineProcedureChecks(d, add) {
+  const P = d.procedure || {}, entryCode = P.cpc ? `${P.cpc} ${P.add || '000'}` : '4000 000';
+  const own = (d.items || []).map((it, i) => ({ it, i, p: procFor(d, i) })).filter(x => x.it.cpc && x.p.code !== entryCode);
+  if (!own.length) return;
+  add('ok', `Procedure by line: ${own.map(x => `line ${x.i + 1} ${x.p.code}`).join(', ')}; the other lines ${entryCode}`);
+  for (const { it, i, p } of own) {
+    if (!validCpc(p.cpc, p.add)) continue;   // already stopped above
+    const r = p.rule || {};
+    if (needsRef(p.code) && !it.ref) add('stop', `Line ${i + 1}: ${p.code} needs the approval reference`, { fix: { path: `items.${i}.ref`, label: `Approval reference for line ${i + 1}`, text: true }, go: 'line' + i });
+    if (needsRef(p.code) && it.ref && !(d.approvals || []).some(a => norm(a.reference) === norm(it.ref))) add('check', `Line ${i + 1}: approval ${it.ref} isn't among the documents read: Customs will ask for it`, { id: 'lref' + i, go: 'docs', ack: 'It will be presented' });
+    if (isConcession(p.code) && !reliefFor(d, i) && !(r.regime === 'warehousing' || /^7|^8/.test(p.cpc))) add('stop', `Line ${i + 1}: what ${p.code} relieves isn't known from the law: enter the percentage and the taxes from the approval on that line`, { go: 'line' + i });
+    if (r.regime === 'warehousing' || /^7/.test(p.cpc)) add('check', `Line ${i + 1}: ${p.code} is a warehousing procedure. Goods going into a bond may need their own warehousing (IM7) entry rather than a line on this one — confirm before lodging`, { id: 'whline' + i, go: 'line' + i, ack: 'Confirmed it goes on this entry' });
+    const rel = reliefFor(d, i); if (rel && Object.values(rel).some(v => v > 0 && v < 100)) add('check', `Line ${i + 1}: ${p.code} is a partial relief: each tax is worked out in full and the relieved share taken off`, { id: 'lpartial' + i, ack: 'Understood' });
+  }
+}
+function entryProcedureChecks(d, add) {
   const P = d.procedure || {};
   if (P.asked === 'yes' && !P.cpc) add('stop', 'You said there is an exemption or concession: choose its procedure code in the Procedure section', { go: 'procedure' });
   if (!P.cpc) return;
