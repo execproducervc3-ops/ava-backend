@@ -47,6 +47,8 @@ exports.handler = async (event) => {
     if (action === 'signin') {
       const b = JSON.parse(event.body || '{}');
       const r = await A.signIn(st, b.email, b.password);
+      // Green Lane's own admin typed an email out of habit: the admin password still signs them in as admin
+      if (r.error && b.password && await gl.authed({ headers: { 'x-gl-pass': String(b.password) } })) return out(200, { owner: true });
       if (r.error) return out(401, r);
       await A.log(st, { org: r.user.org, email: r.user.email, name: r.user.name }, 'signin');
       return out(200, r);

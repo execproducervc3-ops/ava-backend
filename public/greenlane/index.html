@@ -353,7 +353,8 @@ async function login() {
     if (em) {   // company user: email and password
       const r = await fetch(`${API}?action=signin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: em, password: pw }) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Sign-in failed');
-      setSess(j.token); PW = ''; sessionStorage.removeItem('glpw');
+      if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
+      else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
     const j = await api('login'); WHO = j.who;
     if (PW) sessionStorage.setItem('glpw', PW);

@@ -85,6 +85,11 @@ const settle = d => { let p = gl.prepare(d); for (const c of p.checks) if (c.lev
   const A = require('../netlify/functions/greenlane-auth.js'); const st = gl.store(fakeStore); const owner = { email: 'owner', name: 'o', org: 'main', role: 'owner' };
   await A.createOrg(st, owner, { name: 'Batch Co' }); const u = await A.createUser(st, owner, { org: 'batch-co', email: 'b@batch.test', name: 'B' });
   const tok = (await call('signin', { email: 'b@batch.test', password: u.tempPassword }, {}, {})).token;
+  const own = await call('signin', { email: 'someone@gmail.com', password: 'owner-test' }, {}, {});
+  ok('admin password with an email typed: signs in as admin', own.status === 200 && own.owner === true && !own.token);
+  const bad = await call('signin', { email: 'someone@gmail.com', password: 'not-it' }, {}, {});
+  ok('wrong password with an email: still refused', bad.status === 401 && /Wrong email or password/.test(bad.error));
+  ok('a company user still gets their own session', !!tok);
   await call('password', { old: u.tempPassword, new: 'batch-co-password' }, {}, { 'x-gl-session': tok });
   const other = await call('batchList', {}, {}, { 'x-gl-session': tok });
   ok("another company can't see the batch", other.status === 200 && other.batches.length === 0, JSON.stringify(other));
