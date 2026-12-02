@@ -32,7 +32,10 @@ td input{padding:5px 6px}.r{text-align:right}
 .total{font:800 26px/1.1 -apple-system,Inter,sans-serif;color:var(--g)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--g);border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:20}#zoom img{max-width:96vw;max-height:94vh}
-.hide{display:none}.lane{border-radius:20px;padding:3px 9px;font-weight:700;font-size:12px}.lane.green{background:#dff5e8;color:#0b6b4c}.lane.yellow{background:#fff4c2;color:#7a5c00}.lane.red{background:#fde0de;color:#b42318}.lane.blue{background:#e2ecff;color:#2446a8}
+.hide{display:none}
+/* sign-in: logo and box together, centred both ways in the space under the header */
+#login:not(.hide){position:fixed;left:0;right:0;bottom:0;top:var(--hh,48px);display:flex;overflow:auto;padding:16px}
+#login .loginIn{margin:auto;width:100%;max-width:380px;text-align:center}.lane{border-radius:20px;padding:3px 9px;font-weight:700;font-size:12px}.lane.green{background:#dff5e8;color:#0b6b4c}.lane.yellow{background:#fff4c2;color:#7a5c00}.lane.red{background:#fde0de;color:#b42318}.lane.blue{background:#e2ecff;color:#2446a8}
 .pick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}.pick div{padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer}.pick div:hover{background:var(--gl)}
 @media(max-width:700px){.lines-table th:nth-child(3),.lines-table td:nth-child(3){display:none}}
 </style>
@@ -41,13 +44,15 @@ td input{padding:5px 6px}.r{text-align:right}
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
 <nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <main>
-<section id="login" style="max-width:380px;margin:48px auto 40px;text-align:center">
+<section id="login">
+  <div class="loginIn">
   <img src="/greenlane/logo.png" alt="Green Lane" style="display:block;width:300px;max-width:80%;height:auto;margin:0 auto 26px">
   <div class="card" style="text-align:left;margin:0">
   <h2>Sign in</h2><p class="muted">Use your email and password. Green Lane's own admin: leave the email empty and use the AVA admin password.</p>
   <input type="email" id="em" placeholder="Email" autocomplete="username"><div style="height:8px"></div>
   <input type="password" id="pw" placeholder="Password" autocomplete="current-password"><div style="height:10px"></div>
   <button class="btn" id="go" style="width:100%">Sign in</button><p id="loginMsg" class="muted"></p>
+  </div>
   </div>
 </section>
 <section id="pwBox" class="card hide" style="max-width:420px;margin:30px auto">
@@ -1025,5 +1030,6 @@ $('#bZip').onclick = async () => {
   } catch (e) { $('#bMsg').textContent = e.message; }
 };
 </script>
+<script>(function(){const h=document.querySelector('header');const set=()=>document.documentElement.style.setProperty('--hh',h.offsetHeight+'px');set();addEventListener('resize',set);})();</script>
 </body>
 </html>
