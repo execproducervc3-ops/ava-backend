@@ -19,6 +19,8 @@ self.addEventListener('fetch', e => {
       return r; }));
     return;
   }
-  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); } return r; })
+  // one copy per page, whatever is added after the ? (so the store doesn't fill with copies of the same page)
+  const key = u.origin + u.pathname;
+  e.respondWith(fetch(e.request).then(r => { if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(async c => { for (const k of await c.keys()) if (k.url !== key && k.url.split('?')[0] === key) await c.delete(k); await c.put(key, copy); }); } return r; })
     .catch(() => caches.open(CACHE).then(c => c.match(e.request, { ignoreSearch: true })).then(r => r || new Response('Green Lane is offline and this page was not saved on this computer yet.', { status: 503, headers: { 'Content-Type': 'text/plain' } }))));
 });

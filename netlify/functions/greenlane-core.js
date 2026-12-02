@@ -6,6 +6,7 @@ const fs = require('fs');
 const { checkAuth } = require('./pal-core');
 const { assessEntry, assessItem, r2 } = require('./greenlane-calc');
 const { buildSadXml } = require('./greenlane-sad');
+const { weightCheck } = require('./greenlane-weight');
 
 const MODEL = 'claude-sonnet-5-5';
 
@@ -412,6 +413,10 @@ function checks(d) {
     for (const u of (T && T.units) || []) if (MEASURED[u] && measure(l, u) === null) add('check', `Line ${i + 1}: ${it.code} is declared in ${MEASURED[u].name} as well — enter them from the invoice; if the supplier didn't show them, an estimate is what brokers use`, { fix: { path: `invoice.lines.${i}.${MEASURED[u].field}`, label: MEASURED[u].label }, go: 'line' + i, ack: 'Leave it for ASYCUDA' });
     if (T && T.exciseKind === 'per' && T.exciseUnit !== 'LTR') add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${T.excise} per unit) — not in the estimate; ASYCUDA adds it from the quantity`, { go: 'line' + i, ack: 'Noted' });
     if (T && T.exciseKind === 'pct' && /^87/.test(it.code)) add('check', `Line ${i + 1}: vehicle excise depends on engine size, age and fuel — check the rate against Customs' vehicle calculator`, { go: 'line' + i, ack: 'Checked' });
+    // weight against the goods: a value per kg or weight per piece far from what such goods come to suggests the wrong tariff line, or a wrong quantity, weight or value
+    if (T) { const kg = num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null);
+      const w = weightCheck({ code: it.code, desc: (() => { const h = String(hsDesc(it.code).heading || T.desc || '').replace(/\s+/g, ' ').replace(/;.*$/, '').trim(); return h.length > 50 ? h.slice(0, 48).replace(/\s\S*$/, '') + '…' : h; })(), amount: num(l.invoice_amount ?? l.amount), kg, qty: num(l.quantity), unit: l.unit, rate: num(d.exchangeRate) });
+      if (w) add('check', `Line ${i + 1}: ${String(l.description || '').slice(0, 40)}: ${w.text}. Check the tariff line, and the ${w.kind === 'piece' ? 'quantity and weight' : 'weight and value'} on the invoice`, { id: 'wt' + i, go: 'line' + i, fix: { path: `invoice.lines.${i}.net_kg`, label: `Net kg for line ${i + 1}`, value: kg }, ack: 'Weight and tariff line are right' }); }
     if (it.source === 'suggested' && (it.confidence ?? 0) < 0.7) add('check', `Line ${i + 1}: tariff line ${it.code} is low confidence — broker to confirm`, { go: 'line' + i });
     if (it.questions && it.questions.length && it.source === 'suggested') add('check', `Line ${i + 1} has ${it.questions.length === 1 ? 'a question' : it.questions.length + ' questions'} that could change the tariff line`, { go: 'line' + i });
   });
