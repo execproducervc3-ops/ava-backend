@@ -134,7 +134,7 @@ const READ_SHAPE = `{
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
  "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
- "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
+ "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","consignee_code":"importer code printed with the consignee, e.g. C0001007","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
 }`;
@@ -234,7 +234,9 @@ const LOCATION_NAMES = { TSHED: 'Transit shed, Kingstown', UISAP: 'Union Island 
   AIPSBG: 'Argyle passenger baggage', BAGRM: 'Baggage room, Kingstown', BEQPE: 'Bequia, Port Elizabeth shed', BEQPF: 'Bequia, Paget Farm', BEQTK: 'Bequia bay tankers', BLATS: 'Blue Lagoon transit shed',
   CANAP: 'Canouan airport', CANGB: 'Canouan transit shed, Grand Bay', CANOU: 'Canouan transit shed', CANTK: 'Canouan bay tankers', KTNCPA: 'Kingstown / Campden Park port' };
 const SEED_LOCATIONS = Object.keys(LOCATION_NAMES);
-const locCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+// A shed code, or its name as printed on an ASYCUDA waybill ("ARGYLE AIR CARGO SHED" -> AIACS)
+const locCode = (c) => { const up = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (up.length <= 7) return up;
+  const words = String(c).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); const hit = Object.entries(LOCATION_NAMES).find(([, n]) => n.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() === words); return hit ? hit[0] : up; };
 const knownLocations = (d) => new Set([...SEED_LOCATIONS, ...(d.knownLocations || []).map(locCode)]);
 // the location code this entry confirms (the broker acknowledged it), if it's new
 function locationToLearn(d) { const lc = locCode((d.manifest || {}).location_code); return lc && (d.acks || {})['loc-' + lc] && !knownLocations(d).has(lc) ? lc : null; }
@@ -327,7 +329,7 @@ function checks(d) {
     else { const lc = locCode(mf.location_code); if (!knownLocations(d).has(lc)) add('check', `New location code ${lc}: Green Lane hasn't seen it on a waybill before — check it's the right shed or bond (box 30). Once confirmed it's remembered`, { id: 'loc-' + lc, ack: 'Code is right — remember it', fix: { path: 'manifest.location_code', label: 'Location code', text: true, value: lc } }); else if ((d.acks || {})['loc-' + lc]) add('ok', `Location code ${lc} confirmed and remembered`); }
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
-  if (!String(d.consigneeCode || '').trim()) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)', { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
+  if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)', { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
   { const lp = loadingPlace(d);
     if (!lp) add('stop', `Place of loading (box 27) not found${t.from ? ` for "${t.from}"` : ''} — ASYCUDA requires the port or airport code the goods left from`, { fix: { path: 'manifest.departure_code', label: 'Place of loading code, e.g. USMIA, TTPOS', text: true } });
     else if (!lp.known) add('check', `Place of loading ${lp.code} isn't a UN/LOCODE Green Lane knows — check it`, { id: 'loadplace', fix: { path: 'manifest.departure_code', label: 'Place of loading code', text: true, value: lp.code }, ack: 'Code is right' });
@@ -477,6 +479,8 @@ const pkgCode = (p) => { const raw = String(p || '').trim(), up = raw.toUpperCas
 const awDate = (x) => { const m = String(x || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${+m[2]}/${+m[3]}/${m[1].slice(2)}` : undefined; };
 // Place of loading (box 27): UN/LOCODE, from the manifest, else the waybill's departure port or airport.
 // Miami, MIA and USMIA all give USMIA; the seller's country breaks ties between same-named places.
+// Consignee code (TIN): typed by the broker, else as printed on the ASYCUDA waybill
+const consigneeCodeOf = (d) => String(d.consigneeCode || (d.manifest || {}).consignee_code || '').trim().toUpperCase();
 function loadingPlace(d) {
   const P = codes().places || {}, mf = d.manifest || {}, t = d.transport || {}, ctry = String(((d.invoice || {}).seller || {}).country || '').toUpperCase();
   const asked = String(mf.departure_code || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -510,11 +514,11 @@ function toEntry(d, costs) {
     office: d.office || (air ? { code: 'VCAIA', name: 'ARGYLE INTERNATIONAL AIRPORT' } : { code: d.seaOffice || 'VCKTN', name: 'KINGSTOWN' }),
     type: 'IM', generalProcedure: '4', totalPackages: num((d.manifest || {}).packages) ?? (num(t.pieces) || undefined),
     exporter: { name: inv.seller && inv.seller.name },
-    consignee: { code: d.consigneeCode, name: inv.buyer && inv.buyer.name },
+    consignee: { code: consigneeCodeOf(d), name: inv.buyer && inv.buyer.name },
     declarant: { code: d.declarantCode, name: d.declarantName },
     countries: { trading: inv.seller && inv.seller.country, export: { code: inv.seller && inv.seller.country } },
     transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier || (d.manifest || {}).voyage_or_flight,
-      locationOfGoods: (d.manifest || {}).location_code || undefined, ...(() => { const lp = loadingPlace(d); return lp ? { placeOfLoadingCode: lp.code, placeOfLoadingName: lp.name || undefined } : {}; })() },
+      locationOfGoods: locCode((d.manifest || {}).location_code) || undefined, ...(() => { const lp = loadingPlace(d); return lp ? { placeOfLoadingCode: lp.code, placeOfLoadingName: lp.name || undefined } : {}; })() },
     currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
     costs, billOfLading: (d.manifest || {}).bol_reference || t.number, manifestRef: (d.manifest || {}).manifest_ref || undefined,
     items: (inv.lines || []).map((l, i) => {
