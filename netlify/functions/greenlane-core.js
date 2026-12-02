@@ -134,7 +134,7 @@ const READ_SHAPE = `{
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null},
  "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
- "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","consignee_code":"importer code printed with the consignee, e.g. C0001007","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
+ "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","consignee_code":"importer code printed with the consignee, e.g. C0001007","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"place of loading code if printed","departure":"place/port of loading as printed, e.g. Aguadilla","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
 }`;
@@ -489,8 +489,9 @@ const consigneeCodeOf = (d) => String(d.consigneeCode || (d.manifest || {}).cons
 function loadingPlace(d) {
   const P = codes().places || {}, mf = d.manifest || {}, t = d.transport || {}, ctry = String(((d.invoice || {}).seller || {}).country || '').toUpperCase();
   const asked = String(mf.departure_code || '').trim().toUpperCase().replace(/\s+/g, '');
-  if (asked) return { code: asked, name: P[asked] || null, known: !!P[asked], from: 'entered' };
-  const raw = String(t.from || '').trim(); if (!raw) return null;
+  if (asked && (/^[A-Z]{2}[A-Z0-9]{3}$/.test(asked))) return { code: asked, name: P[asked] || null, known: !!P[asked], from: 'entered' };
+  // a port name where a code belongs (an ASYCUDA waybill prints "Port of Loading: Aguadilla"), else the carrier's departure
+  const raw = String((asked ? mf.departure_code : '') || mf.departure || t.from || '').trim(); if (!raw) return null;
   const up = raw.toUpperCase().replace(/[^A-Z ]/g, '').trim();
   if (/^[A-Z]{5}$/.test(up) && P[up]) return { code: up, name: P[up], known: true, from: raw };
   const iata = (raw.match(/\b([A-Z]{3})\b/) || [])[1];

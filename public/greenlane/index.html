@@ -631,7 +631,7 @@ function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', hou
 function addHouses(list) {
   if (!B) newBatch();
   for (const m of list) { const key = hkey(m.bol_reference); if (!key) continue;
-    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '' };
+    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', departure: m.departure || m.port_of_loading || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '' };
     if (h) { for (const [k, v] of Object.entries(rec)) if (v !== '' && v !== null && v !== undefined && (h[k] === '' || h[k] === null || h[k] === undefined)) h[k] = v; }
     else B.houses.push({ ...rec, status: 'waiting' });
     if (!B.manifestRef && m.manifest_ref) B.manifestRef = m.manifest_ref; if (!B.flight && m.voyage_or_flight) B.flight = m.voyage_or_flight; }
@@ -687,8 +687,8 @@ $('#bRefresh').onclick = loadBatches;
 // the waybill's manifest details, as a starting draft for its entry
 function houseDraft(h) {
   const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air/i.test(h.office || '');
-  return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
-    manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, consignee: h.consignee, consignee_code: h.consignee_code, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
+  return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, from: h.departure || undefined, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
+    manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, departure: h.departure || undefined, consignee: h.consignee, consignee_code: h.consignee_code, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
 }
 function applyPrefill(d, pf) {
   const nonEmpty = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined));
@@ -709,7 +709,7 @@ async function startHouse(h) {
 function batchBar() {
   const el = $('#batchBar'); if (!S.batch) { el.classList.add('hide'); el.innerHTML = ''; return; }
   el.classList.remove('hide');
-  const L = B && B.id === S.batch.id ? B.houses : [], i = L.findIndex(x => x.key === S.batch.key), next = L.slice(i + 1).find(x => !x.entryId);
+  const L = B && B.id === S.batch.id ? B.houses : [], i = L.findIndex(x => x.key === S.batch.key), next = [...L.slice(i + 1), ...L.slice(0, Math.max(i, 0))].find(x => !x.entryId);
   el.innerHTML = `<span>Batch <b>${esc2(S.batch.name || '')}</b> · waybill <b>${esc2(S.batch.bol)}</b>${S.batch.consignee ? ' · ' + esc2(S.batch.consignee) : ''}</span><span class="sp"></span><button class="btn sec sm" id="bBack">Back to batch</button>${next ? `<button class="btn sec sm" id="bNext">Save and next: ${esc2(next.bol_reference)}</button>` : ''}`;
   $('#bBack').onclick = async () => { if (S.draft) await $('#save').onclick(); show('batch'); };
   const nb = document.getElementById('bNext'); if (nb) nb.onclick = async () => { if (S.draft) await $('#save').onclick(); startHouse(next); };
