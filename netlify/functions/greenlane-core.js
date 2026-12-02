@@ -514,7 +514,7 @@ function attachedDocs(d) {
   const inv = d.invoice || {}, t = d.transport || {}, out = [];
   if ((inv.parts || []).length > 1) for (const p of inv.parts) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(p.number || '').slice(0, 35), date: awDate(p.date || inv.date) });
   else if (inv.number) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(inv.number).slice(0, 35), date: awDate(inv.date) });
-  if (t.number) out.push(t.kind === 'bl' ? { code: 'BL10', name: 'BILL OF LADING COPY', reference: String(t.number).slice(0, 35) } : { code: 'BL07', name: 'AIR WAY BILL COPY', reference: String(t.number).slice(0, 35) });
+  if (t.number) out.push(t.kind === 'bl' ? { code: 'BL10', name: 'BILL OF LADING COPY', reference: String(t.number).slice(0, 35) } : (t.original ? { code: 'BL06', name: 'AIR WAY BILL', reference: String(t.number).slice(0, 35) } : { code: 'BL07', name: 'AIR WAY BILL COPY', reference: String(t.number).slice(0, 35) }));
   if (t.number) out[out.length - 1].date = awDate(t.date || (d.manifest || {}).arrival_date || inv.date);
   for (const p of d.permits || []) if (p.number && /animal|livestock|poultry|chick/i.test(`${p.type} ${JSON.stringify(p.goods || [])}`)) out.push({ code: 'PM13', name: 'PERMIT TO IMPORT ANIMALS', reference: String(p.number).slice(0, 35), date: awDate(p.issued) });
   return out;
@@ -528,6 +528,8 @@ function toEntry(d, costs) {
     exporter: { name: inv.seller && inv.seller.name },
     consignee: { code: consigneeCodeOf(d), name: inv.buyer && inv.buyer.name },
     declarant: { code: d.declarantCode, name: d.declarantName },
+    // how the duty is paid: cash or cheque at the cashier (CASH), or from the broker's prepayment account (ACCOUNT PAYMENT, with the PRA number)
+    modeOfPayment: (d.payment || {}).mode === 'account' ? 'ACCOUNT PAYMENT' : 'CASH', deferredRef: (d.payment || {}).mode === 'account' ? String((d.payment || {}).pra || '').trim() || undefined : undefined,
     countries: { trading: inv.seller && inv.seller.country, export: { code: inv.seller && inv.seller.country } },
     transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier || (d.manifest || {}).voyage_or_flight,
       locationOfGoods: locCode((d.manifest || {}).location_code) || undefined, ...(() => { const lp = loadingPlace(d); return lp ? { placeOfLoadingCode: lp.code, placeOfLoadingName: lp.name || undefined } : {}; })() },
@@ -611,7 +613,7 @@ function suggestProcedure(d, remembered) {
   return out.slice(0, 5);
 }
 // What a concession needs before it is lodged: a valid code, the approval reference, its conditions, and the open questions on its taxes
-function procedureChecks(d, add) { entryProcedureChecks(d, add); lineProcedureChecks(d, add); }
+function procedureChecks(d, add) { entryProcedureChecks(d, add); lineProcedureChecks(d, add); paymentChecks(d, add); }
 // Lines with their own procedure (a split shipment: concession lines and duty-paid lines on one entry)
 function lineProcedureChecks(d, add) {
   const P = d.procedure || {}, entryCode = P.cpc ? `${P.cpc} ${P.add || '000'}` : '4000 000';
@@ -624,9 +626,18 @@ function lineProcedureChecks(d, add) {
     if (needsRef(p.code) && !it.ref) add('stop', `Line ${i + 1}: ${p.code} needs the approval reference`, { fix: { path: `items.${i}.ref`, label: `Approval reference for line ${i + 1}`, text: true }, go: 'line' + i });
     if (needsRef(p.code) && it.ref && !(d.approvals || []).some(a => norm(a.reference) === norm(it.ref))) add('check', `Line ${i + 1}: approval ${it.ref} isn't among the documents read: Customs will ask for it`, { id: 'lref' + i, go: 'docs', ack: 'It will be presented' });
     if (isConcession(p.code) && !reliefFor(d, i) && !(r.regime === 'warehousing' || /^7|^8/.test(p.cpc))) add('stop', `Line ${i + 1}: what ${p.code} relieves isn't known from the law: enter the percentage and the taxes from the approval on that line`, { go: 'line' + i });
-    if (r.regime === 'warehousing' || /^7/.test(p.cpc)) add('check', `Line ${i + 1}: ${p.code} is a warehousing procedure. Goods going into a bond may need their own warehousing (IM7) entry rather than a line on this one — confirm before lodging`, { id: 'whline' + i, go: 'line' + i, ack: 'Confirmed it goes on this entry' });
+    // a broker (Dec 2026): IM7 (warehousing) entries are always done separately, never as a line on an IM4 entry
+    if (r.regime === 'warehousing' || /^7/.test(p.cpc)) add('stop', `Line ${i + 1}: ${p.code} is a warehousing (IM7) procedure. IM7 goods go on their own entry, not on this IM4 entry: take this line off and enter it separately`, { go: 'line' + i });
     const rel = reliefFor(d, i); if (rel && Object.values(rel).some(v => v > 0 && v < 100)) add('check', `Line ${i + 1}: ${p.code} is a partial relief: each tax is worked out in full and the relieved share taken off`, { id: 'lpartial' + i, ack: 'Understood' });
   }
+}
+// how the duty is paid, and the scans (attached only in ASYCUDA's Attach tab, a broker confirmed Dec 2026)
+function paymentChecks(d, add) {
+  const pay = d.payment || {};
+  if (pay.mode === 'account') { if (!String(pay.pra || '').trim()) add('stop', 'Paying from a prepayment account: enter the PRA (prepayment account) number', { fix: { path: 'payment.pra', label: 'Prepayment account (PRA) number', text: true }, go: 'docs' }); else add('ok', `Paid from prepayment account ${String(pay.pra).trim()} (ACCOUNT PAYMENT)`); }
+  else add('ok', 'Paid in cash or by cheque at the Customs cashier (CASH). A prepayment account can be chosen under Invoice and broker');
+  const docs = attachedDocs(d).map(x => `${x.code} ${x.reference}`).join(', ');
+  if (docs) add('ok', `Scans to attach in ASYCUDA's Attach tab: ${docs}`);
 }
 function entryProcedureChecks(d, add) {
   const P = d.procedure || {};
@@ -636,6 +647,7 @@ function entryProcedureChecks(d, add) {
   if (!validCpc(P.cpc, P.add || '000')) return add('stop', `Procedure ${code} isn't on Customs' procedure code list`, { go: 'procedure' });
   if (code === '4000 000') return;
   const r = rules()[code] || {};
+  if (r.regime === 'warehousing' || /^7/.test(P.cpc)) add('stop', `${code} is a warehousing (IM7) procedure. Green Lane prepares IM4 entries; an IM7 entry is done on its own in ASYCUDA`, { go: 'procedure' });
   add('ok', `Procedure ${code}: ${r.description || ''}`);
   if (needsRef(code) && !P.ref) add('stop', `${code} needs the approval reference (Cabinet decision, order, permit or concession letter number)`, { fix: { path: 'procedure.ref', label: 'Approval reference', text: true }, go: 'procedure' });
   if (needsRef(code) && P.ref && !(d.approvals || []).some(a => norm(a.reference) === norm(P.ref))) add('check', `Approval ${P.ref} isn't among the documents read: Customs will ask for it`, { go: 'docs', ack: 'It will be presented' });

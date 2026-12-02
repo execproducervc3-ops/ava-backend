@@ -233,7 +233,7 @@ function generalA(e) {
       G('Financial_transaction', [S('code1'), S('code2')]),
       G('Bank', [N('Code'), N('Name'), S('Branch'), S('Reference')]),
       G('Terms', [N('Code', e.paymentTerms), N('Description')]),
-      N('Total_invoice'), S('Deffered_payment_reference'), S('Mode_of_payment', e.modeOfPayment || 'CASH'),
+      N('Total_invoice'), S('Deffered_payment_reference', e.modeOfPayment === 'ACCOUNT PAYMENT' ? e.deferredRef : undefined), S('Mode_of_payment', e.modeOfPayment || 'CASH'),
       G('Amounts', [N('Total_manual_taxes'), N('Global_taxes'), N('Totals_taxes')]),
       G('Guarantee', [S('Name'), N('Amount'), N('Date'), G('Excluded_country', [S('Code'), S('Name')])]),
     ]),

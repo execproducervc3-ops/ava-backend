@@ -49,10 +49,10 @@ const p4 = settle(d4);
 ok('concession entry with one duty-paid line: that line pays in full', p4.ready && Math.abs(p4.assessment.items[2].assessment.total - full.assessment.items[2].assessment.total) < 0.005 && tax(p4, 0, 'ICD').amount === 0, p4.checks.filter(c => c.level === 'stop').map(c => c.msg).join(' | '));
 ok('XML: that line is 4000 000, the rest 4300 A03', /<Extended_customs_procedure>4000</.test(itemXml(p4.xml, 2)) && /<Extended_customs_procedure>4300</.test(itemXml(p4.xml, 0)));
 
-// a warehousing code on a line: flagged until confirmed (may need its own IM7 entry)
+// a warehousing code on a line: stopped, IM7 entries are always done separately (broker, Dec 2026)
 const d5 = base(); Object.assign(d5.items[1], { cpc: '7000', nationalProcedure: '000' });
-const w = gl.prepare(d5).checks.find(c => /Line 2: 7000 000 is a warehousing procedure/.test(c.msg));
-ok('warehousing line flagged, with a way to confirm', w && w.level === 'check' && w.ack);
+const w = gl.prepare(d5).checks.find(c => /Line 2: 7000 000 is a warehousing \(IM7\) procedure/.test(c.msg));
+ok('warehousing line stopped: IM7 goes on its own entry', w && w.level === 'stop');
 ok('warehousing line: no taxes relieved now (suspended)', !gl.reliefFor(d5, 1));
 
 // an invalid code on a line stops

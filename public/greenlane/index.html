@@ -514,11 +514,17 @@ function renderReview() {
     field(inv, 'incoterm', 'Terms (Incoterm)', 'invoice.incoterm'), field(inv.seller, 'name', 'Supplier', 'invoice.seller.name'), field(inv.seller, 'country', 'Supplier country (2 letters)', 'invoice.seller.country'),
     field(inv.buyer, 'name', 'Importer / consignee', 'invoice.buyer.name'), field(d, 'consigneeCode', 'Consignee code (e.g. G0001131)', 'consigneeCode'),
     field(d, 'exchangeRate', 'Exchange rate to EC$', 'exchangeRate', 'number'), field(d, 'declarantName', 'Broker / declarant', 'declarantName'), field(d, 'declarantCode', 'Declarant code', 'declarantCode'),
+    `<div><label>Duty paid by</label><select id="payMode"><option value="cash" ${(d.payment || {}).mode !== 'account' ? 'selected' : ''}>Cash or cheque at the cashier</option><option value="account" ${(d.payment || {}).mode === 'account' ? 'selected' : ''}>Prepayment account (PRA)</option></select></div>`,
+    (d.payment || {}).mode === 'account' ? field(d.payment, 'pra', 'Prepayment account (PRA) number', 'payment.pra') : '',
     field(inv, 'subtotal', 'Invoice subtotal', 'invoice.subtotal', 'number'), field(inv, 'total', 'Invoice total', 'invoice.total', 'number')].join('');
   $('#trn').innerHTML = [`<div><label>Type</label><select data-p="transport.kind"><option value="awb" ${t.kind !== 'bl' ? 'selected' : ''}>Air waybill</option><option value="bl" ${t.kind === 'bl' ? 'selected' : ''}>Bill of lading</option></select></div>`,
-    field(t, 'number', 'Number', 'transport.number'), field(t, 'carrier', 'Carrier', 'transport.carrier'), field(t, 'consignee', 'Consignee on document', 'transport.consignee'),
+    field(t, 'number', 'Number', 'transport.number'), t.kind !== 'bl' ? `<div><label>Waybill held</label><select id="awbOrig"><option value="" ${!t.original ? 'selected' : ''}>Copy (BL07)</option><option value="1" ${t.original ? 'selected' : ''}>Original (BL06)</option></select></div>` : '', field(t, 'carrier', 'Carrier', 'transport.carrier'), field(t, 'consignee', 'Consignee on document', 'transport.consignee'),
     field(t, 'pieces', 'Pieces', 'transport.pieces', 'number'), field(t, 'gross_kg', 'Gross kg', 'transport.gross_kg', 'number'), field(t, 'freight', 'Freight on document', 'transport.freight', 'number'),
     field(t, 'insurance', 'Insurance on document', 'transport.insurance', 'number'), field(t, 'freight_terms', 'Prepaid / collect', 'transport.freight_terms'), field(t, 'invoice_ref', 'Invoice quoted', 'transport.invoice_ref')].join('');
+  const ao = document.getElementById('awbOrig'); if (ao) ao.onchange = () => { d.transport.original = ao.value === '1' || undefined; refresh(); };
+  const pm = document.getElementById('payMode'); if (pm) pm.onchange = () => { d.payment = d.payment || {}; d.payment.mode = pm.value;
+    if (pm.value === 'account' && !d.payment.pra) { try { d.payment.pra = localStorage.getItem('gl.pra') || ''; } catch (e) {} } renderReview(); refresh(); };
+  const praIn = document.querySelector('[data-p="payment.pra"]'); if (praIn) praIn.addEventListener('change', () => { try { localStorage.setItem('gl.pra', praIn.value.trim()); } catch (e) {} });
   const mf = d.manifest = d.manifest || {};
   $('#mfn').innerHTML = [field(mf, 'manifest_ref', 'Manifest reference (e.g. 2026 38)', 'manifest.manifest_ref'), field(mf, 'bol_reference', 'Waybill / B-L on the manifest (box 40)', 'manifest.bol_reference'),
     field(mf, 'packages', 'Packages manifested', 'manifest.packages', 'number'), field(mf, 'package_code', 'Package code (PX, CT, BX…)', 'manifest.package_code'), field(mf, 'gross_kg', 'Gross kg manifested', 'manifest.gross_kg', 'number'),
