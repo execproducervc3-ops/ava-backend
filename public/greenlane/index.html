@@ -593,7 +593,20 @@ function worksheetHtml(d, p) {
     <p class="note">Value includes each invoice's own charges (packing, inland freight) where shown on the invoice. Freight and insurance are shared over the items by value, as ASYCUDA apportions them. Weights are each item's share of the manifested gross weight. Prepared with Green Lane; ASYCUDA's assessment is the official figure.</p>
     </body></html>`;
 }
-$('#dlSheet').onclick = () => { if (!S.prep || !S.prep.ready) return; const w = window.open('', '_blank'); if (!w) { download(`worksheet-${(S.draft.transport.number || S.draft.invoice.number || 'entry').replace(/\W+/g, '-')}.html`, worksheetHtml(S.draft, S.prep), 'text/html'); return; } w.document.write(worksheetHtml(S.draft, S.prep)); w.document.close(); };
+// shown over the page (no pop-up window, which many browsers block); print from the frame
+$('#dlSheet').onclick = () => {
+  if (!S.prep || !S.prep.ready) return;
+  const old = document.getElementById('sheetBox'); if (old) old.remove();
+  const box = document.createElement('div'); box.id = 'sheetBox';
+  box.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;flex-direction:column;padding:16px';
+  box.innerHTML = `<div class="row" style="background:#fff;padding:8px 12px;border-radius:10px 10px 0 0"><b>Valuation worksheet</b><span class="sp"></span><button class="btn sm" id="sheetPrint">Print or save as PDF</button><button class="btn sec sm" id="sheetDl">Download</button><button class="btn sec sm" id="sheetClose">Close</button></div><iframe id="sheetFrame" style="flex:1;border:0;background:#fff;border-radius:0 0 10px 10px"></iframe>`;
+  document.body.appendChild(box);
+  const html = worksheetHtml(S.draft, S.prep), fr = box.querySelector('#sheetFrame'); fr.srcdoc = html.replace('<div class="no-print"><button onclick="print()">Print or save as PDF</button></div>', '');
+  box.querySelector('#sheetPrint').onclick = () => fr.contentWindow.print();
+  box.querySelector('#sheetDl').onclick = () => download(`worksheet-${(S.draft.transport.number || S.draft.invoice.number || 'entry').replace(/\W+/g, '-')}.html`, html, 'text/html');
+  box.querySelector('#sheetClose').onclick = () => box.remove();
+  box.onclick = e => { if (e.target === box) box.remove(); };
+};
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
