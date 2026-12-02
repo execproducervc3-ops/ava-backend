@@ -74,6 +74,36 @@ async function identify(event, st, gl) {
   return null;
 }
 
+// Offline mode: a licence the browser can check but nobody can extend. Signed with an ECDSA P-256 key derived from
+// the server secret; the page holds only the public half. It names the person and company and when it ends
+// (each company's offline days, default 3), and is renewed every time they're online.
+const OFFLINE_DEFAULT_DAYS = 3;
+let OFFKEY = null;
+function offlineKeys() {
+  if (OFFKEY) return OFFKEY;
+  const base = process.env.GL_SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.ANTHROPIC_API_KEY;
+  if (!base) throw new Error('No session secret configured');
+  let seed = crypto.createHash('sha256').update('greenlane-offline:' + base).digest();
+  for (;;) { try { const ec = crypto.createECDH('prime256v1'); ec.setPrivateKey(seed); const pub = ec.getPublicKey();
+      const jwk = { kty: 'EC', crv: 'P-256', x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') };
+      OFFKEY = { priv: crypto.createPrivateKey({ key: { ...jwk, d: seed.toString('base64url') }, format: 'jwk' }), pub: jwk }; return OFFKEY; }
+    catch (e) { seed = crypto.createHash('sha256').update(seed).digest(); } }
+}
+async function offlineLicence(st, who) {
+  const o = who.org === MAIN ? null : await st.get('auth/org/' + who.org);
+  const days = o && o.offlineDays !== undefined && o.offlineDays !== null ? Number(o.offlineDays) : OFFLINE_DEFAULT_DAYS;
+  if (!(days > 0)) return { disabled: true };
+  const now = Date.now(), exp = now + days * 864e5;
+  const data = Buffer.from(JSON.stringify({ e: who.email, n: who.name, o: who.org, on: who.orgName, r: who.role, iat: now, exp })).toString('base64url');
+  const sig = crypto.sign('sha256', Buffer.from(data), { key: offlineKeys().priv, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+  return { licence: data + '.' + sig, pub: offlineKeys().pub, days, exp: new Date(exp).toISOString() };
+}
+function readOfflineLicence(lic) {   // the server's own check, used by the tests
+  const [data, sig] = String(lic || '').split('.');
+  const ok = data && sig && crypto.verify('sha256', Buffer.from(data), { key: crypto.createPublicKey({ key: offlineKeys().pub, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(sig, 'base64url'));
+  return ok ? JSON.parse(Buffer.from(data, 'base64url').toString()) : null;
+}
+
 // Activity log: one small record per event, keyed so counts can be taken from the key list alone.
 // log/<yyyy-mm>/<org>/<iso time>~<action>~<user>~<rand>
 async function log(st, who, action, detail = {}) {
@@ -143,12 +173,13 @@ async function createOrg(st, who, { name, plan, contact }) {
   return { ok: true, org: o };
 }
 
-async function updateOrg(st, who, { id, active, plan, name }) {
+async function updateOrg(st, who, { id, active, plan, name, offlineDays }) {
   if (who.role !== 'owner') return { error: 'Only the Green Lane owner can change companies' };
   const o = await st.get('auth/org/' + id); if (!o) return { error: 'No such company' };
   if (active !== undefined) o.active = !!active;
   if (plan) o.plan = String(plan).slice(0, 30);
   if (name) o.name = String(name).slice(0, 80);
+  if (offlineDays !== undefined && offlineDays !== null && offlineDays !== '') o.offlineDays = Math.max(0, Math.min(30, Math.round(Number(offlineDays) || 0)));
   await st.set('auth/org/' + id, o);
   return { ok: true, org: o };
 }
@@ -222,6 +253,7 @@ async function monitor(st, who, month) {
     if (k.action === 'classify') o.linesClassified++;
     if (k.action === 'save') o.entriesSaved++;
     if (k.action === 'export') o.xmlExports++;
+    if (k.action === 'offlinesync' && (!o.lastOffline || k.at > o.lastOffline)) o.lastOffline = k.at;
     if (k.user) o.users.add(k.user);
     if (!o.lastActive || k.at > o.lastActive) o.lastActive = k.at;
   }
@@ -230,9 +262,9 @@ async function monitor(st, who, month) {
   const orgs = who.role === 'owner' ? await listOrgs(st) : [{ id: who.org, name: who.orgName }];
   return {
     month,
-    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null }; }),
+    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.offlineDays ?? OFFLINE_DEFAULT_DAYS, lastOffline: p.lastOffline || null }; }),
     recent,
   };
 }
 
-module.exports = { deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };

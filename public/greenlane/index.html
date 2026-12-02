@@ -38,7 +38,7 @@ td input{padding:5px 6px}.r{text-align:right}
 </head>
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
-<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <main>
 <section id="login" class="card" style="max-width:380px;margin:40px auto">
   <h2>Sign in</h2><p class="muted">Use your email and password. Green Lane's own admin: leave the email empty and use the AVA admin password.</p>
@@ -156,11 +156,112 @@ let WHO = null;
 let S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
 
 async function api(action, body, q = '') {
-  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined });
+  let r;
+  try { r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { return offlineApi(action, body, q); }   // no connection: carry on from this computer
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status }));
   if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+  if (OFF.online === false) offOnline();
+  if (OFF_CACHE.includes(action)) offPut(action + q, j);
   return j;
 }
+
+// ---------- offline mode: Green Lane keeps working on this computer when the internet is down, for as long as the
+// company's offline licence allows (set in the Monitor; renewed whenever it's online). The tariff, duty, checks,
+// worksheet and entry files work from the engine kept here; reading new documents waits for the connection.
+// Work saved offline is synced, with its activity, as soon as the connection is back.
+const OFF = { online: null }, OFF_CACHE = ['list', 'get', 'batchList', 'batchGet', 'memList', 'locations', 'stats', 'codes'];
+const NEEDS_NET = { read: 'Reading documents', classifyA: 'Suggesting tariff lines', classifyB: 'Suggesting tariff lines', decide: 'Remembering a tariff line', procRemember: 'Remembering a procedure', batchSave: 'Saving a batch', batchXml: 'Downloading a batch', batchDelete: 'Deleting a batch', deleteEntry: 'Deleting an entry', lane: 'Recording the Customs lane', forget: 'Forgetting a remembered line', password: 'Changing your password', pairStart: 'Pairing a phone', pairPoll: 'Pairing a phone', signout: 'Signing out on the server' };
+const offLS = { get(k) { try { return JSON.parse(localStorage.getItem('gl.off.' + k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('gl.off.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }, del(k) { try { localStorage.removeItem('gl.off.' + k); } catch (e) {} } };
+function offPut(key, val) {
+  const c = offLS.get('cache') || { order: [], data: {} };
+  c.data[key] = val; c.order = [key, ...c.order.filter(k => k !== key)];
+  for (const k of c.order.splice(60)) delete c.data[k];   // the most recent answers only
+  while (!offLS.set('cache', c) && c.order.length > 5) delete c.data[c.order.pop()];
+}
+const offGot = key => { const c = offLS.get('cache'); return c && c.data[key] !== undefined ? c.data[key] : undefined; };
+const offQueue = () => offLS.get('queue') || { entries: {}, events: [] };
+const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function offLicence() {
+  const L = offLS.get('lic');
+  if (!L || !L.licence) return { ok: false, msg: "No internet connection, and offline access isn't set up on this computer yet. Sign in once while online to set it up." };
+  try {
+    const [data, sig] = L.licence.split('.');
+    const key = await crypto.subtle.importKey('jwk', { ...L.pub, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+    if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, b64u(sig), new TextEncoder().encode(data))) throw new Error('bad');
+    const p = JSON.parse(new TextDecoder().decode(b64u(data))), now = Date.now(), seen = Number(offLS.get('seen')) || 0;
+    if (now < seen - 10 * 60e3) return { ok: false, msg: "No internet connection, and this computer's clock has gone back. Set the right date and time, or connect to the internet." };
+    offLS.set('seen', Math.max(now, seen));
+    const until = new Date(p.exp).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    if (now > p.exp) return { ok: false, msg: `No internet connection, and offline access on this computer ended ${until}. Connect to the internet to carry on: it renews by itself.` };
+    return { ok: true, exp: p.exp, until, who: { email: p.e, name: p.n, org: p.o, orgName: p.on, role: p.r, mustChange: false } };
+  } catch (e) { return { ok: false, msg: 'No internet connection, and the offline access on this computer is not valid. Connect to the internet and sign in.' }; }
+}
+async function offEngine() {
+  if (window.GreenLaneEngine) return window.GreenLaneEngine;
+  const v = offLS.get('engine') || '';
+  await new Promise(res => { const sc = document.createElement('script'); sc.src = 'engine.js?v=' + v; sc.onload = sc.onerror = res; document.head.appendChild(sc); });
+  return window.GreenLaneEngine || null;
+}
+function offBadge(lic) {
+  const q = offQueue(), n = Object.keys(q.entries).length, el = $('#offBadge');
+  if (OFF.online === false) { el.textContent = `Offline${lic && lic.until ? ' · works until ' + lic.until : ''}${n ? ` · ${n} to sync` : ''}`; el.classList.remove('hide'); }
+  else if (n || q.events.length) { el.textContent = `${n} entr${n === 1 ? 'y' : 'ies'} to sync`; el.classList.remove('hide'); }
+  else el.classList.add('hide');
+}
+async function offlineApi(action, body, q) {
+  OFF.online = false;
+  const lic = await offLicence(); offBadge(lic.ok ? lic : null);
+  if (!lic.ok) throw new Error(lic.msg);
+  if (NEEDS_NET[action]) throw new Error(`No internet connection: ${NEEDS_NET[action].toLowerCase()} needs it. Your work is kept; try again when you're back online.`);
+  const qs = Object.fromEntries(new URLSearchParams(String(q || '').replace(/^&/, '')));
+  if (action === 'login') return { ok: true, offline: true, who: lic.who };
+  const E = await offEngine();
+  if (E && E.LOCAL_ACTIONS.includes(action)) {
+    if (action === 'prepare') { const lc = offGot('locations'); if (lc) body.draft.knownLocations = [...(lc.seeds || []), ...(lc.learned || []).map(x => x.code)]; }
+    return E.localAction(action, body, qs);
+  }
+  const Q = offQueue(), at = new Date().toISOString();
+  if (action === 'save') { const e = { ...(body.entry || {}) }; e.id = e.id || ('off' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)); e.updated = at;
+    Q.entries[e.id] = { entry: e, at }; offLS.set('queue', Q); offBadge(lic); return { ok: true, id: e.id, offline: true }; }
+  if (action === 'logExport') { Q.events.push({ action: 'export', at, detail: body }); offLS.set('queue', Q); return { ok: true, offline: true }; }
+  if (action === 'list') { const c = offGot('list') || { entries: [] }; const mine = Object.values(Q.entries).map(({ entry: e }) => { const inv = (e.draft && e.draft.invoice) || {}; return { id: e.id, updated: e.updated, status: 'saved offline', importer: inv.buyer && inv.buyer.name, supplier: inv.seller && inv.seller.name, invoice: inv.number, total: e.totalDue || null }; });
+    return { entries: [...mine, ...c.entries.filter(e => !Q.entries[e.id])] }; }
+  if (action === 'get') { if (Q.entries[qs.id]) return Q.entries[qs.id].entry; const c = offGot('get' + q); if (c) return c;
+    throw new Error("No internet connection, and that entry wasn't opened on this computer while online."); }
+  const c = offGot(action + q); if (c !== undefined) return c;
+  if (action === 'stats') return { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
+  throw new Error(`No internet connection: ${E ? 'this' : "the engine isn't saved on this computer yet, so this"} needs it. Your work is kept; try again when you're back online.`);
+}
+// back online: sync what was done offline, then renew the licence
+async function offOnline() {
+  OFF.online = true; offBadge();
+  await offSync(); await offRenew();
+}
+async function offSync() {
+  const Q = offQueue(), list = Object.values(Q.entries);
+  if (!list.length && !Q.events.length) return;
+  try { const r = await api('offlineSync', { entries: list.map(x => ({ entry: x.entry, at: x.at, localId: x.entry.id })), events: Q.events });
+    const now = offQueue();   // anything added meanwhile stays queued
+    for (const x of list) if (now.entries[x.entry.id] && now.entries[x.entry.id].at === x.at) delete now.entries[x.entry.id];
+    now.events = now.events.slice(Q.events.length); offLS.set('queue', now); offBadge();
+    if (r.saved && r.saved.length) { $('#offBadge').textContent = `${r.saved.length} offline entr${r.saved.length === 1 ? 'y' : 'ies'} synced`; $('#offBadge').classList.remove('hide'); setTimeout(() => offBadge(), 6000); }
+    if (!$('#list').classList.contains('hide')) loadList();
+  } catch (e) {}
+}
+async function offRenew() {
+  try { const r = await api('offline', {});
+    if (r.disabled) { offLS.del('lic'); return; }
+    offLS.set('lic', { licence: r.licence, pub: r.pub, exp: r.exp, days: r.days });
+    const v = await fetch('engine-version.json', { cache: 'no-store' }).then(x => x.json()).catch(() => null);
+    if (v && v.version && v.version !== offLS.get('engine')) { offLS.set('engine', v.version); fetch('engine.js?v=' + v.version).catch(() => {}); }   // kept on this computer by the service worker
+    api('locations', null).catch(() => {}); api('codes', null).catch(() => {});
+  } catch (e) {}
+}
+window.addEventListener('online', () => { if (WHO) offOnline(); });
+window.addEventListener('offline', async () => { OFF.online = false; offBadge((await offLicence()).ok ? await offLicence() : null); });
+setInterval(() => { if (WHO && navigator.onLine) { offSync(); offRenew(); } }, 6 * 3600e3);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
 // Manifest or bill-of-lading XML (ASYCUDA Awmds / Awbolds, as carriers and consolidators send Customs): one entry per waybill.
 const BOLS = () => (S.manifestBols = S.manifestBols || []);
@@ -261,6 +362,7 @@ async function login() {
     $('#tMon').classList.toggle('hide', !WHO || !['owner', 'admin'].includes(WHO.role));
     $('#tPw').classList.toggle('hide', !WHO || WHO.email === 'owner');
     if (WHO && WHO.mustChange) { pwForm(true); return; }
+    if (!j.offline) { OFF.online = true; offSync().then(offRenew); } else offBadge(await offLicence());
     show('new');
   } catch (e) { $('#loginMsg').textContent = e.message; if (/session|password/i.test(e.message)) setSess(''); }
 }
@@ -277,7 +379,12 @@ $('#pwSave').onclick = async () => {
 };
 $('#pwCancel').onclick = () => { $('#pwBox').classList.add('hide'); show('new'); };
 $('#tPw').onclick = () => pwForm(false);
-$('#tOut').onclick = async () => { try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
+$('#tOut').onclick = async () => {
+  const q = offQueue(), n = Object.keys(q.entries).length;
+  if (n && !confirm(`${n} entr${n === 1 ? 'y was' : 'ies were'} saved while offline and ${n === 1 ? "hasn't" : "haven't"} synced yet. Signing out deletes ${n === 1 ? 'it' : 'them'} from this computer. Sign out anyway?`)) return;
+  if (n) { await offSync(); }
+  for (const k of ['lic', 'cache', 'queue', 'seen']) offLS.del(k);
+  try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
 $('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 if (PW || SESS) login();
 function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { drawBatch(); loadBatches(); } }

@@ -37,7 +37,7 @@ button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;
 
 <section class="card">
   <h2>Companies</h2>
-  <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
   <div id="addOrg" class="row hide" style="margin-top:12px">
     <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise</option></select>
     <input id="oContact" placeholder="Contact (optional)"><button class="btn" id="oAdd">Add company</button>
@@ -74,7 +74,7 @@ async function api(action, body, q = '') {
 }
 const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 const orgName = id => (ORGS.find(o => o.id === id) || {}).name || id;
-const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change' };
+const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
 function fail(e) { $('#err').classList.remove('hide'); $('#err').innerHTML = `<b>${esc(e.message)}</b><p class="muted">Sign in on the <a href="./">entries page</a> first, with an admin account.</p>`; }
 
 async function load() {
@@ -91,6 +91,7 @@ async function load() {
     const owner = WHO.role === 'owner';
     $('#orgs').innerHTML = mon.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(c.plan || '')}</td><td><span class="pill ${c.active ? 'on' : 'off'}">${c.active ? 'Active' : 'Suspended'}</span></td>
       <td class="r">${c.activeUsers}</td><td class="r">${c.signIns}</td><td class="r">${c.photosRead}</td><td class="r">${c.linesClassified}</td><td class="r">${c.entriesSaved}</td><td class="r"><b>${c.xmlExports}</b></td><td>${when(c.lastActive)}</td>
+      <td>${owner && c.id !== 'main' ? `<select data-offdays="${esc(c.id)}">${[0, 1, 2, 3, 5, 7, 14, 30].map(n => `<option value="${n}" ${Number(c.offlineDays) === n ? 'selected' : ''}>${n === 0 ? 'Off' : n + ' day' + (n === 1 ? '' : 's')}</option>`).join('')}</select>` : esc(c.offlineDays)}${c.lastOffline ? `<div class="muted" style="font-size:11px">offline work synced ${when(c.lastOffline)}</div>` : ''}</td>
       <td class="row">${owner && c.id !== 'main' ? `<button class="btn sec sm" data-org="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Suspend' : 'Reactivate'}</button><button class="btn sec sm" data-orgdel="${esc(c.id)}">Remove</button>` : ''}</td></tr>`).join('');
     const opts = mon.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
     const f = $('#uFilter').value; $('#uFilter').innerHTML = `<option value="">All companies</option>` + opts; $('#uFilter').value = f;
@@ -104,6 +105,8 @@ async function load() {
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
+document.addEventListener('change', async ev => { const sel = ev.target.closest('[data-offdays]'); if (!sel) return;
+  try { await api('adminOrgUpdate', { id: sel.dataset.offdays, offlineDays: Number(sel.value) }); } catch (e) { fail(e); } });
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;
   try {

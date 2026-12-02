@@ -14,5 +14,8 @@
     "unpdf": "^2.2.3",
     "xlsx": "^0.18.5",
     "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
   }
 }

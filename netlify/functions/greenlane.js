@@ -1,10 +1,26 @@
 // Green Lane quick actions: login, checks + duty + XML, saved entries, memory of decisions, tariff search, job results.
 const { getStore, connectLambda } = require('@netlify/blobs');
 const gl = require('./greenlane-core');
+const L = require('./greenlane-local');
 const A = require('./greenlane-auth');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
+
+// Store an entry; an entry made from a batch also marks its waybill in the batch
+async function saveEntry(os, st, who, e) {
+  e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
+  e.updated = new Date().toISOString(); e.created = e.created || e.updated;
+  await os.set('entries/' + e.id, e);
+  await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null, ...(e.offlineSavedAt ? { offline: true } : {}) });
+  if (e.batch && e.batch.id && e.batch.key) {
+    const b = await os.get('batches/' + e.batch.id);
+    const h = b && (b.houses || []).find(x => x.key === e.batch.key);
+    if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
+      b.updated = e.updated; await os.set('batches/' + b.id, b); }
+  }
+  return e;
+}
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: H, body: '' };
@@ -90,46 +106,34 @@ exports.handler = async (event) => {
       draft.knownLocations = Object.keys(locs);
       const learn = gl.locationToLearn(draft);
       if (learn) { locs[learn] = { first: Date.now(), from: (draft.transport || {}).number || null }; await st.set('codes/locations', locs); draft.knownLocations.push(learn); }
-      return out(200, gl.prepare(draft));
+      return out(200, L.localAction('prepare', { draft }));
     }
     if (action === 'locations') {
       const locs = (await st.get('codes/locations')) || {};
       if (q.forget && ['owner', 'admin'].includes(who.role)) { delete locs[gl.locCode(q.forget)]; await st.set('codes/locations', locs); }
       return out(200, { seeds: gl.SEED_LOCATIONS, learned: Object.entries(locs).map(([code, v]) => ({ code, ...v })) });
     }
-    if (action === 'note') return out(200, { text: gl.note(body.draft || {}, Number(body.i) || 0) });
+    if (action === 'note') return out(200, L.localAction('note', body));
 
-    if (action === 'codes') { const c = gl.codes(); return out(200, { packages: c.packages, cpc: gl.cpcList().codes, models: gl.cpcList().models }); }
-    if (action === 'place') { const P = gl.codes().places || {}, s = String(q.q || '').toLowerCase(); const hits = Object.entries(P).filter(([k, v]) => k.toLowerCase().startsWith(s) || v.toLowerCase().includes(s)).slice(0, 20); return out(200, { places: hits.map(([code, name]) => ({ code, name })) }); }
+    if (action === 'codes' || action === 'place') return out(200, L.localAction(action, body, q));
     if (action === 'tariff') {
-      const s = String(q.q || '').toLowerCase().trim();
-      const T = gl.tariff(); const res = [];
-      const digits = s.replace(/[^0-9]/g, '');
-      // every word must appear (simple plural handling), in the line's own text
-      const words = s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)).map(w => w.replace(/(ies|es|s)$/, ''));
-      for (const code of Object.keys(T)) {
-        const h = gl.hsDesc(code); const d = `${T[code].desc || ''} ${h.subheading} ${h.heading}`.toLowerCase();
-        if ((digits.length >= 4 && !words.length && code.startsWith(digits)) || (words.length && words.every(w => d.includes(w)))) res.push(gl.line(code));
-        if (res.length >= 60) break;
-      }
+      const res = L.tariffSearch(q.q), s = String(q.q || '').toLowerCase().trim();
+      const words = s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w));
       // few or no text matches: ask the AI which headings such goods fall under
       let headings = [];
       if (words.length && res.length < 4 && q.ai !== '0') { try { headings = await gl.searchHeadings(s); } catch (e) {} }
       return out(200, { lines: res, headings });
     }
-    if (action === 'save') {
-      const e = body.entry || {}; e.id = e.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      e.updated = new Date().toISOString(); e.created = e.created || e.updated;
-      await os.set('entries/' + e.id, e);
-      await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null });
-      // an entry made from a batch: the waybill's line in the batch shows it
-      if (e.batch && e.batch.id && e.batch.key) {
-        const b = await os.get('batches/' + e.batch.id);
-        const h = b && (b.houses || []).find(x => x.key === e.batch.key);
-        if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
-          b.updated = e.updated; await os.set('batches/' + b.id, b); }
-      }
-      return out(200, { ok: true, id: e.id });
+    if (action === 'save') { const e = await saveEntry(os, st, who, body.entry || {}); return out(200, { ok: true, id: e.id }); }
+    // Offline mode: the licence (renewed each time they're online), and syncing what was done offline
+    if (action === 'offline') return out(200, await A.offlineLicence(st, who));
+    if (action === 'offlineSync') {
+      const saved = [];
+      for (const x of (body.entries || []).slice(0, 200)) { const e = await saveEntry(os, st, who, { ...(x.entry || x), offlineSavedAt: x.at || null }); saved.push({ local: x.localId || null, id: e.id }); }
+      let events = 0;
+      for (const ev of (body.events || []).slice(0, 2000)) { if (!['export', 'print'].includes(ev.action)) continue; await A.log(st, who, ev.action, { ...(ev.detail || {}), offline: true, offlineAt: String(ev.at || '').slice(0, 30) }); events++; }
+      await A.log(st, who, 'offlinesync', { entries: saved.length, events });
+      return out(200, { ok: true, saved, events });
     }
     if (action === 'list') {
       const keys = await os.list('entries/');
@@ -200,16 +204,9 @@ exports.handler = async (event) => {
     if (action === 'procSuggest') {
       const imp = gl.importerKey(((body.draft || {}).invoice || {}).buyer?.name); let remembered = [];
       if (imp) { const m = await os.get(imp); if (m && m.code) remembered = [m]; }
-      return out(200, { suggestions: gl.suggestProcedure(body.draft || {}, remembered) });
+      return out(200, L.localAction('procSuggest', { draft: body.draft || {}, remembered }));
     }
-    if (action === 'procList') {
-      const words = gl.searchWords(q.q);
-      const scored = Object.values(gl.rules()).map(r => ({ r, t: gl.searchText(r) })).filter(x => !words.length || words.every(w => gl.matches(x.t, w)));
-      // codes that start with the words typed, then direct entries before warehouse routes
-      scored.sort((a, b) => (a.r.route === 'direct' ? 0 : 1) - (b.r.route === 'direct' ? 0 : 1) || a.r.code.localeCompare(b.r.code));
-      const rows = scored.slice(0, 40).map(x => x.r);
-      return out(200, { rows: rows.map(r => ({ code: r.code, cpc: r.cpc, add: r.add, description: r.description, relief_text: r.relief_text, confidence: r.confidence, regime: r.regime, route: r.route })) });
-    }
+    if (action === 'procList') return out(200, L.localAction('procList', body, q));
     if (action === 'procRemember') {
       const imp = gl.importerKey(body.importer); if (!imp || !body.code) return out(400, { error: 'importer and code needed' });
       await os.set(imp, { code: String(body.code).slice(0, 12), ref: String(body.ref || '').slice(0, 80), importer: String(body.importer).slice(0, 120), at: new Date().toISOString() }); return out(200, { ok: true });
