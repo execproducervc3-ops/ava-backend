@@ -104,6 +104,7 @@ td input{padding:5px 6px}.r{text-align:right}
   <div class="card hide" id="quote">
     <h2><span class="n">4</span>Checks and duty</h2>
     <div id="checks"></div>
+    <div id="savings"></div>
     <div id="assess"></div>
     <div class="row" style="margin-top:12px">
       <div id="custBox" style="width:100%"></div>
@@ -660,7 +661,7 @@ async function doPrep() {
   try {
     S.prep = await api('prepare', { draft: S.draft });
     const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
-    renderCustoms();
+    renderCustoms(); clearTimeout(savT); savT = setTimeout(renderSavings, 50);
     const esc = x => String(x).replace(/"/g, '&quot;');
     $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
       ${c.fix || c.go || c.ack || c.undo ? `<div class="row" style="margin-top:6px;gap:8px">
@@ -750,6 +751,39 @@ $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? '
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
   $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
 
+// ---------- Savings check: the legal savings this entry may be entitled to, each with what it would save.
+// Nothing is applied until the broker accepts it; what was claimed, and on what basis, stays on the entry.
+let savT = null, SAVE = null;
+async function renderSavings() {
+  const box = document.getElementById('savings'); if (!box) return;
+  if (!S.draft || !S.prep || !S.prep.assessment) { box.innerHTML = ''; return; }
+  try { SAVE = await api('savings', { draft: S.draft }); } catch (e) { box.innerHTML = ''; return; }
+  const f2 = v => Number(v).toFixed(2), claimed = (S.draft.savings || []).filter(x => x.status === 'claimed');
+  if (!SAVE.items.length && !claimed.length) { box.innerHTML = '<div class="msg ok">✓ Savings check: nothing more to claim on this entry</div>'; return; }
+  box.innerHTML = `<div class="card" style="margin:10px 0;padding:12px 14px;background:#f2faf6;border:1px solid #cfe9dd">
+    <div class="row"><b>Savings check</b><span class="sp"></span>${SAVE.total ? `<b style="color:#0b6b4c">Possible savings on this entry: EC$ ${f2(SAVE.total)}</b>` : ''}</div>
+    <div class="muted" style="margin:2px 0 8px">Legal savings this entry may be entitled to. Nothing is applied until you accept it, and what you claim is kept with the entry.</div>
+    ${SAVE.items.map((x, k) => `<div class="msg check" style="background:#fff">
+      <div class="row"><b>${esc2(x.title)}</b><span class="sp"></span>${x.save != null ? `<b style="color:#0b6b4c">Saves ${x.upTo ? 'up to ' : ''}EC$ ${f2(x.save)}</b>` : ''}</div>
+      <div style="margin-top:4px">${esc2(x.detail)}${x.needs ? ` <b>Needs: ${esc2(x.needs)}.</b>` : ''}</div>
+      <div class="row" style="margin-top:8px;gap:8px">${x.apply.fix ? `<input type="number" step="any" data-svfix="${k}" placeholder="${esc2(x.apply.fix.label)}" style="max-width:260px">` : ''}${x.needsReason ? `<input data-svwhy="${k}" placeholder="Why the goods fit this line (kept with the entry)" style="flex:1;min-width:220px">` : ''}
+        <button class="btn sm" data-svok="${k}">${esc2(x.accept)}</button><button class="btn sec sm" data-svno="${k}">Not this time</button></div></div>`).join('')}
+    ${claimed.length ? `<div class="muted" style="margin-top:6px">Claimed on this entry: ${claimed.map(x => `${esc2(x.title)}${x.save != null ? ` (EC$ ${f2(x.save)})` : ''}`).join(' · ')} <a href="#" id="svUndo">undo the last</a></div>` : ''}</div>`;
+  const note = (x, status, extra) => { S.draft.savings = [...(S.draft.savings || []).filter(y => y.id !== x.id), { id: x.id, kind: x.kind, line: x.line, title: x.title, save: x.save, basis: x.detail, needs: x.needs || null, status, at: new Date().toISOString(), ...(extra || {}) }]; };
+  box.querySelectorAll('[data-svok]').forEach(b => b.onclick = () => { const x = SAVE.items[+b.dataset.svok], a = x.apply;
+    if (x.needsReason) { const why = (box.querySelector(`[data-svwhy="${b.dataset.svok}"]`) || {}).value; if (!why || why.trim().length < 8) { alert('Say briefly why the goods fit this line: it is kept with the entry in case Customs asks.'); return; } x.reason = why.trim(); }
+    if (a.fix) { const v = Number((box.querySelector(`[data-svfix="${b.dataset.svok}"]`) || {}).value); if (!(v > 0)) { alert('Enter the premium actually paid.'); return; } set(a.fix.path, v); }
+    if (a.go) { const el = $('#proc'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (a.ack) (S.draft.acks = S.draft.acks || {})[a.ack] = true;
+    for (const [p, v] of a.set || []) set(p, v);
+    if (x.reason) set(`items.${x.line}.reason`, `Lower-duty line chosen by the broker: ${x.reason}`);
+    note(x, 'claimed', x.reason ? { reason: x.reason } : undefined);
+    if (x.kind === 'alternative' || x.kind === 'origin') renderCls(); refresh(); });
+  box.querySelectorAll('[data-svno]').forEach(b => b.onclick = () => { note(SAVE.items[+b.dataset.svno], 'declined'); refresh(); });
+  const u = document.getElementById('svUndo'); if (u) u.onclick = ev => { ev.preventDefault(); const c = (S.draft.savings || []).filter(x => x.status === 'claimed').pop(); if (!c) return;
+    alert(`To undo "${c.title}", change it back where it was made (the tariff line, the certificate tick in the checks, or the charges). It is taken off the claimed list now.`);
+    S.draft.savings = S.draft.savings.filter(x => x !== c); refresh(); };
+}
 // ---------- sent to ASYCUDA, and Customs queries
 // Every download keeps a copy of what was declared. When Customs rejects or queries an entry that ASYCUDA accepted, the broker records
 // why; after fixing the entry they can type the corrected figures into the declaration in ASYCUDA, or cancel it and load the amended file.

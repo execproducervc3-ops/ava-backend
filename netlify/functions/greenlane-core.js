@@ -746,6 +746,45 @@ const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' 
 const searchText = (r) => { const head = (String(r.description).match(/^\s*(\w+:)/) || [])[1]; const raw = `${r.code} ${r.cpc}${r.add} ${r.description} ${head ? ABBR[head.toLowerCase()] || '' : ''} ${r.relief_text} ${r.regime} ${r.route}`.replace(/\bi\.?\s?duty\b|\bimp\.?\s?duty\b|\bicd\b/gi, 'import duty');
   return ' ' + raw.toLowerCase().replace(/[.,;:()&\/-]/g, ' ').split(/\s+/).map(stem).join(' ') + ' '; };
 const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
+// Savings check: the legal savings this entry may be entitled to, each worked out by re-running the duty with it applied.
+// Nothing is applied here: the broker accepts each one, and what was claimed is kept on the entry with its basis.
+// Never a cheaper tariff line the goods don't fit: only the alternative the classification itself found plausible.
+function savings(d) {
+  const base = prepare(d); if (!base.assessment) return { items: [], total: 0, ready: false };
+  const due = base.assessment.totalDue, cur = (d.invoice || {}).currency || '', L = (d.invoice || {}).lines || [], out = [];
+  const clone = () => JSON.parse(JSON.stringify(d)), saved = d2 => { const p = prepare(d2); return p.assessment ? r2(due - p.assessment.totalDue) : 0; };
+  const done = new Set(((d.savings || []).filter(x => x.status)).map(x => x.id));
+  L.forEach((l, i) => {
+    const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T) return;
+    // origin: CARICOM goods duty-free, EU goods at the EPA rate, with the certificate
+    if (!(d.acks || {})['pref' + i] && T.duty > 0 && (CARICOM.has(o) || (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty))) {
+      const mdc = CARICOM.has(o) && linesUnder(it.code.slice(0, 8)).find(x => x && /mdc/i.test(x.desc) && x.code !== it.code);
+      const d2 = clone(); if (mdc) d2.items[i] = { ...d2.items[i], code: mdc.code }; else (d2.acks = d2.acks || {})['pref' + i] = true;
+      const sv = saved(d2), caricom = CARICOM.has(o);
+      if (sv > 0) out.push({ id: 'origin' + i, kind: 'origin', line: i, save: sv, title: `Line ${i + 1}: ${caricom ? 'CARICOM' : 'EU'} origin (${o})`,
+        detail: mdc ? `${l.description}: with a CARICOM certificate of origin it goes on the CARICOM line ${mdc.code} (${mdc.duty}% duty instead of ${T.duty}%).` : caricom ? `${l.description} is duty-free with a CARICOM certificate of origin (or a CARICOM invoice declaration). CSC and VAT are still payable.` : `${l.description}: EPA rate ${T.epa}% instead of ${T.duty}% with an EUR.1 or an origin declaration on the invoice.`,
+        needs: caricom ? 'CARICOM certificate of origin' : 'EUR.1 or origin declaration', apply: mdc ? { set: [[`items.${i}.code`, mdc.code]] } : { ack: 'pref' + i }, accept: caricom ? 'Certificate supplied: claim it' : 'Proof of origin supplied: claim it' });
+    }
+    // borderline goods: the alternative line the classification itself found plausible, when it carries less duty
+    const A = it.alternative && line(it.alternative);
+    if (A && it.alternative !== it.code) { const d2 = clone(); d2.items[i] = { ...d2.items[i], code: it.alternative }; const sv = saved(d2);
+      if (sv > 0) out.push({ id: 'alt' + i + '_' + it.alternative, kind: 'alternative', line: i, save: sv, title: `Line ${i + 1}: these goods may also fit ${it.alternative}`,
+        detail: `${l.description}: ${it.alternative} (${A.desc}, ${A.duty}% duty) instead of ${it.code} (${T.desc}, ${T.duty}%). Why both may fit: ${it.alt_reason || 'the classification found it a reasonable reading of the tariff'}. Use it only if the goods truly fit its description: the reason is kept with the entry.`,
+        apply: { set: [[`items.${i}.code`, it.alternative], [`items.${i}.source`, 'broker'], [`items.${i}.reason`, `Lower-duty line chosen by the broker. ${it.alt_reason || ''}`.trim()]] }, accept: `Use ${it.alternative}: the goods fit it`, needsReason: true }); }
+  });
+  // valuation: an invoice total below its lines and charges usually means a discount that isn't in the value yet
+  const inv = d.invoice || {}, ch = inv.charges || {}, sum = L.reduce((s, l) => s + (num(l.amount) || 0), 0) + ['external_freight', 'internal_freight', 'insurance', 'other'].reduce((s, k) => s + (num(ch[k]) || 0), 0) - Math.abs(num(ch.discount) || 0);
+  if (!(inv.parts || []).length && num(inv.total) > 0 && sum - num(inv.total) > 0.05) { const gap = r2(sum - num(inv.total)), d2 = clone(); d2.invoice.charges = { ...(d2.invoice.charges || {}), discount: r2(Math.abs(num(ch.discount) || 0) + gap) }; const sv = saved(d2);
+    if (sv > 0) out.push({ id: 'discount', kind: 'discount', save: sv, title: `Invoice total is ${cur} ${gap.toFixed(2)} less than its lines and charges`, detail: `The invoice total (${cur} ${num(inv.total).toFixed(2)}) is below its lines and charges (${cur} ${r2(sum).toFixed(2)}). If that difference is a discount the importer actually got, it comes off the customs value.`, apply: { set: [['invoice.charges.discount', r2(Math.abs(num(ch.discount) || 0) + gap)]] }, accept: 'It is a discount: deduct it' }); }
+  // insurance: 1% is charged when none is declared; the premium actually paid is often less
+  const ins = (base.costs || {}).insurance, insPaid = num((d.overrides || {}).insurance) ?? num(ch.insurance) ?? num((d.transport || {}).insurance);
+  if (insPaid === null && ins > 0) { const d2 = clone(); d2.overrides = { ...(d2.overrides || {}), insurance: 0.01 }; const most = saved(d2);
+    if (most > 0.5) out.push({ id: 'insurance', kind: 'insurance', save: most, upTo: true, title: `Insurance is estimated at 1% (${cur} ${ins.toFixed(2)})`, detail: `No insurance is declared, so Customs' 1% of the C&F value is charged. If the forwarder or shipper paid a premium, declare that figure instead (with its proof). Saves up to the amount shown, if far less was paid.`, apply: { fix: { path: 'overrides.insurance', label: `Insurance actually paid (${cur})` } }, accept: 'Enter the premium paid' }); }
+  // a concession this importer has used before, where this entry has none
+  if (d._remembered && d._remembered.code && !(d.procedure || {}).cpc) out.push({ id: 'concession', kind: 'concession', save: null, title: `${(inv.buyer || {}).name || 'This importer'} used procedure ${d._remembered.code} before`, detail: `A previous entry for this importer went under ${d._remembered.code}${d._remembered.ref ? ` (approval ${d._remembered.ref})` : ''}. If the approval covers these goods, it relieves duty on this entry too.`, apply: { go: 'procedure' }, accept: 'Go to procedure' });
+  const items = out.filter(x => !done.has(x.id)).sort((a, b) => (b.save || 0) - (a.save || 0));
+  return { items, total: r2(items.reduce((s, x) => s + (x.save || 0), 0)), totalDue: due, claimed: (d.savings || []).filter(x => x.status === 'claimed'), ready: true };
+}
 // What was sent to ASYCUDA, kept so a Customs query can be answered: the figures per item, and the file itself.
 function snapshotOf(d, p) {
   const inv = d.invoice || {}, a = p.assessment || { items: [] };
@@ -755,4 +794,4 @@ function snapshotOf(d, p) {
       origin: it.origin || '', value: r2(it.assessment.customsValue || 0), taxes: Object.fromEntries((it.assessment.taxes || []).map(t => [t.type, r2(t.amount)])), total: r2(it.assessment.total || 0) })),
     xml: p.xml || null };
 }
-module.exports = { snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

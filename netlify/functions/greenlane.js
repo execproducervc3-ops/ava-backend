@@ -264,6 +264,12 @@ exports.handler = async (event) => {
     if (action === 'procList') return out(200, L.localAction('procList', body, q));
     // Batch drop: which waybill each dropped document belongs to
     if (action === 'batchMatch') return out(200, L.localAction('batchMatch', body, q));
+    // Savings check: the legal savings on this entry (with the importer's remembered procedure, if any)
+    if (action === 'savings') {
+      const draft = { ...(body.draft || {}) }; const imp = gl.importerKey(((draft.invoice || {}).buyer || {}).name);
+      if (imp) { const m = await os.get(imp); if (m && m.code) draft._remembered = { code: m.code, ref: m.ref || '' }; }
+      return out(200, L.localAction('savings', { draft }));
+    }
     if (action === 'procRemember') {
       const imp = gl.importerKey(body.importer); if (!imp || !body.code) return out(400, { error: 'importer and code needed' });
       await os.set(imp, { code: String(body.code).slice(0, 12), ref: String(body.ref || '').slice(0, 80), importer: String(body.importer).slice(0, 120), at: new Date().toISOString() }); return out(200, { ok: true });

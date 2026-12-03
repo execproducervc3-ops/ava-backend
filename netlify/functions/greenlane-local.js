@@ -24,6 +24,7 @@ function localAction(action, body, q) {
   }
   if (action === 'procSuggest') return { suggestions: gl.suggestProcedure(body.draft || {}, body.remembered || []) };
   if (action === 'batchMatch') return M.matchDrop(body.reads, body.houses);
+  if (action === 'savings') return gl.savings(body.draft || {});
   return undefined;
 }
 
@@ -40,5 +41,5 @@ function tariffSearch(text) {
   return res;
 }
 
-const LOCAL_ACTIONS = ['prepare', 'note', 'codes', 'place', 'tariff', 'procList', 'procSuggest', 'batchMatch'];
+const LOCAL_ACTIONS = ['prepare', 'note', 'codes', 'place', 'tariff', 'procList', 'procSuggest', 'batchMatch', 'savings'];
 module.exports = { localAction, tariffSearch, LOCAL_ACTIONS };
