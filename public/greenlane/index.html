@@ -1007,7 +1007,7 @@ $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.dra
 $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
   const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
-  $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; fileToFolder(); } catch (e) { $('#saveState').textContent = e.message; } };
+  $('#saveState').textContent = S.batch ? 'Saved in Green Lane (in the batch)' : 'Saved in Green Lane'; fileToFolder(); } catch (e) { $('#saveState').textContent = e.message; } };
 
 
 // ---------- Green Lane files, opening entry files again, and the broker's own folder
@@ -1055,12 +1055,15 @@ async function writeFiles(dir, path, files) {
   }
 }
 async function fileToFolder() {
-  if (!FOLDER_OK || !(FOLDER || await IDB.get('folder'))) return;
+  if (!FOLDER_OK || !(FOLDER || await IDB.get('folder'))) {   // say where a copy on this computer would come from
+    $('#saveState').innerHTML = `${esc2($('#saveState').textContent)}<br><span style="font-size:12px">${FOLDER_OK ? 'For a copy on this computer: <a href="#" id="pickHere">choose a Green Lane folder</a>, or Download all files' : 'For a copy on this computer: Download all files (it goes to Downloads)'}</span>`;
+    const a = $('#pickHere'); if (a) a.onclick = async e => { e.preventDefault(); try { const h = await window.showDirectoryPicker({ id: 'greenlane', mode: 'readwrite' }); FOLDER = h; await IDB.set('folder', h); fileToFolder(); } catch (er) {} };
+    return; }
   if (S.draft && !S.prep) await doPrep();
   const ef = entryFiles(); if (!ef) return;
   const dir = await folderDir(true);
   if (!dir) { $('#saveState').innerHTML += ' · <a href="#" id="refile">allow the Green Lane folder again</a> to keep its copy'; const a = $('#refile'); if (a) a.onclick = e => { e.preventDefault(); fileToFolder(); }; return; }
-  try { await writeFiles(dir, ef.path, ef.files); $('#saveState').textContent = `${$('#saveState').textContent.split(' ·')[0]} · filed in ${dir.name} › ${ef.path.join(' › ')}`; }
+  try { await writeFiles(dir, ef.path, ef.files); $('#saveState').textContent = `Saved in Green Lane · copy in ${dir.name} › ${ef.path.join(' › ')}`; }
   catch (e) { $('#saveState').textContent += ` · couldn't file a copy (${e.message})`; }
 }
 async function drawFolder() {
