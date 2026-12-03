@@ -6,6 +6,7 @@ const fs = require('fs');
 const { checkAuth } = require('./pal-core');
 const { assessEntry, assessItem, r2 } = require('./greenlane-calc');
 const VEH = require('./greenlane-vehicle');
+const MATCH = require('./greenlane-match');
 const { buildSadXml } = require('./greenlane-sad');
 const { weightCheck } = require('./greenlane-weight');
 
@@ -419,6 +420,22 @@ function checks(d) {
     // a page with no invoice number or supplier that was dropped on its own and not joined to its invoice
     ((d.invoice || {}).parts || []).forEach((p, k) => { if (!String(p.number || '').trim() && !((p.seller || {}).name)) add('check', `Invoice ${k + 1} on this waybill has no invoice number or supplier: it is probably another page of one of the other invoices. Check its lines belong to this customer`, { id: 'loosepart' + k, go: 'docs', ack: 'Its lines belong on this entry' }); });
     add('ok', `${d._parts.info.length} invoices on this waybill: ` + d._parts.info.map(p => `${p.number} (${p.lines} line${p.lines === 1 ? '' : 's'}${p.extra ? `, its own charges ${p.extra.toFixed(2)} kept on its goods` : ''})`).join('; ') + '. Waybill freight and insurance are shared over all items by value');
+  }
+  // the invoice has to be this customer's: its buyer against the waybill's consignee (a wrong invoice added to an entry)
+  { const who = String((d.manifest || {}).consignee || t.consignee || '').trim();
+    if (who) {
+      const parts = (inv.parts || []).length > 1 ? inv.parts : [{ ...inv, buyer: inv.invoice_buyer && inv.invoice_buyer.name ? inv.invoice_buyer : inv.buyer }], bol = String((d.manifest || {}).bol_reference || t.number || ''), K = v => String(v ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const code = K(consigneeCodeOf(d));
+      parts.forEach((p, k) => {
+        const b = p.buyer || {}, names = [b.name, b.address, (p.ship_to || {}).name].filter(Boolean); if (!b.name) return;
+        const refs = [b.account, b.address, ...(p.references || []), p.number].filter(Boolean).flatMap(v => String(v).split(/[\s,;/]+/)).map(K).filter(x => x.length >= 4);
+        const byRef = (K(bol).length >= 4 && refs.includes(K(bol))) || (code.length >= 4 && refs.includes(code));
+        const score = Math.max(0, ...names.map(n => MATCH.nameScore(n, who)));
+        if (byRef || score >= 0.6) return;   // a shared surname alone ("Keisha Matthews" for "Curtis Matthews") is 0.5: not enough
+        const id = 'invwho-' + K(b.name).slice(0, 24) + '-' + K(who).slice(0, 24);
+        add('stop', `${parts.length > 1 ? `Invoice ${p.number || k + 1}` : `The invoice${p.number ? ' ' + p.number : ''}`} is made out to "${b.name}", but ${bol ? 'waybill ' + bol : 'the waybill'} is for "${who}". Check it's this customer's invoice before going on`, { id, ack: "It's this customer's invoice", go: 'docs' });
+      });
+    }
   }
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
   if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)' + (!t.number && !(d.manifest || {}).consignee_code ? '. It\'s printed on the ASYCUDA waybill, if you have it' : ''), { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
