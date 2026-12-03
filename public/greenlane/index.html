@@ -13,6 +13,7 @@ header b{font-size:18px;letter-spacing:-.3px}header .dot{width:12px;height:12px;
 header nav{margin-left:auto;display:flex;gap:6px}header nav button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}
 header nav button.on{background:#fff;color:var(--g)}
 main{max-width:1100px;margin:0 auto;padding:14px}
+#trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}h2 .n{background:var(--g);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
 button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:650}.btn:disabled{opacity:.5}
@@ -43,6 +44,7 @@ td input{padding:5px 6px}.r{text-align:right}
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
 <nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
 <main>
 <section id="login">
   <div class="loginIn">
@@ -175,7 +177,7 @@ async function api(action, body, q = '') {
   try { r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { return offlineApi(action, body, q); }   // no connection: carry on from this computer
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status }));
-  if (!r.ok) throw new Error(j.error || 'error ' + r.status);
+  if (!r.ok) { if (j.trialLimit) trialNotice(j.error); throw new Error(j.error || 'error ' + r.status); }
   if (OFF.online === false) offOnline();
   if (OFF_CACHE.includes(action)) offPut(action + q, j);
   return j;
@@ -363,6 +365,21 @@ const chunks = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) 
 
 // ---------- login
 const setSess = t => { SESS = t || ''; try { t ? localStorage.setItem('gl.session', t) : localStorage.removeItem('gl.session'); } catch (e) {} };
+// Trial companies: what's left, in a bar under the header, with the consultation button
+let TRIAL = null, TRIAL_MSG = '';
+function trialBar(t) {
+  if (t !== undefined) TRIAL = t; const el = $('#trialBar');
+  if (!TRIAL) { el.classList.add('hide'); return; }
+  const L = TRIAL.limits, u = TRIAL.used, left = (a, b) => Math.max(0, a - b);
+  const ends = TRIAL.ends ? new Date(TRIAL.ends).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  const bx = B && B.id && TRIAL.used.batchIds.includes(B.id) ? ` · this batch: <b>${left(L.perBatch, u.perBatch[B.id] || 0)} of ${L.perBatch}</b> exports, <b>${left(L.photosBatch, u.photos.batch[B.id] || 0)}</b> photos left` : '';
+  $('#trialTxt').innerHTML = TRIAL_MSG ? esc2(TRIAL_MSG) : TRIAL.ended ? `<b>Your trial ended ${ends}.</b> Your entries are still here to look at.`
+    : `<b>Trial</b> · <b>${left(L.singles, u.singles)} of ${L.singles}</b> entries · <b>${left(L.batches, u.batches)} of ${L.batches}</b> batches · <b>${left(L.photosTotal, u.photos.total)} of ${L.photosTotal}</b> photo readings left${bx} · ends ${ends}`;
+  $('#trialCta').href = TRIAL.consult; el.classList.toggle('full', !!TRIAL_MSG || TRIAL.ended); el.classList.remove('hide');
+}
+function trialNotice(msg) { if (!TRIAL) return; TRIAL_MSG = msg; trialBar(); clearTimeout(trialNotice.t); trialNotice.t = setTimeout(() => { TRIAL_MSG = ''; trialBar(); }, 20000); }
+async function trialRefresh() { if (TRIAL) try { trialBar((await api('trial')).trial); } catch (e) {} }
+
 async function login() {
   const em = $('#em').value.trim(), pw = $('#pw').value;
   try {
@@ -372,7 +389,7 @@ async function login() {
       if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
       else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
-    const j = await api('login'); WHO = j.who;
+    const j = await api('login'); WHO = j.who; trialBar(j.trial || null);
     if (PW) sessionStorage.setItem('glpw', PW);
     $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
@@ -465,7 +482,7 @@ $('#read').onclick = async () => {
   $('#read').disabled = true;
   try {
     let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} photo(s)…`;
-    const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; });
+    const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data }, trial: { kind: 'single' } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; }); trialRefresh();
     S.procSug = null;
     const got = draftFromReads(reads, S.prefill, true); S.draft = got.draft; S.uncertain = got.uncertain;
     $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
@@ -689,7 +706,18 @@ async function doPrep() {
 // Show what the alternative would cost, without rebuilding the card (rebuilding dropped the "Use it" button's click).
 function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { const el = document.querySelector(`[data-altd="${i}"]`); if (el && A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; el.textContent = ` — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}`; } }); }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
-$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
+// a trial: the file comes from the server, which counts the entry the first time it's exported
+async function trialXml() {
+  if (S.prep.stops) { trialNotice(`Resolve the ${S.prep.stops === 1 ? 'stop' : S.prep.stops + ' stops'} first: in the trial, entry files are made once every stop is cleared.`); return; }
+  if (!S.id) await $('#save').onclick();
+  if (!S.id) return;
+  try { const r = await api('trialExport', { id: S.id }); trialBar(r.trial);
+    const lay = $('#xmlLayout').value;
+    download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (r.xmlUnctad || r.xml) : r.xml, 'application/xml');
+    if (lay !== 'unctad') api('markSent', { id: S.id, draft: S.draft }).then(() => renderCustoms(true)).catch(() => {});
+  } catch (e) { if (!TRIAL_MSG) alert(e.message); }
+}
+$('#dlXml').onclick = () => { if (S.prep.trialLocked) return trialXml(); if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
@@ -953,6 +981,7 @@ function drawBatch() {
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
   $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { const h = B.houses[+b.dataset.bdel]; if (!confirm(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
   $('#bHouses').querySelectorAll('[data-bsel]').forEach(b => b.onchange = () => { B.houses[+b.dataset.bsel].sel = b.checked; drawBatch(); });
+  if (TRIAL) trialBar();
 }
 for (const [id, k] of [['bName', 'name'], ['bRef', 'manifestRef'], ['bFlight', 'flight']]) $('#' + id).onchange = () => { if (B) B[k] = $('#' + id).value.trim(); };
 // the header box ticks or clears only the rows the search shows; ticks on hidden rows stay as they were
@@ -966,7 +995,8 @@ $('#bXmlFile').onchange = e => { const f = e.target.files[0]; e.target.value = '
 $('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
 $('#bRead').onclick = async () => {
   $('#bRead').disabled = true; let done = 0;
-  const reads = await pool(BPHOTOS, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(() => null); done++; $('#bState').innerHTML = `<span class="spin"></span> Read ${done} of ${BPHOTOS.length}…`; return r && tidyNumbers(r); });
+  if (TRIAL && !B.id) await saveBatchQuiet();   // a trial counts a batch's photos against that batch
+  const reads = await pool(BPHOTOS, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data }, trial: { kind: 'batch', batch: B.id } }).catch(() => null); done++; $('#bState').innerHTML = `<span class="spin"></span> Read ${done} of ${BPHOTOS.length}…`; return r && tidyNumbers(r); }); trialRefresh();
   const found = [], skipped = [];
   reads.forEach((r, i) => { const m = r && r.manifest, t = r && r.transport;
     if (m && m.bol_reference) found.push({ ...m, kind: /air/i.test(`${m.office} ${m.voyage_or_flight}`) ? 'awb' : '' });
@@ -977,7 +1007,7 @@ $('#bRead').onclick = async () => {
 };
 $('#bAdd').onclick = () => { const n = prompt('Waybill / B-L number'); if (!n) return; addHouses([{ bol_reference: n.trim(), consignee: prompt('Consignee (optional)') || '' }]); };
 $('#bSave').onclick = async () => { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; $('#bMsg').textContent = 'Batch saved.'; loadBatches(); } catch (e) { $('#bMsg').textContent = e.message; } };
-async function saveBatchQuiet() { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; } catch (e) {} }
+async function saveBatchQuiet() { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; if (TRIAL) trialRefresh(); } catch (e) {} }
 async function loadBatches() {
   try { const r = await api('batchList', {});
     $('#bRows').innerHTML = r.batches.map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No batches yet.</td></tr>';
@@ -1119,7 +1149,8 @@ async function dropOnBatch(files, toKey) {
   const photos = [], tooBig = [];
   for (const f of rest) { if (f.size > 4.2e6 && !f.type.startsWith('image/')) { tooBig.push(f.name); continue; } photos.push(await shrink(f)); }
   let done = 0; const st = $('#bDropState'); st.innerHTML = `<span class="spin"></span> Reading ${photos.length} file(s)…`;
-  const reads = await pool(photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data } }).catch(() => null); done++; st.innerHTML = `<span class="spin"></span> Read ${done} of ${photos.length}…`; return r && tidyNumbers(r); });
+  if (TRIAL && !B.id) await saveBatchQuiet();
+  const reads = await pool(photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data }, trial: { kind: 'batch', batch: B.id } }).catch(() => null); done++; st.innerHTML = `<span class="spin"></span> Read ${done} of ${photos.length}…`; return r && tidyNumbers(r); }); trialRefresh();
   if (!B.id) await saveBatchQuiet();
   const houses = B.houses.map(h => ({ key: h.key, bol_reference: h.bol_reference, consignee: h.consignee, consignee_code: h.consignee_code, exporter: h.exporter, gross_kg: h.gross_kg, entryId: h.entryId || null, invoice: h.invoice || null }));
   const m = await api('batchMatch', { reads: reads.map(slimRead), houses });
@@ -1188,7 +1219,12 @@ $('#bZip').onclick = async () => {
   const sel = B.houses.filter(h => h.sel && h.entryId).map(h => h.key);
   $('#bMsg').innerHTML = '<span class="spin"></span> Building the entry files…';
   try { const r = await api('batchXml', { id: B.id, keys: sel });
+    if (r.trial) trialBar(r.trial);
+    const locked = r.files.filter(f => f.locked); r.files = r.files.filter(f => !f.locked);
+    const lockMsg = locked.length ? ` ${locked.length} more entr${locked.length === 1 ? 'y is' : 'ies are'} ready but locked: the trial exports ${TRIAL.limits.perBatch} per batch. Schedule a consultation to export ${locked.length === 1 ? 'it' : 'them'}.` : '';
+    if (locked.length) trialNotice(lockMsg.trim());
     const ok = r.files.filter(f => f.ready && !f.stops), held = r.files.filter(f => !f.ready || f.stops);
+    if (!ok.length && locked.length) { $('#bMsg').textContent = lockMsg.trim(); return; }
     if (!ok.length) { $('#bMsg').textContent = held.length ? `None ready yet: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : 'No entries started yet.'; return; }
     // each file named by waybill and customer, plus a list that ties every file to its customer
     const fname = f => `${String(f.bol).replace(/[^A-Za-z0-9]+/g, '')} - ${String(f.consignee || 'customer').replace(/[^A-Za-z0-9 &.'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)}${f.amended ? ' - AMENDED' : ''}.xml`;
@@ -1199,7 +1235,7 @@ $('#bZip').onclick = async () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `batch-${String(B.name || B.manifestRef || B.id).replace(/\W+/g, '-')}.zip`; a.click();
     for (const f of ok) { const h = B.houses.find(x => x.key === f.key); if (h && !f.amended) h.status = 'downloaded'; }
     drawBatch(); saveBatchQuiet();
-    $('#bMsg').textContent = `${ok.length} entry file${ok.length === 1 ? '' : 's'} downloaded.${held.length ? ` Held back: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : ''}`;
+    $('#bMsg').textContent = `${ok.length} entry file${ok.length === 1 ? '' : 's'} downloaded.${lockMsg}${held.length ? ` Held back: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : ''}`;
   } catch (e) { $('#bMsg').textContent = e.message; }
 };
 </script>

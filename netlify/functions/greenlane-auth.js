@@ -68,7 +68,7 @@ async function identify(event, st, gl) {
     const org = u ? u.org : p.o;
     const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
     if (o && o.active === false) return null;
-    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false };
+    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null };
   }
   if (await gl.authed(event)) return { email: 'owner', name: 'Green Lane admin', org: MAIN, orgName: 'Green Lane', role: 'owner' };
   return null;
@@ -172,15 +172,24 @@ async function createOrg(st, who, { name, plan, contact }) {
   const id = slug(name); if (!id || id === MAIN) return { error: 'Give the company a name' };
   if (await st.get('auth/org/' + id)) return { error: 'A company with that name already exists' };
   const o = { id, name: String(name).trim().slice(0, 80), plan: String(plan || 'trial').slice(0, 30), contact: String(contact || '').slice(0, 120), active: true, created: new Date().toISOString() };
+  if (o.plan === 'trial') o.trialEnds = trialEndsFrom(Date.now(), TRIAL_DAYS);
   await st.set('auth/org/' + id, o); await indexAdd(st, 'orgs', id);
   return { ok: true, org: o };
 }
 
-async function updateOrg(st, who, { id, active, plan, name, offlineDays }) {
+// Trial companies: when the trial ends (14 days from being added; the owner can extend it)
+const TRIAL_DAYS = 14;
+const trialEndsFrom = (from, days) => new Date(from + days * 864e5).toISOString();
+async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDays }) {
   if (who.role !== 'owner') return { error: 'Only the Green Lane owner can change companies' };
   const o = await st.get('auth/org/' + id); if (!o) return { error: 'No such company' };
   if (active !== undefined) o.active = !!active;
-  if (plan) o.plan = String(plan).slice(0, 30);
+  if (plan) { const was = o.plan; o.plan = String(plan).slice(0, 30);
+    // put on a trial (again): a fresh 14 days, unless one is still running
+    if (o.plan === 'trial' && was !== 'trial' && !(o.trialEnds && Date.parse(o.trialEnds) > Date.now())) o.trialEnds = trialEndsFrom(Date.now(), TRIAL_DAYS); }
+  if (trialDays !== undefined && trialDays !== null && trialDays !== '') {   // extend: from today, or from the current end if that's later
+    const n = Math.max(1, Math.min(60, Math.round(Number(trialDays) || 0)));
+    o.trialEnds = trialEndsFrom(Math.max(Date.now(), Date.parse(o.trialEnds || 0) || 0), n); }
   if (name) o.name = String(name).slice(0, 80);
   if (offlineDays !== undefined && offlineDays !== null && offlineDays !== '') o.offlineDays = Math.max(0, Math.min(30, Math.round(Number(offlineDays) || 0)));
   await st.set('auth/org/' + id, o);
@@ -265,9 +274,9 @@ async function monitor(st, who, month) {
   const orgs = who.role === 'owner' ? await listOrgs(st) : [{ id: who.org, name: who.orgName }];
   return {
     month,
-    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.id === MAIN ? OFFLINE_DEFAULT_DAYS : offlineDaysFor(o), offlineAllowed: o.id === MAIN || OFFLINE_PLANS.includes(o.plan), lastOffline: p.lastOffline || null }; }),
+    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.id === MAIN ? OFFLINE_DEFAULT_DAYS : offlineDaysFor(o), offlineAllowed: o.id === MAIN || OFFLINE_PLANS.includes(o.plan), lastOffline: p.lastOffline || null, trialEnds: o.plan === 'trial' ? o.trialEnds || null : null }; }),
     recent,
   };
 }
 
-module.exports = { OFFLINE_PLANS, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { TRIAL_DAYS, OFFLINE_PLANS, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };

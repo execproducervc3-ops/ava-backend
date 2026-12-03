@@ -3,6 +3,7 @@ const { getStore, connectLambda } = require('@netlify/blobs');
 const gl = require('./greenlane-core');
 const L = require('./greenlane-local');
 const A = require('./greenlane-auth');
+const T = require('./greenlane-trial');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -26,6 +27,16 @@ async function saveEntry(os, st, who, e) {
       b.updated = e.updated; await os.set('batches/' + b.id, b); }
   }
   return e;
+}
+
+// prepare as the page normally gets it (learned location codes included)
+async function prepareFull(st, body) {
+  const draft = body.draft || {};
+  const locs = (await st.get('codes/locations')) || {};
+  draft.knownLocations = Object.keys(locs);
+  const learn = gl.locationToLearn(draft);
+  if (learn) { locs[learn] = { first: Date.now(), from: (draft.transport || {}).number || null }; await st.set('codes/locations', locs); draft.knownLocations.push(learn); }
+  return L.localAction('prepare', { draft });
 }
 
 async function setBatchRow(os, e, status) {
@@ -69,7 +80,7 @@ exports.handler = async (event) => {
     const who = await A.identify(event, st, gl);
     if (!who) return out(401, { error: 'Wrong password, or your session has ended — sign in again' });
     const os = A.scoped(st, who.org);   // this company's own entries, memory and choices
-    if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who });
+    if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who, trial: await T.status(st, who) });
     if (action === 'signout') { await A.signOut(st, event); return out(200, { ok: true }); }
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
     // A temporary password must be replaced before anything else works.
@@ -92,6 +103,9 @@ exports.handler = async (event) => {
       if (/Create|Update|Delete/.test(action)) await A.log(st, who, 'admin', { what: action.replace('admin', ''), target: b.email || b.id || b.name || null });
       return out(200, r);
     }
+    // Trial companies: what's used and what's left; after the trial ends, entries can still be looked at
+    if (action === 'trial') return out(200, { trial: await T.status(st, who) });
+    if (T.isTrial(who) && T.ended(who) && T.ENDED_BLOCKS.includes(action)) return out(403, T.endedMsg(who));
     if (action === 'logExport') { const b = JSON.parse(event.body || '{}'); await A.log(st, who, 'export', { invoice: String(b.invoice || '').slice(0, 40), lines: Number(b.lines) || 0, totalDue: Number(b.totalDue) || null, layout: b.layout || null }); return out(200, { ok: true }); }
     if (action === 'pairStart') {
       const st0 = gl.store(getStore);
@@ -111,10 +125,26 @@ exports.handler = async (event) => {
     const body = event.body ? JSON.parse(event.body) : {};
 
     // Reading and classifying run as short calls (each within Netlify's 26 s), one photo or one batch at a time.
-    if (action === 'read') { const r = await gl.readDocuments([body.image].filter(Boolean)); await A.log(st, who, 'read', { file: String((body.image || {}).name || '').slice(0, 60) }); return out(200, r); }
+    if (action === 'read') { const lim = await T.beforeRead(st, who, body.trial || {}); if (lim) return out(403, lim); const r = await gl.readDocuments([body.image].filter(Boolean)); await A.log(st, who, 'read', { file: String((body.image || {}).name || '').slice(0, 60) }); return out(200, r); }
     if (action === 'classifyA') { const its = (body.items || []).slice(0, 10); const r = { lines: await gl.classifyA(its, (d) => os.get(gl.memKey(d))) }; await Promise.all(its.map(it => A.log(st, who, 'classify', { item: String(it.description || '').slice(0, 60) }))); return out(200, r); }
     if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
 
+    if (action === 'prepare' && T.isTrial(who)) {
+      // a trial gets the checks and the duty here; the entry file itself comes from trialExport, which counts it
+      const r = await prepareFull(st, body);
+      return out(200, { ...r, xml: null, xmlUnctad: null, trialLocked: !!r.xml });
+    }
+    if (action === 'trialExport') {
+      const id = String(body.id || '').replace(/[^a-z0-9]/gi, ''), e = id && await os.get('entries/' + id);
+      if (!e || !e.draft) return out(404, { error: 'Save the entry first' });
+      const p = gl.prepare(e.draft);
+      if (!p.ready) return out(400, { error: 'The entry is not complete' });
+      if (p.stops) return out(400, { error: `Resolve the ${p.stops === 1 ? 'stop' : p.stops + ' stops'} first: in the trial, entry files are made once every stop is cleared` });
+      const m = await T.mayExport(st, who, e);
+      if (!m.ok) return out(403, m);
+      await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', trial: true });
+      return out(200, { xml: p.xml, xmlUnctad: p.xmlUnctad || null, trial: await T.status(st, who) });
+    }
     if (action === 'prepare') {
       const draft = body.draft || {};
       const locs = (await st.get('codes/locations')) || {};
@@ -212,13 +242,14 @@ exports.handler = async (event) => {
     // Batches: one manifest (a consolidated flight or vessel) -> one entry per house waybill
     if (action === 'batchSave') {
       const b = body.batch || {}; b.id = String(b.id || ('b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))).replace(/[^a-z0-9]/gi, '');
+      const lim = await T.beforeBatchSave(st, os, who, (body.batch || {}).id); if (lim) return out(403, lim);
       const old = await os.get('batches/' + b.id);
       const keep = new Map(((old && old.houses) || []).map(h => [h.key, h]));
       b.houses = (b.houses || []).slice(0, 400).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; })
         // a Customs query, and how it was resolved, are set on the server only: a stale copy of the batch in the page can't clear them
         .map(h => { const o = keep.get(h.key); return o && ['query', 'amended', 'relodged'].includes(o.status) && o.entryId === h.entryId && !['query', 'amended', 'relodged'].includes(h.status) ? { ...h, status: o.status } : h; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
-      await os.set('batches/' + b.id, b);
+      await os.set('batches/' + b.id, b); if (!old) await T.afterBatchSave(st, who, b.id);
       return out(200, { ok: true, id: b.id, batch: b });
     }
     if (action === 'batchList') {
@@ -232,16 +263,20 @@ exports.handler = async (event) => {
     if (action === 'batchDelete') { const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); if (id) await os.del('batches/' + id); return out(200, { ok: true }); }
     if (action === 'batchXml') {
       const b = await os.get('batches/' + String((body || {}).id || '').replace(/[^a-z0-9]/gi, '')); if (!b) return out(404, { error: 'Batch not found' });
-      const want = new Set((body.keys || []).map(String)), files = [];
+      const want = new Set((body.keys || []).map(String)), files = [], ts = T.isTrial(who) ? await T.status(st, who) : null;
       for (const h of b.houses || []) {
         if (!h.entryId || (want.size && !want.has(h.key))) continue;
         const e = await os.get('entries/' + h.entryId); if (!e || !e.draft) continue;
         const p = gl.prepare(e.draft);
+        // a trial: only entries with every stop cleared, and up to 10 per batch (the ones the broker ticked)
+        if (ts && p.ready && !p.stops) { const m = await T.mayExport(st, who, { ...e, batch: { id: b.id, key: h.key } }, ts);
+          if (!m.ok) { files.push({ locked: true, key: h.key, bol: h.bol_reference, consignee: h.consignee, invoice: ((e.draft.invoice || {}).number) || '', ready: true, stops: 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: null }); continue; } }
+        if (ts && p.ready && p.stops) { files.push({ key: h.key, bol: h.bol_reference, consignee: h.consignee, invoice: ((e.draft.invoice || {}).number) || '', ready: true, stops: p.stops, totalDue: null, xml: null }); continue; }
         if (p.ready && !p.stops) { keepSent(e, gl.snapshotOf(e.draft, p)); await os.set('entries/' + e.id, e); }
         files.push({ amended: !!(e.customs && e.customs.status === 'query'), key: h.key, bol: h.bol_reference, consignee: h.consignee, consigneeCode: gl.consigneeCodeOf(e.draft) || h.consignee_code || '', invoice: ((e.draft.invoice || {}).number) || '', ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
         if (p.ready) await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', batch: b.id });
       }
-      return out(200, { files });
+      return out(200, { files, trial: ts ? await T.status(st, who) : null });
     }
 
     // A broker confirms a line, or Customs changes one: remembered for next time.
