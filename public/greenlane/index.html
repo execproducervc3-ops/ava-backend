@@ -13,7 +13,7 @@ header b{font-size:18px;letter-spacing:-.3px}header .dot{width:12px;height:12px;
 header nav{margin-left:auto;display:flex;gap:6px}header nav button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}
 header nav button.on{background:#fff;color:var(--g)}
 main{max-width:1100px;margin:0 auto;padding:14px}
-#trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.hide{display:none}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
+#trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.hide{display:none}#batchBar.hide{display:none!important}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
 #sad{position:fixed;left:0;right:0;bottom:0;top:var(--hh,48px);z-index:8;background:#eef3ee;overflow:auto;padding:10px 14px 30px}
 #sadBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;position:sticky;top:-10px;background:#eef3ee;padding:6px 0;z-index:2}
 #sadForm{background:#dcefdc;border:2px solid #2f7d3c;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:28px repeat(24,1fr);font:12px/1.25 Arial,Helvetica,sans-serif;color:#0d2a12}
@@ -568,11 +568,11 @@ $('#read').onclick = async () => {
   $('#read').disabled = true;
   const before = { draft: S.draft ? JSON.parse(JSON.stringify(S.draft)) : null, uncertain: S.uncertain, n: Math.min(S.readN || 0, S.photos.length) };
   try {
-    let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} photo(s)…`;
+    let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} document${S.photos.length === 1 ? '' : 's'}…`;
     const reads = await pool(S.photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data }, trial: { kind: 'single' } }).catch(e => ({ uncertain: [{ field: p.name, reason: 'could not read: ' + e.message }] })); done++; $('#readState').innerHTML = `<span class="spin"></span> Read ${done} of ${S.photos.length}…`; return r; }); trialRefresh();
     S.procSug = null;
     const got = draftFromReads(reads, S.prefill, true); S.draft = got.draft; S.uncertain = got.uncertain;
-    $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
+    $('#readState').textContent = `Read ${S.photos.length} document${S.photos.length === 1 ? '' : 's'}.`;
     renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide');
     // an invoice that isn't made out to the waybill's customer: ask straight away, one invoice at a time
     const keepAcks = {}; let asked = 0, removed = 0, kept = 0, rs = reads.slice();
@@ -659,11 +659,19 @@ function renderProc() {
   const pp = document.getElementById('ppct'); if (pp) pp.onchange = () => { P.reliefPct = pp.value === '' ? null : Number(pp.value); refresh(); };
   const pt = document.getElementById('ptax'); if (pt) pt.onchange = () => { P.reliefTaxes = pt.value.toUpperCase(); refresh(); };
 }
+// "invoice.lines.0.origin" -> "Line 1: country of origin"
+function fieldName(f) {
+  const W = { origin: 'country of origin', description: 'description', quantity: 'quantity', unit_price: 'unit price', amount: 'amount', number: 'number', date: 'date', currency: 'currency', incoterm: 'trade terms', name: 'name', address: 'address', country: 'country', freight: 'freight', gross_kg: 'gross weight', pieces: 'pieces', total: 'total', subtotal: 'subtotal', consignee: 'consignee', consignee_code: 'consignee code', bol_reference: 'waybill number', manifest_ref: 'manifest number', location_code: 'location code', external_freight: 'freight', internal_freight: 'inland freight', insurance: 'insurance' };
+  const P = { invoice: 'Invoice', transport: 'Waybill', manifest: 'Manifest', seller: 'supplier', buyer: 'importer', charges: '', lines: 'Line' };
+  const parts = String(f || '').split('.'); let out = [], line = null;
+  for (let i = 0; i < parts.length; i++) { const x = parts[i]; if (x === 'lines' && /^\d+$/.test(parts[i + 1] || '')) { line = +parts[++i] + 1; continue; } if (P[x] !== undefined) { if (P[x] && !line) out.push(P[x]); continue; } out.push(W[x] || x.replace(/_/g, ' ')); }
+  return line ? `Line ${line}: ${out.filter(x => x !== 'Invoice').join(' ')}` : out.join(' ').replace(/^(\w)/, c => c.toUpperCase()) || f;
+}
 function renderReview() {
   setTimeout(() => { if (S.draft) { if (!S.procSug) loadProcSuggestions(); else renderProc(); } }, 0);
   const d = S.draft, inv = d.invoice, t = d.transport;
   $('#review').classList.remove('hide');
-  $('#unc').innerHTML = S.uncertain.map(u => `<div class="msg check">Check this: <b>${u.field}</b> — ${u.reason || ''}</div>`).join('');
+  $('#unc').innerHTML = S.uncertain.map(u => `<div class="msg check">Check this: <b>${esc2(fieldName(u.field))}</b> — ${esc2(u.reason || '')}</div>`).join('');
   $('#hdr').innerHTML = [field(inv, 'number', 'Invoice no.', 'invoice.number'), field(inv, 'date', 'Invoice date', 'invoice.date'), field(inv, 'currency', 'Currency', 'invoice.currency'),
     field(inv, 'incoterm', 'Terms (Incoterm)', 'invoice.incoterm'), field(inv.seller, 'name', 'Supplier', 'invoice.seller.name'), field(inv.seller, 'country', 'Supplier country (2 letters)', 'invoice.seller.country'),
     field(inv.buyer, 'name', 'Importer / consignee', 'invoice.buyer.name'), field(d, 'consigneeCode', 'Consignee code (e.g. G0001131)', 'consigneeCode'),
@@ -1380,11 +1388,16 @@ async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); dra
   $('#ePageTxt').textContent = r.total ? `${from}–${to} of ${r.total}${r.total !== r.all ? ` found (${r.all} entries in all)` : ''}` : (r.all ? 'Nothing found' : 'No entries yet');
   $('#ePrev').disabled = r.page === 0; $('#eNext').disabled = to >= r.total;
   if (s) $('#stats').textContent = `${s.entries} entries · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
-  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td>${e.waybill || ''}${e.batch ? `<div class="muted">${e.batch}</div>` : ''}</td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sec sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
+  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td>${e.waybill || ''}${e.batch ? `<div class="muted">${e.batch}</div>` : ''}</td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-estat="${e.id}" title="After lodging: status, lane, tariff lines Customs changed">Status</button> <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
   $('#rows').querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => { const row = r.entries.find(x => x.id === b.dataset.edel);
     if (!confirm(`Delete the entry for ${row.importer || 'this importer'}${row.invoice ? ', invoice ' + row.invoice : ''}? This can't be undone.`)) return;
     try { await api('deleteEntry', { id: row.id }); b.closest('tr').remove(); if (S.id === row.id) S.id = null; } catch (e) { alert(e.message); } });
-  $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { CUR = await api('get', null, '&id=' + b.dataset.open); $('#after').classList.remove('hide'); $('#afterWho').textContent = `${(CUR.draft.invoice.buyer || {}).name || ''} · invoice ${CUR.draft.invoice.number || ''}`; $('#aStatus').value = CUR.status || 'draft'; $('#aLane').value = CUR.lane || ''; $('#aMsg').textContent = ''; });
+  // Open: straight into the entry; Status: the after-lodging panel (status, lane, Customs changes)
+  $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { const e = await api('get', null, '&id=' + b.dataset.open); if (!e || !e.draft) return alert('Entry not found');
+    S = { id: e.id, photos: [], draft: e.draft, uncertain: e.draft._uncertain || [], prep: null, manifestBols: [], batch: e.batch && e.batch.id ? e.batch : undefined, readN: 0 };
+    if (S.batch && (!B || B.id !== S.batch.id)) { const bb = await api('batchGet', null, '&id=' + S.batch.id).catch(() => null); if (bb && !bb.error) B = bb; }
+    drawThumbs(); show('new'); batchBar(); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh(); $('#readState').textContent = ''; $('#openOut').innerHTML = ''; window.scrollTo(0, 0); });
+  $('#rows').querySelectorAll('[data-estat]').forEach(b => b.onclick = async () => { CUR = await api('get', null, '&id=' + b.dataset.estat); $('#after').classList.remove('hide'); setTimeout(() => $('#after').scrollIntoView({ behavior: 'smooth' }), 50); $('#afterWho').textContent = `${(CUR.draft.invoice.buyer || {}).name || ''} · invoice ${CUR.draft.invoice.number || ''}`; $('#aStatus').value = CUR.status || 'draft'; $('#aLane').value = CUR.lane || ''; $('#aMsg').textContent = ''; });
 }
 $('#refresh').onclick = () => loadList();
 $('#eQ').oninput = () => { clearTimeout(EL.t); EL.t = setTimeout(() => loadList(), 300); };
@@ -1514,7 +1527,7 @@ async function loadBatches() {
 $('#bRefresh').onclick = loadBatches;
 // the waybill's manifest details, as a starting draft for its entry
 function houseDraft(h) {
-  const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air/i.test(h.office || '');
+  const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');
   return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, from: h.departure || undefined, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
     manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, departure: h.departure || undefined, consignee: h.consignee, consignee_code: h.consignee_code, account: h.account || undefined, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
 }

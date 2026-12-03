@@ -53,14 +53,15 @@ for (const term of ['EXW', 'FOB', 'FCA', 'CFR', 'CPT', 'CIF', 'CIP', 'DAP', ''])
     if (src === 'invoice') d.invoice.charges = { external_freight: 85, insurance: 6.4 };
     if (src === 'awb') d.transport.freight = 85;
     const p = P(d);
-    const freightIn = src === 'invoice' ? 85 : (src === 'awb' && ['EXW', 'FCA', 'FOB', 'FAS'].includes(term) ? 85 : 0);
+    const fobLike = ['EXW', 'FCA', 'FOB', 'FAS', ''].includes(term);   // no terms: priced at the shop, freight still declared
+    const freightIn = src === 'invoice' ? 85 : (src === 'awb' && fobLike ? 85 : 0);
     const sub3 = d.invoice.lines.reduce((a, l) => a + l.amount, 0);
     const ins = src === 'invoice' ? 6.4 : (['CIF', 'CIP'].includes(term) ? 0 : ins1(sub3 + freightIn));
     const e = expected(d, { externalFreight: freightIn, insurance: ins });
     const tot = r2(e.reduce((s, x) => s + x.total, 0));
     ok(`${term || 'no term'} freight on ${src}: total`, p.ready && Math.abs(p.assessment.totalDue - tot) <= 0.03, p.ready ? `${p.assessment.totalDue} vs ${tot}` : 'not ready');
     const freightStop = has(p, 'stop', /freight to St Vincent not found/);
-    ok(`${term || 'no term'} freight on ${src}: freight stop ${['EXW', 'FCA', 'FOB', 'FAS'].includes(term) && src === 'none' ? 'shown' : 'not shown'}`, freightStop === (['EXW', 'FCA', 'FOB', 'FAS'].includes(term) && src === 'none'));
+    ok(`${term || 'no term'} freight on ${src}: freight stop ${fobLike && src === 'none' ? 'shown' : 'not shown'}`, freightStop === (fobLike && src === 'none'));
     // CFR/CPT/C&F: freight is in the price but insurance isn't — must ask for insurance
     if (['CFR', 'CPT'].includes(term) && src !== 'invoice') ok(`${term}: asks for insurance`, anyc(p, /insurance/i));
     // DAP/DDP/no term: should warn the price basis is unclear

@@ -91,7 +91,7 @@ for (let k = 0; k < N; k++) {
     let p = gl.prepare(d);
     const bad = p.checks.filter(x => x.level !== 'ok');
     // 2. freight on any document must be found
-    const needsFreight = ['EXW', 'FCA', 'FOB', 'FAS'].includes(c.term);
+    const needsFreight = ['EXW', 'FCA', 'FOB', 'FAS', ''].includes(c.term);   // no terms: priced at the shop, freight still declared
     const freightShown = c.freightOn === 'invoice' || c.freightOn === 'both' || (c.freightOn === 'awb' && c.hasAwb);
     const fStop = bad.some(x => x.level === 'stop' && /freight to St Vincent not found/.test(x.msg));
     if (needsFreight && freightShown && fStop) fail('freight shown on a document but reported missing', c, `awb freight ${JSON.stringify(d.transport.freight)}`);

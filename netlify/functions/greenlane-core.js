@@ -469,7 +469,9 @@ function checks(d) {
   costs.currency = {}; costs.rate = {};
   const setCur = (k, c) => { c = String(c || invCur).toUpperCase().slice(0, 3); costs.currency[k] = c; costs.rate[k] = rateOf(c); };
   for (const k of Object.keys(CK)) setCur(k, CC[CK[k]]);
-  if (['EXW', 'FCA', 'FOB', 'FAS'].includes(term)) {
+  // No terms on the invoice (online shops, most small suppliers): the price is the goods' price where they were bought, so freight to
+  // St Vincent still has to be declared, as for FOB, until the broker says the price already includes it (CIF, CFR...)
+  if (['EXW', 'FCA', 'FOB', 'FAS'].includes(term) || !term) {
     if (!costs.externalFreight && num(t.freight)) {
       costs.externalFreight = num(t.freight);
       // the waybill's freight is in the waybill's currency (often US$), not the invoice's
@@ -479,7 +481,7 @@ function checks(d) {
       // the waybill figure is often door-to-door: inland freight on the invoice may already be inside it
       if (costs.internalFreight) add('check', `The invoice shows inland freight ${costs.internalFreight.toFixed(2)} and the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} shows freight ${num(t.freight).toFixed(2)}. If the waybill figure is door-to-door, the inland freight is already in it — enter 0 below; if they are separate charges, keep both`, { id: 'inlandTwice', fix: { path: 'invoice.charges.internal_freight', label: 'Inland freight to add (0 if inside the waybill freight)' }, ack: 'Separate charges — keep both' });
     }
-    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill (photo, PDF or ASYCUDA file), or enter it' : ''}`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
+    if (!costs.externalFreight) add('stop', `${term || 'No trade terms on the invoice, so the price is taken as at the shop'}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill (photo, PDF or ASYCUDA file), or enter it' : ''}`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
   // 0 entered means none was paid: Customs then charges the 1% below
