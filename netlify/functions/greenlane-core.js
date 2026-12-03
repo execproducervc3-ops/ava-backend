@@ -87,13 +87,10 @@ function store(getStore) {
 const memKey = (desc) => 'memory/' + String(desc || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 12).join('-').slice(0, 120);
 
 // ------------------------------------------------------------------ auth
-// Signed in with the AVA admin password, or a short-lived test pass (hash only; expires on its own).
-const TEST_PASSES = [{ hash: '$2a$10$qPtPDXE8p9DOMe53Wodw5OBDH6AyiRDaAT6lnIWOPMgzrVdc5blMq', until: '2026-12-08' }];
+// Signed in with the AVA admin password (the temporary test pass was removed on 2 Dec 2026; testers get their own accounts).
 async function authed(event) {
   const pw = (event.headers && (event.headers['x-gl-pass'] || event.headers['X-GL-Pass'])) || '';
   if (!pw) return false;
-  const bcrypt = require('bcryptjs');
-  for (const t of TEST_PASSES) if (new Date().toISOString().slice(0, 10) <= t.until && bcrypt.compareSync(pw, t.hash)) return true;
   return checkAuth(pw);
 }
 

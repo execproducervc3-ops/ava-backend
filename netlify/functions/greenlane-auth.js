@@ -51,7 +51,7 @@ function scoped(st, org) {
   };
 }
 
-// Who is calling: a signed-in user (x-gl-session), or the owner (x-gl-pass = AVA admin password / test pass).
+// Who is calling: a signed-in user (x-gl-session), or the owner (x-gl-pass = AVA admin password).
 async function identify(event, st, gl) {
   const h = event.headers || {};
   const tok = h['x-gl-session'] || h['X-GL-Session'];
