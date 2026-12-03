@@ -477,11 +477,11 @@ function checks(d) {
       // the waybill's freight is in the waybill's currency (often US$), not the invoice's
       const mf = d.manifest || {}, wc = String(t.freight_currency || (num(mf.freight) === num(t.freight) ? mf.freight_currency : '') || '').toUpperCase();
       if (!CC.external_freight && /^[A-Z]{3}$/.test(wc)) setCur('externalFreight', wc);
-      add('ok', `${term}: freight ${costs.currency.externalFreight !== invCur ? costs.currency.externalFreight + ' ' : ''}${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`);
+      add('ok', `${term ? term + ': f' : 'F'}reight ${costs.currency.externalFreight !== invCur ? costs.currency.externalFreight + ' ' : ''}${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`);
       // the waybill figure is often door-to-door: inland freight on the invoice may already be inside it
       if (costs.internalFreight) add('check', `The invoice shows inland freight ${costs.internalFreight.toFixed(2)} and the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} shows freight ${num(t.freight).toFixed(2)}. If the waybill figure is door-to-door, the inland freight is already in it — enter 0 below; if they are separate charges, keep both`, { id: 'inlandTwice', fix: { path: 'invoice.charges.internal_freight', label: 'Inland freight to add (0 if inside the waybill freight)' }, ack: 'Separate charges — keep both' });
     }
-    if (!costs.externalFreight) add('stop', `${term || 'No trade terms on the invoice, so the price is taken as at the shop'}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill (photo, PDF or ASYCUDA file), or enter it' : ''}`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
+    if (!costs.externalFreight) add('stop', `${term || 'No trade terms on the invoice, so the price is taken as at the shop'}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill (photo, PDF or ASYCUDA file), or enter it' : ''}`, { fix: { path: 'transport.freight', label: `Freight to St Vincent (from the waybill${inv.currency ? ', ' + inv.currency : ''})` } });   // freight the broker types is the carrier's, not a charge on the invoice: it mustn't look like an invoice discount
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
   // 0 entered means none was paid: Customs then charges the 1% below

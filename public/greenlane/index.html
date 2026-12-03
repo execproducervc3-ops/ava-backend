@@ -51,6 +51,10 @@ td input{padding:5px 6px}.r{text-align:right}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--g);border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:20}#zoom img{max-width:96vw;max-height:94vh}
 .hide{display:none}
+details.more{position:relative}details.more>summary{list-style:none;cursor:pointer}details.more>summary::-webkit-details-marker{display:none}
+details.more .menu{position:absolute;bottom:calc(100% + 6px);left:0;z-index:20;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:8px;display:flex;flex-direction:column;gap:6px;min-width:250px}
+details.more .menu .btn{text-align:left}
+#review.compact .fld-hide{display:none}#review.compact h3.sec-hide,#review.compact .grid.sec-hide{display:none}
 /* sign-in: logo and box together, centred both ways in the space under the header */
 #login:not(.hide){position:fixed;left:0;right:0;bottom:0;top:var(--hh,48px);display:flex;overflow:auto;padding:16px}
 #login .loginIn{margin:auto;width:100%;max-width:380px;text-align:center}.lane{border-radius:20px;padding:3px 9px;font-weight:700;font-size:12px}.lane.green{background:#dff5e8;color:#0b6b4c}.lane.yellow{background:#fff4c2;color:#7a5c00}.lane.red{background:#fde0de;color:#b42318}.lane.blue{background:#e2ecff;color:#2446a8}
@@ -102,7 +106,7 @@ td input{padding:5px 6px}.r{text-align:right}
 
   <div class="card hide" id="review">
     <h2><span class="n">2</span>Check what was read</h2>
-    <p class="muted">Highlighted fields were hard to read on the document. Every field can be corrected.</p>
+    <div class="row"><p class="muted" style="margin:0">Highlighted fields were hard to read on the document. Every field can be corrected.</p><span class="sp"></span><button class="btn sec sm" id="allFields">Show all fields</button></div>
     <div id="unc"></div>
     <div class="grid" id="hdr"></div>
     <h3 style="font-size:14px;margin:16px 0 6px">Transport document</h3><div class="grid" id="trn"></div>
@@ -117,6 +121,7 @@ td input{padding:5px 6px}.r{text-align:right}
 
   <div class="card hide" id="classify">
     <h2><span class="n">3</span>Tariff lines</h2>
+    <p class="muted" style="margin:0 0 8px">Green Lane suggests a line for each item. Change any that are wrong. "Looks right" is optional: it remembers the line for the next time those goods come in.</p>
     <div class="row"><button class="btn" id="doCls">Suggest tariff lines</button><span id="clsState" class="muted"></span></div>
     <div id="clsOut"></div>
   </div>
@@ -129,12 +134,16 @@ td input{padding:5px 6px}.r{text-align:right}
     <div class="row" style="margin-top:12px">
       <div id="custBox" style="width:100%"></div>
       <button class="btn" id="dlXml" disabled>Download entry file (XML)</button>
-      <select id="xmlLayout" title="File layout: until a real SVG export confirms which one ASYCUDA accepts, both are offered" style="max-width:260px"><option value="asycuda">Layout: ASYCUDA export (default)</option><option value="unctad">Layout: UNCTAD spec (older)</option></select>
       <button class="btn sec" id="sadOpen" title="See and edit the entry box by box, laid out like ASYCUDA's declaration">ASYCUDA layout</button>
-      <button class="btn sec" id="dlSheet" disabled>Valuation worksheet</button>
-      <button class="btn sec" id="dlNote" disabled>Classification notes</button>
-      <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button><button class="btn sec" id="printQuote" disabled>Print quote</button>
-      <span class="sp"></span><button class="btn sec" id="dlAll" title="The entry file, the Green Lane file, the documents and the valuation worksheet, in one zip">Download all files</button><button class="btn sec" id="save">Save entry</button><span id="saveState" class="muted"></span>
+      <details class="more" id="moreMenu"><summary class="btn sec">More ▾</summary><div class="menu">
+        <button class="btn sec" id="dlSheet" disabled>Valuation worksheet</button>
+        <button class="btn sec" id="dlNote" disabled>Classification notes</button>
+        <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button>
+        <button class="btn sec" id="printQuote" disabled>Print quote</button>
+        <button class="btn sec" id="dlAll" title="The entry file, the Green Lane file, the documents and the valuation worksheet, in one zip">Download all files</button>
+        <label style="margin:6px 2px 2px">Entry file layout</label><select id="xmlLayout" title="File layout: until a real SVG export confirms which one ASYCUDA accepts, both are offered"><option value="asycuda">ASYCUDA export (default)</option><option value="unctad">UNCTAD spec (older)</option></select>
+      </div></details>
+      <span class="sp"></span><button class="btn" id="save">Save entry</button><span id="saveState" class="muted"></span>
     </div>
     <p class="muted">The broker opens the file in ASYCUDA World (Detailed Declaration → Import XML File), reviews it and submits it under their own account.</p>
   </div>
@@ -705,7 +714,21 @@ function renderReview() {
   renderLines();
   $('#permits').innerHTML = (d.permits || []).length ? '<h3 style="font-size:14px;margin:16px 0 6px">Permits</h3>' + d.permits.map(p => `<div class="msg ok"><b>${p.type || 'Permit'} ${p.number || ''}</b> · ${p.authority || ''} · valid ${p.issued || '?'} to ${p.expires || '?'}${(p.requires || []).length ? '<br>Requires: ' + p.requires.join('; ') : ''}</div>`).join('') : '';
   $('#review').querySelectorAll('[data-p]').forEach(el => el.onchange = () => { set(el.dataset.p, el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value); refresh(); });
+  compactReview();
 }
+// Fewer fields by default: the ones a broker checks on every entry, plus anything hard to read.
+// The rest (declarant, subtotal, marks, prepaid/collect...) are under Show all fields.
+const KEY_FIELDS = new Set(['invoice.number', 'invoice.date', 'invoice.currency', 'invoice.incoterm', 'invoice.seller.name', 'invoice.seller.country', 'invoice.buyer.name', 'consigneeCode', 'exchangeRate', 'transport.kind', 'transport.number', 'transport.pieces', 'transport.gross_kg', 'transport.freight', 'manifest.manifest_ref', 'manifest.location_code', 'manifest.departure_code', 'invoice.charges.external_freight', 'payment.pra']);
+let ALL_FIELDS = (() => { try { return localStorage.getItem('gl.allFields') === '1'; } catch (e) { return false; } })();
+function compactReview() {
+  const rv = $('#review'); rv.classList.toggle('compact', !ALL_FIELDS); $('#allFields').textContent = ALL_FIELDS ? 'Show fewer fields' : 'Show all fields';
+  for (const g of ['#hdr', '#trn', '#mfn', '#chg']) { const grid = $(g); let shown = 0;
+    for (const div of grid.children) { const el = div.querySelector('[data-p]'), key = el ? el.dataset.p : (div.querySelector('#payMode') ? 'payMode' : null);
+      const keep = !key || key === 'payMode' || KEY_FIELDS.has(key) || (el && el.classList.contains('unc')) || div.classList.contains('msg') || !!div.style.gridColumn;
+      div.classList.toggle('fld-hide', !keep); if (keep) shown++; }
+    const h = grid.previousElementSibling; grid.classList.toggle('sec-hide', !shown); if (h && h.tagName === 'H3') h.classList.toggle('sec-hide', !shown); }
+}
+$('#allFields').onclick = () => { ALL_FIELDS = !ALL_FIELDS; try { localStorage.setItem('gl.allFields', ALL_FIELDS ? '1' : '0'); } catch (e) {} compactReview(); };
 function renderLines() {
   const L = S.draft.invoice.lines;
   const multi = (S.draft.invoice.parts || []).length > 1;
@@ -749,7 +772,7 @@ function renderCls() {
       ${(it.answers || []).map(a => `<div class="msg ok">Answered: ${a.q} <b>${a.a}</b></div>`).join('')}
       ${(it.questions || []).map((q, k) => `<div class="msg check">Question: ${q}<input data-ans="${i}" data-k="${k}" placeholder="Your answer (leave blank if unknown)" style="margin-top:6px"></div>`).join('')}
       ${(it.questions || []).length ? `<div class="row"><button class="btn sec sm" data-re="${i}">Recheck with my answers</button></div>` : ''}
-      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}">Confirm</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">${it.source === 'broker' || it.source === 'customs' ? 'Suggest again' : 'Suggest another tariff line'}</button><span class="muted" id="cm${i}"></span></div>
+      <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}" title="Optional: remembers this line for the next time these goods come in">Looks right</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">${it.source === 'broker' || it.source === 'customs' ? 'Suggest again' : 'Suggest another tariff line'}</button><span class="muted" id="cm${i}"></span></div>
       <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div>
       <div class="row" style="margin-top:8px;gap:8px;align-items:center;border-top:1px dashed #d8e3dc;padding-top:8px"><span class="muted">Procedure:</span> <b>${esc2(it.cpc ? `${it.cpc} ${it.nationalProcedure || '000'}` : entryProc())}</b><span class="muted">${esc2(it.cpc ? (it.procDesc || 'this line only') : '(same as the entry)')}</span><span class="sp"></span>
         <button class="btn sec sm" data-lp="${i}">${it.cpc ? 'Change' : 'Different procedure for this line'}</button>${it.cpc ? `<button class="btn sec sm" data-lpx="${i}">Same as the entry</button>` : ''}</div>
@@ -966,7 +989,7 @@ async function doPrep() {
     const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
     renderCustoms(); clearTimeout(savT); savT = setTimeout(renderSavings, 50);
     const esc = x => String(x).replace(/"/g, '&quot;');
-    $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
+    $('#checks').innerHTML = (p.checks.some(c => c.level !== 'ok') ? '<p class="muted" style="margin:0 0 6px"><b style="color:var(--red)">✕ Red</b> must be fixed before the entry file can be made · <b style="color:var(--amb)">? Amber</b> is worth a look: fix it or press Noted · <b style="color:var(--g)">✓ Green</b> is done</p>' : '') + p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
       ${c.fix || c.go || c.ack || c.undo ? `<div class="row" style="margin-top:6px;gap:8px">
         ${c.fix ? `<input type="${c.fix.text ? 'text' : 'number'}" step="any" data-fixp="${c.fix.path}" data-txt="${c.fix.text ? 1 : ''}" placeholder="${esc(c.fix.label)}"${c.fix.value != null ? ` value="${esc(c.fix.value)}"` : ''} style="max-width:300px">` : ''}
         ${c.go ? `<button class="btn sec sm" data-go="${c.go}">${c.go === 'docs' ? 'Add document' : c.go === 'classify' ? 'Go to tariff lines' : c.go === 'procedure' ? 'Go to procedure' : 'Go to line'}</button>` : ''}
@@ -1087,6 +1110,8 @@ $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? '
   $('#saveState').textContent = S.batch ? 'Saved in Green Lane (in the batch)' : 'Saved in Green Lane'; fileToFolder(); } catch (e) { $('#saveState').textContent = e.message; } };
 
 
+document.querySelectorAll('#moreMenu .menu button').forEach(b => b.addEventListener('click', () => { $('#moreMenu').open = false; }));
+document.addEventListener('click', e => { const m = $('#moreMenu'); if (m && m.open && !m.contains(e.target)) m.open = false; });
 // ---------- Green Lane files, opening entry files again, and the broker's own folder
 // A Green Lane file (.greenlane) holds an entry exactly as it was left (unfinished or not, documents included);
 // a batch file holds a whole batch. Open entry takes those, or an IM 4 entry file (XML) Green Lane or ASYCUDA made.
