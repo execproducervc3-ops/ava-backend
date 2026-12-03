@@ -1515,7 +1515,7 @@ $('#bNew').onclick = async () => { if (B && B.houses.length && !await ask(`Start
 $('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () => $('#bPhotoFiles').click();
 $('#bXmlFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (/\.greenlane$/i.test(f.name)) return openFiles([f]);
-  if (!/\.xml$/i.test(f.name) && !/xml/.test(f.type)) { BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
+  if (!/\.xml$/i.test(f.name) && !/^(text|application)\/xml$/.test(f.type)) {   // (a spreadsheet's type also contains "xml") BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
 $('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
 // Reading the manifest documents: a PDF is split into its pages here, and each page (or photo, or spreadsheet) is
 // read on its own in the background; the rows are then put back together and checked against the manifest's totals.
