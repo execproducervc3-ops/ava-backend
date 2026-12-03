@@ -23,6 +23,18 @@ button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;
 .pill{border-radius:20px;padding:2px 8px;font-size:11px;font-weight:700}.on{background:var(--gl);color:var(--g)}.off{background:var(--redl);color:var(--red)}.warn{background:var(--ambl);color:var(--amb)}
 .note{background:var(--ambl);color:var(--amb);border-radius:10px;padding:10px;margin-top:10px;font-weight:600}
 .hide{display:none}.scroll{overflow-x:auto}
+/* pressed, hover, keyboard focus and busy states for every button */
+.btn,header button,details.more>summary{transition:transform .07s ease,filter .12s ease,background-color .12s ease,box-shadow .12s ease}
+.btn:hover:not(:disabled),header button:hover{filter:brightness(1.07)}
+.btn.sec:hover:not(:disabled),details.more>summary:hover{background:var(--gl)}
+.btn:active:not(:disabled),header button:active,details.more>summary:active{transform:scale(.96);filter:brightness(.88);box-shadow:inset 0 2px 4px rgba(0,0,0,.18)}
+.btn.sec:active:not(:disabled){background:#cfe9dc}
+.btn:focus-visible,header button:focus-visible,details.more>summary:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7be3b0;outline-offset:2px}
+details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(0,0,0,.12)}
+.btn.busy{position:relative;color:transparent!important;pointer-events:none;cursor:progress}
+.btn.busy::after{content:"";position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite}
+.btn.sec.busy::after{border-color:var(--g);border-right-color:transparent}
+@keyframes s{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -70,6 +82,17 @@ button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;
 </section>
 </main>
 <script>
+// Buttons show they're working: any button whose click handler is still busy (saving, reading, downloading...)
+// shows a spinner and can't be pressed twice. Set up before any handler is attached.
+(() => { const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'onclick');
+  Object.defineProperty(HTMLElement.prototype, 'onclick', { configurable: true, enumerable: d.enumerable, get() { return d.get.call(this); },
+    set(fn) { if (typeof fn !== 'function' || this.tagName !== 'BUTTON') return d.set.call(this, fn);
+      const btn = this; d.set.call(this, function (e) { const r = fn.call(this, e);
+        if (r && typeof r.then === 'function') { const t = setTimeout(() => { btn.classList.add('busy'); btn.setAttribute('aria-busy', 'true'); }, 120);
+          const end = () => { clearTimeout(t); btn.classList.remove('busy'); btn.removeAttribute('aria-busy'); }; r.then(end, end); }
+        return r; }); } });
+  document.addEventListener('touchstart', () => {}, { passive: true });   // lets phones show the pressed state
+})();
 const API = '/.netlify/functions/greenlane';
 const $ = s => document.querySelector(s);
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
