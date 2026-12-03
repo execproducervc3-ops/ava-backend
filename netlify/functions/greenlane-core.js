@@ -746,4 +746,13 @@ const searchWords = (q) => String(q || '').toLowerCase().replace(/[.,;:()]/g, ' 
 const searchText = (r) => { const head = (String(r.description).match(/^\s*(\w+:)/) || [])[1]; const raw = `${r.code} ${r.cpc}${r.add} ${r.description} ${head ? ABBR[head.toLowerCase()] || '' : ''} ${r.relief_text} ${r.regime} ${r.route}`.replace(/\bi\.?\s?duty\b|\bimp\.?\s?duty\b|\bicd\b/gi, 'import duty');
   return ' ' + raw.toLowerCase().replace(/[.,;:()&\/-]/g, ' ').split(/\s+/).map(stem).join(' ') + ' '; };
 const importerKey = (name) => { const k = nameKey(name); return k ? 'proc/' + k.slice(0, 60) : null; };
-module.exports = { foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+// What was sent to ASYCUDA, kept so a Customs query can be answered: the figures per item, and the file itself.
+function snapshotOf(d, p) {
+  const inv = d.invoice || {}, a = p.assessment || { items: [] };
+  return { at: new Date().toISOString(), totalDue: a.totalDue ?? null, invoice: inv.number || '', consigneeCode: consigneeCodeOf(d) || '', currency: inv.currency || '', rate: num(d.exchangeRate),
+    procedure: d.procedure && d.procedure.cpc ? `${d.procedure.cpc} ${d.procedure.add || '000'}` : '4000 000',
+    items: a.items.map((it, i) => ({ n: i + 1, desc: String(((inv.lines || [])[i] || {}).description || it.description || '').slice(0, 80), code: `${it.hs || ''}${it.hsPrecision || ''}`, procedure: `${it.cpc || '4000'} ${it.nationalProcedure || '000'}`,
+      origin: it.origin || '', value: r2(it.assessment.customsValue || 0), taxes: Object.fromEntries((it.assessment.taxes || []).map(t => [t.type, r2(t.amount)])), total: r2(it.assessment.total || 0) })),
+    xml: p.xml || null };
+}
+module.exports = { snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

@@ -10,17 +10,30 @@ const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringif
 // Store an entry; an entry made from a batch also marks its waybill in the batch
 async function saveEntry(os, st, who, e) {
   e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
-  e.updated = new Date().toISOString(); e.created = e.created || e.updated;
+  e.updated = new Date().toISOString();
+  // what was sent to ASYCUDA and any Customs query belong to the server: a save from the page never wipes them
+  const old = await os.get('entries/' + e.id);
+  if (old) { e.created = e.created || old.created; for (const k of ['sent', 'customs']) if (old[k] !== undefined) e[k] = old[k]; }
+  e.created = e.created || e.updated;
+  if (e.customs && e.customs.status === 'query') e.batchStatus = 'query';   // stays flagged on the batch until resolved
+  else if (e.customs && e.customs.status === 'resolved' && ['ready', 'downloaded'].includes(e.batchStatus)) e.batchStatus = e.customs.how;   // and shows how it was resolved
   await os.set('entries/' + e.id, e);
   await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null, ...(e.offlineSavedAt ? { offline: true } : {}) });
   if (e.batch && e.batch.id && e.batch.key) {
     const b = await os.get('batches/' + e.batch.id);
     const h = b && (b.houses || []).find(x => x.key === e.batch.key);
-    if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
+    if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting', 'query', 'amended', 'relodged'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
       b.updated = e.updated; await os.set('batches/' + b.id, b); }
   }
   return e;
 }
+
+async function setBatchRow(os, e, status) {
+  if (!(e.batch && e.batch.id && e.batch.key)) return;
+  const b = await os.get('batches/' + e.batch.id), h = b && (b.houses || []).find(x => x.key === e.batch.key);
+  if (h) { h.status = status; b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b); }
+}
+function keepSent(e, snap) { snap.amended = !!(e.customs && e.customs.status === 'query'); e.sent = [...(e.sent || []), snap].slice(-10); }
 
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: H, body: '' };
@@ -149,6 +162,40 @@ exports.handler = async (event) => {
       return out(200, { entries: rows });
     }
     if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
+    // Sent to ASYCUDA, and Customs queries: the record of what was declared, the reason Customs pushed back, and how it was put right
+    if (['markSent', 'customsInfo', 'customsQuery', 'customsResolve', 'compareSent'].includes(action)) {
+      const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''), e = id && await os.get('entries/' + id);
+      if (!e) return out(404, { error: 'Save the entry first' });
+      const now = new Date().toISOString(), info = () => ({ customs: e.customs || null, sent: (e.sent || []).map(x => ({ at: x.at, totalDue: x.totalDue, amended: !!x.amended })) });
+      if (action === 'customsInfo') return out(200, info());
+      if (action === 'markSent') {
+        const p = gl.prepare(body.draft || e.draft); if (!p.ready) return out(400, { error: 'The entry is not complete' });
+        keepSent(e, gl.snapshotOf(body.draft || e.draft, p)); await os.set('entries/' + e.id, e);
+        if (!(e.customs && e.customs.status === 'query')) await setBatchRow(os, e, 'downloaded');
+        return out(200, info());
+      }
+      if (action === 'customsQuery') {
+        const reason = String(body.reason || '').trim().slice(0, 500); if (!reason) return out(400, { error: 'Say what Customs queried' });
+        const h = [...((e.customs || {}).history || []), { at: now, what: 'query', reason, ref: String(body.ref || '').slice(0, 60) || undefined }];
+        e.customs = { status: 'query', reason, ref: String(body.ref || '').slice(0, 60) || null, at: now, history: h }; await os.set('entries/' + e.id, e);
+        await setBatchRow(os, e, 'query'); await A.log(st, who, 'customsquery', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null });
+        return out(200, info());
+      }
+      if (action === 'customsResolve') {
+        const how = ['amended', 'relodged'].includes(body.how) ? body.how : null; if (!how) return out(400, { error: 'Amended in ASYCUDA, or cancelled and re-lodged?' });
+        if (!e.customs || e.customs.status !== 'query') return out(400, { error: 'There is no open Customs query on this entry' });
+        const p = gl.prepare(e.draft); if (p.ready) { keepSent(e, gl.snapshotOf(e.draft, p)); e.sent[e.sent.length - 1].resolution = how; }
+        e.customs = { ...e.customs, status: 'resolved', how, resolvedAt: now, note: String(body.note || '').slice(0, 300) || null, history: [...(e.customs.history || []), { at: now, what: how, note: String(body.note || '').slice(0, 300) || undefined }] };
+        await os.set('entries/' + e.id, e); await setBatchRow(os, e, how); await A.log(st, who, 'customsresolve', { entry: e.id, how });
+        return out(200, info());
+      }
+      if (action === 'compareSent') {
+        const S0 = e.sent || []; if (!S0.length) return out(400, { error: 'This entry has not been sent to ASYCUDA from Green Lane yet' });
+        const qAt = (e.customs || {}).at, was = [...S0].reverse().find(x => !qAt || x.at <= qAt) || S0[S0.length - 1];
+        const p = gl.prepare(body.draft || e.draft);
+        return out(200, { was: { ...was, xml: undefined }, now: p.ready ? { ...gl.snapshotOf(body.draft || e.draft, p), xml: undefined } : null, stops: p.stops || 0, customs: e.customs || null });
+      }
+    }
     if (action === 'deleteEntry') {
       const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); const e = id && await os.get('entries/' + id);
       if (!e) return out(404, { error: 'Entry not found' });
@@ -164,7 +211,9 @@ exports.handler = async (event) => {
       const b = body.batch || {}; b.id = String(b.id || ('b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5))).replace(/[^a-z0-9]/gi, '');
       const old = await os.get('batches/' + b.id);
       const keep = new Map(((old && old.houses) || []).map(h => [h.key, h]));
-      b.houses = (b.houses || []).slice(0, 400).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; });
+      b.houses = (b.houses || []).slice(0, 400).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; })
+        // a Customs query, and how it was resolved, are set on the server only: a stale copy of the batch in the page can't clear them
+        .map(h => { const o = keep.get(h.key); return o && ['query', 'amended', 'relodged'].includes(o.status) && o.entryId === h.entryId && !['query', 'amended', 'relodged'].includes(h.status) ? { ...h, status: o.status } : h; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
       await os.set('batches/' + b.id, b);
       return out(200, { ok: true, id: b.id, batch: b });
@@ -172,7 +221,7 @@ exports.handler = async (event) => {
     if (action === 'batchList') {
       const rows = [];
       for (const k of (await os.list('batches/')).slice(-100)) { const b = await os.get(k); if (!b) continue;
-        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => h.status === 'ready' || h.status === 'downloaded').length, started: H.filter(h => h.entryId).length }); }
+        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, started: H.filter(h => h.entryId).length }); }
       rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       return out(200, { batches: rows });
     }
@@ -185,7 +234,8 @@ exports.handler = async (event) => {
         if (!h.entryId || (want.size && !want.has(h.key))) continue;
         const e = await os.get('entries/' + h.entryId); if (!e || !e.draft) continue;
         const p = gl.prepare(e.draft);
-        files.push({ key: h.key, bol: h.bol_reference, consignee: h.consignee, consigneeCode: gl.consigneeCodeOf(e.draft) || h.consignee_code || '', invoice: ((e.draft.invoice || {}).number) || '', ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
+        if (p.ready && !p.stops) { keepSent(e, gl.snapshotOf(e.draft, p)); await os.set('entries/' + e.id, e); }
+        files.push({ amended: !!(e.customs && e.customs.status === 'query'), key: h.key, bol: h.bol_reference, consignee: h.consignee, consigneeCode: gl.consigneeCodeOf(e.draft) || h.consignee_code || '', invoice: ((e.draft.invoice || {}).number) || '', ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
         if (p.ready) await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', batch: b.id });
       }
       return out(200, { files });

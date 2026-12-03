@@ -106,6 +106,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <div id="checks"></div>
     <div id="assess"></div>
     <div class="row" style="margin-top:12px">
+      <div id="custBox" style="width:100%"></div>
       <button class="btn" id="dlXml" disabled>Download entry file (XML)</button>
       <select id="xmlLayout" title="File layout: until a real SVG export confirms which one ASYCUDA accepts, both are offered" style="max-width:260px"><option value="asycuda">Layout: ASYCUDA export (default)</option><option value="unctad">Layout: UNCTAD spec (older)</option></select>
       <button class="btn sec" id="dlSheet" disabled>Valuation worksheet</button>
@@ -659,6 +660,7 @@ async function doPrep() {
   try {
     S.prep = await api('prepare', { draft: S.draft });
     const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
+    renderCustoms();
     const esc = x => String(x).replace(/"/g, '&quot;');
     $('#checks').innerHTML = p.checks.sort((a, b) => order[a.level] - order[b.level]).map(c => `<div class="msg ${c.level}">${c.level === 'stop' ? '✕' : c.level === 'check' ? '?' : '✓'} ${c.msg}
       ${c.fix || c.go || c.ack || c.undo ? `<div class="row" style="margin-top:6px;gap:8px">
@@ -686,7 +688,7 @@ async function doPrep() {
 // Show what the alternative would cost, without rebuilding the card (rebuilding dropped the "Use it" button's click).
 function renderClsAlts() { const A = S.prep.assessment.items; S.draft.items.forEach((it, i) => { const el = document.querySelector(`[data-altd="${i}"]`); if (el && A[i] && A[i].altTotal !== undefined) { const d = A[i].altTotal - A[i].assessment.total; el.textContent = ` — would change this line by ${d >= 0 ? '+' : ''}EC$${d.toFixed(2)}`; } }); }
 function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
-$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); };
+$('#dlXml').onclick = () => { if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
@@ -745,9 +747,74 @@ $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.dra
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
 $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
   const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id;
-  if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: bs, totalDue: tot, invoice: S.draft.invoice.number }); }
+  if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
   $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
 
+// ---------- sent to ASYCUDA, and Customs queries
+// Every download keeps a copy of what was declared. When Customs rejects or queries an entry that ASYCUDA accepted, the broker records
+// why; after fixing the entry they can type the corrected figures into the declaration in ASYCUDA, or cancel it and load the amended file.
+let CUST = { id: null, data: null };
+const custOpen = () => !!(CUST.id && CUST.id === S.id && CUST.data && CUST.data.customs && CUST.data.customs.status === 'query');
+const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+function setRow(status) { if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) h.status = status; } }
+async function renderCustoms(force) {
+  const box = document.getElementById('custBox'); if (!box) return;
+  if (!S.id) { box.innerHTML = ''; return; }
+  if (force || CUST.id !== S.id) { try { CUST = { id: S.id, data: await api('customsInfo', { id: S.id }) }; } catch (e) { CUST = { id: S.id, data: null }; } }
+  const d = CUST.data; if (!d) { box.innerHTML = ''; return; }
+  const c = d.customs, sent = d.sent || [], last = sent[sent.length - 1];
+  if (c && c.status === 'query') box.innerHTML = `<div class="msg stop">✕ <b>Customs query</b> ${when(c.at)}: ${esc2(c.reason)}${c.ref ? ` · ref ${esc2(c.ref)}` : ''}
+    <div class="muted" style="margin-top:4px">Put the entry right above. Then either type the corrected figures into the declaration in ASYCUDA, or cancel it there and load the amended file. Mark which you did.</div>
+    <div class="row" style="margin-top:8px;gap:8px"><button class="btn sec sm" id="cuFig">Corrected figures for ASYCUDA</button><button class="btn sec sm" id="cuXml">Download amended XML</button><span class="sp"></span>
+    <button class="btn sm" id="cuAm">Done: amended in ASYCUDA</button><button class="btn sm" id="cuRe">Done: cancelled and re-lodged</button></div><div id="cuMsg" class="muted"></div></div>`;
+  else if (sent.length) box.innerHTML = `<div class="msg ok">✓ Sent to ASYCUDA ${when(last.at)}${sent.length > 1 ? ` (${sent.length} times)` : ''}${c && c.status === 'resolved' ? ` · Customs query resolved ${when(c.resolvedAt)}: ${c.how === 'amended' ? 'amended in ASYCUDA' : 'cancelled and re-lodged'}` : ''}
+    <div class="row" style="margin-top:8px;gap:8px"><input id="cuWhy" placeholder="Customs rejected or queried it? Say why, e.g. phone cases are 4202.32" style="flex:1;min-width:240px"><input id="cuRef" placeholder="Customs reference (optional)" style="max-width:200px"><button class="btn sec sm" id="cuQ">Record Customs query</button></div><div id="cuMsg" class="muted"></div></div>`;
+  else { box.innerHTML = ''; return; }
+  const msg = t => { const m = document.getElementById('cuMsg'); if (m) m.textContent = t; };
+  const q = document.getElementById('cuQ'); if (q) q.onclick = async () => { const why = $('#cuWhy').value.trim(); if (!why) return msg('Say what Customs queried first.');
+    try { await api('customsQuery', { id: S.id, reason: why, ref: $('#cuRef').value.trim() }); setRow('query'); await renderCustoms(true); } catch (e) { msg(e.message); } };
+  const fig = document.getElementById('cuFig'); if (fig) fig.onclick = async () => { try { const r = await api('compareSent', { id: S.id, draft: S.draft }); showOverlay('Corrected figures for ASYCUDA', correctedHtml(r), `corrected-figures-${(S.draft.transport.number || S.draft.invoice.number || 'entry').replace(/\W+/g, '-')}.html`); } catch (e) { msg(e.message); } };
+  const xm = document.getElementById('cuXml'); if (xm) xm.onclick = () => { if (!S.prep || !S.prep.ready) return msg('The entry has stops to resolve first.'); $('#dlXml').onclick(); };
+  const done = how => async () => { if (!S.prep || !S.prep.ready || S.prep.stops) return msg('Resolve the stops first, so the corrected entry is on record.');
+    if (!confirm(how === 'amended' ? 'Mark this Customs query resolved: amended in ASYCUDA?' : 'Mark this Customs query resolved: the declaration was cancelled and the amended file lodged?')) return;
+    try { await $('#save').onclick(); await api('customsResolve', { id: S.id, how }); setRow(how); await renderCustoms(true); } catch (e) { msg(e.message); } };
+  const am = document.getElementById('cuAm'); if (am) am.onclick = done('amended');
+  const re = document.getElementById('cuRe'); if (re) re.onclick = done('relodged');
+}
+function showOverlay(title, html, fileName) {
+  const old = document.getElementById('sheetBox'); if (old) old.remove();
+  const box = document.createElement('div'); box.id = 'sheetBox';
+  box.style.cssText = 'position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:flex;flex-direction:column;padding:16px';
+  box.innerHTML = `<div class="row" style="background:#fff;padding:8px 12px;border-radius:10px 10px 0 0"><b>${esc2(title)}</b><span class="sp"></span><button class="btn sm" id="ovPrint">Print or save as PDF</button><button class="btn sec sm" id="ovDl">Download</button><button class="btn sec sm" id="ovClose">Close</button></div><iframe id="ovFrame" style="flex:1;border:0;background:#fff;border-radius:0 0 10px 10px"></iframe>`;
+  document.body.appendChild(box);
+  const fr = box.querySelector('#ovFrame'); fr.srcdoc = html;
+  box.querySelector('#ovPrint').onclick = () => fr.contentWindow.print();
+  box.querySelector('#ovDl').onclick = () => download(fileName, html, 'text/html');
+  box.querySelector('#ovClose').onclick = () => box.remove();
+  box.onclick = e => { if (e.target === box) box.remove(); };
+}
+// what changed between the declaration Customs queried and the entry now, laid out to type into ASYCUDA
+function correctedHtml(r) {
+  const was = r.was, now = r.now, f2 = v => v == null ? '' : Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const d = S.draft, cq = r.customs || {};
+  const cell = (a, b, money) => { const A = money ? f2(a) : (a ?? ''), Bv = money ? f2(b) : (b ?? ''); return String(A) === String(Bv) ? `<td>${esc2(Bv)}</td>` : `<td class="chg"><s>${esc2(A)}</s> ${esc2(Bv)}</td>`; };
+  const types = [...new Set([...(was.items || []), ...((now || {}).items || [])].flatMap(it => Object.keys(it.taxes || {})))];
+  const n = Math.max((was.items || []).length, ((now || {}).items || []).length);
+  const rows = Array.from({ length: n }, (_, i) => { const a = (was.items || [])[i] || {}, b = ((now || {}).items || [])[i] || {}, same = JSON.stringify({ ...a, desc: 0 }) === JSON.stringify({ ...b, desc: 0 });
+    return `<tr class="${same ? '' : 'row'}"><td>${i + 1}</td><td>${esc2(b.desc || a.desc || '')}${!a.n ? ' <b>(new item)</b>' : !b.n ? ' <b>(removed)</b>' : ''}</td>${cell(a.code, b.code)}${cell(a.procedure, b.procedure)}${cell(a.value, b.value, 1)}${types.map(t => cell((a.taxes || {})[t], (b.taxes || {})[t], 1)).join('')}${cell(a.total, b.total, 1)}</tr>`; }).join('');
+  const head = [['Consignee code', was.consigneeCode, (now || {}).consigneeCode], ['Procedure', was.procedure, (now || {}).procedure], ['Invoice', was.invoice, (now || {}).invoice], ['Currency', was.currency, (now || {}).currency], ['Exchange rate', was.rate, (now || {}).rate]]
+    .filter(x => String(x[1] ?? '') !== String(x[2] ?? '')).map(x => `<tr><td>${x[0]}</td><td><s>${esc2(x[1] ?? '')}</s></td><td class="chg">${esc2(x[2] ?? '')}</td></tr>`).join('');
+  const diff = now ? Math.round((now.totalDue - was.totalDue) * 100) / 100 : null;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Corrected figures</title><style>body{font:13px/1.45 Inter,Arial,sans-serif;color:#102a20;margin:24px}h1{font-size:20px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin:10px 0 18px}th,td{border:1px solid #cfdcd5;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef5f1;font-size:12px}td.chg{background:#fff4c2;font-weight:700}s{color:#9a6b00;font-weight:400;margin-right:4px}tr.row td:first-child{border-left:4px solid #f6c343}.q{background:#fde0de;border-radius:8px;padding:10px 12px;margin:10px 0}.tot{font-size:16px;font-weight:800}.muted{color:#5a7568}@media print{body{margin:10mm}}</style></head><body>
+    <h1>Corrected figures for ASYCUDA</h1><div class="muted">Waybill ${esc2(d.manifest.bol_reference || d.transport.number || '')} · ${esc2(d.invoice.buyer.name || '')} · declared ${when(was.at)}</div>
+    <div class="q"><b>Customs query${cq.at ? ' ' + when(cq.at) : ''}:</b> ${esc2(cq.reason || '')}${cq.ref ? ' · ref ' + esc2(cq.ref) : ''}</div>
+    ${!now ? `<p><b>The corrected entry still has ${r.stops} stop${r.stops === 1 ? '' : 's'}.</b> Resolve them to see the corrected figures.</p>` : `
+    ${head ? `<h3>Declaration details that changed</h3><table><tr><th>Field</th><th>Was</th><th>Now</th></tr>${head}</table>` : ''}
+    <h3>Items</h3><p class="muted">Changed figures are highlighted: the old value is struck through, the new one follows it. Amounts in EC$.</p>
+    <table><tr><th>#</th><th>Description</th><th>Tariff</th><th>Procedure</th><th>Customs value</th>${types.map(t => `<th>${t}</th>`).join('')}<th>Item total</th></tr>${rows}</table>
+    <p class="tot">Total due: ${diff ? `<s>EC$ ${f2(was.totalDue)}</s> ` : ''}EC$ ${f2(now.totalDue)} · ${diff > 0 ? `EC$ ${f2(diff)} more to pay` : diff < 0 ? `EC$ ${f2(-diff)} less than declared` : 'no change in duty'}</p>`}
+    <p class="muted">Prepared with Green Lane. ASYCUDA's assessment of the amended declaration is the official figure.</p></body></html>`;
+}
 // ---------- entries
 let CUR = null;
 async function loadMem() {
@@ -775,7 +842,7 @@ $('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, un
 // ---------- batches: one manifest, one entry per house waybill
 let B = null, BPHOTOS = [];
 const hkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-const STATUS = { waiting: ['Needs invoice', ''], invoice: ['Invoice in', 'check'], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
+const STATUS = { query: ['Customs query', 'stop'], amended: ['Amended in ASYCUDA', 'ok'], relodged: ['Re-lodged', 'ok'], waiting: ['Needs invoice', ''], invoice: ['Invoice in', 'check'], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
 function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', houses: [] }; }
 function addHouses(list) {
   if (!B) newBatch();
@@ -802,9 +869,9 @@ function drawBatch() {
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
       <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No waybills yet.</td></tr>';
-  const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => h.status === 'ready' || h.status === 'downloaded').length;
+  const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, cq = B.houses.filter(h => h.status === 'query').length;
   const tk = B.houses.filter(h => h.sel).length, vis = B.houses.filter(shown);
-  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${tk ? ` · ${tk} ticked` : ''}` : '';
+  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${cq ? ` · ${cq} Customs quer${cq === 1 ? 'y' : 'ies'}` : ''}${tk ? ` · ${tk} ticked` : ''}` : '';
   $('#bFindN').textContent = terms.length ? `${vis.length} of ${n} shown` : '';
   $('#bAll').checked = vis.length > 0 && vis.every(h => h.sel);
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
@@ -1048,13 +1115,13 @@ $('#bZip').onclick = async () => {
     const ok = r.files.filter(f => f.ready && !f.stops), held = r.files.filter(f => !f.ready || f.stops);
     if (!ok.length) { $('#bMsg').textContent = held.length ? `None ready yet: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : 'No entries started yet.'; return; }
     // each file named by waybill and customer, plus a list that ties every file to its customer
-    const fname = f => `${String(f.bol).replace(/[^A-Za-z0-9]+/g, '')} - ${String(f.consignee || 'customer').replace(/[^A-Za-z0-9 &.'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)}.xml`;
+    const fname = f => `${String(f.bol).replace(/[^A-Za-z0-9]+/g, '')} - ${String(f.consignee || 'customer').replace(/[^A-Za-z0-9 &.'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)}${f.amended ? ' - AMENDED' : ''}.xml`;
     const csvq = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const list = ['Waybill,Customer,Consignee code,Invoices,Total due (EC$),File', ...ok.map(f => { const h = B.houses.find(x => x.key === f.key) || {};
-      return [f.bol, f.consignee, h.consignee_code || f.consigneeCode || '', f.invoice || h.invoice || '', f.totalDue == null ? '' : f.totalDue.toFixed(2), fname(f)].map(csvq).join(','); })].join('\r\n');
+    const list = ['Waybill,Customer,Consignee code,Invoices,Total due (EC$),File,Note', ...ok.map(f => { const h = B.houses.find(x => x.key === f.key) || {};
+      return [f.bol, f.consignee, h.consignee_code || f.consigneeCode || '', f.invoice || h.invoice || '', f.totalDue == null ? '' : f.totalDue.toFixed(2), fname(f), f.amended ? 'Amended after a Customs query' : ''].map(csvq).join(','); })].join('\r\n');
     const blob = zip([...ok.map(f => ({ name: fname(f), text: f.xml })), { name: `00 List of entries - ${String(B.name || B.manifestRef || '').replace(/[^A-Za-z0-9 ]+/g, ' ').trim()}.csv`, text: '\ufeff' + list }]);
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `batch-${String(B.name || B.manifestRef || B.id).replace(/\W+/g, '-')}.zip`; a.click();
-    for (const f of ok) { const h = B.houses.find(x => x.key === f.key); if (h) h.status = 'downloaded'; }
+    for (const f of ok) { const h = B.houses.find(x => x.key === f.key); if (h && !f.amended) h.status = 'downloaded'; }
     drawBatch(); saveBatchQuiet();
     $('#bMsg').textContent = `${ok.length} entry file${ok.length === 1 ? '' : 's'} downloaded.${held.length ? ` Held back: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : ''}`;
   } catch (e) { $('#bMsg').textContent = e.message; }
