@@ -9,7 +9,7 @@ const esbuild = require('esbuild');
 const root = path.join(__dirname, '../..'), fn = path.join(root, 'netlify/functions'), dataDir = path.join(fn, 'greenlane-data');
 const out = path.join(fn, 'greenlane-data/engine.js');
 
-const files = ['svg-tariff-hs2022.json', 'hs2022-desc.json', 'codes.json', 'svg-cpc-rules.json', 'svg-cpc.json', 'svg-tariff-asycuda.json', 'svg-vehicles.json', 'svg-tariff-orders.json', 'svg-tariff-online.json'];
+const files = ['svg-tariff-hs2022.json', 'hs2022-desc.json', 'codes.json', 'svg-cpc-rules.json', 'svg-cpc.json', 'svg-tariff-asycuda.json', 'svg-vehicles.json', 'svg-tariff-orders.json', 'svg-tariff-online.json', 'currencies.json'];
 const data = Object.fromEntries(files.map(f => [f, fs.readFileSync(path.join(dataDir, f), 'utf8')]));
 // the version changes whenever the engine or its data change, so browsers fetch the new copy
 const src = ['greenlane-core.js', 'greenlane-calc.js', 'greenlane-sad.js', 'greenlane-local.js', 'greenlane-match.js', 'greenlane-vehicle.js'].map(f => fs.readFileSync(path.join(fn, f), 'utf8')).join('\n');

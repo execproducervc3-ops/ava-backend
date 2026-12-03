@@ -846,10 +846,15 @@ function renderSadAtt(docs) {
 }
 addEventListener('resize', () => { if (sadOpen()) $('#sadNarrow').classList.toggle('hide', innerWidth >= 900); });
 // Exchange rates this company last used, per currency: a missing rate starts from the last one (marked, so the checks can say how old it is)
-let RATES_MEM = {};
-async function loadRates() { try { RATES_MEM = (await api('rates')).rates || {}; } catch (e) {} }
+// Which rate: the company's last one if it's newer than Customs' rate in Green Lane's table, else the table's.
+let RATES_MEM = {}, RATES_CUSTOMS = {};
+async function loadRates() { try { const r = await api('rates'); RATES_MEM = r.rates || {}; RATES_CUSTOMS = r.customs || {}; } catch (e) {} }
+function pickRate(c) { const m = RATES_MEM[c], t = RATES_CUSTOMS[c];
+  if (m && (!t || String(m.at) > String(t.at))) return { rate: m.rate, at: m.at };
+  if (t) return { rate: t.rate, at: t.at, source: 'customs', from: t.from };
+  return null; }
 function fillRates(d) {
-  const cur = String(((d.invoice || {}).currency) || '').toUpperCase(), take = (c, apply) => { const m = RATES_MEM[c]; if (!m) return; apply(m.rate); (d.rateFrom = d.rateFrom || {})[c] = { rate: m.rate, at: m.at }; };
+  const cur = String(((d.invoice || {}).currency) || '').toUpperCase(), take = (c, apply) => { const m = pickRate(c); if (!m) return; apply(m.rate); (d.rateFrom = d.rateFrom || {})[c] = m; };
   // empty, or still the US$ rate after the currency was changed (a typed-in entry starts in US$): use this currency's last rate
   const er = Number(d.exchangeRate), stale = !(er > 0) || (er >= 2.69 && er <= 2.73) || Object.keys(d.rateFrom || {}).some(k => k !== cur && Number(d.rateFrom[k].rate) === er);
   if (cur && cur !== 'XCD' && cur !== 'USD' && stale) take(cur, r => { d.exchangeRate = r; });

@@ -26,5 +26,27 @@ const draft = (extra = {}) => ({ invoice: { number: 'T1', currency: 'TTD', incot
   ok('one 20 days old asks to be checked against Customs\' rate', gl.prepare(d2).checks.some(c => c.level === 'check' && /TTD rate 0\.4319 is the one last used.*20 days ago/.test(c.msg)));
   const d3 = { ...d2, exchangeRate: 0.4325 };
   ok('once the broker changes it, no more question', !gl.prepare(d3).checks.some(c => /last used/.test(c.msg)));
+  // Customs' rate table: one for every company, kept by the owner
+  let r = await call('adminRateSet', { code: 'ttd', rate: 0.4313, from: '2026-12-01' });
+  ok('the owner adds TT$ to Customs\' table', r.ok && r.customs.TTD.rate === 0.4313 && r.customs.TTD.from === '2026-12-01');
+  ok('a code that isn\'t a currency is refused', !!(await call('adminRateSet', { code: 'TTS', rate: 0.43 })).error);
+  ok('EC$ can\'t be given a rate', !!(await call('adminRateSet', { code: 'XCD', rate: 1 })).error);
+  ok('every company gets the table with its own rates', (await call('rates')).customs.TTD.rate === 0.4313);
+  let ar = await call('adminRates');
+  ok('the owner sees rates companies used that aren\'t in the table (BB$)', ar.used.some(u => u.code === 'BBD' && !u.inTable) && ar.canEdit === true);
+  ok('... and a company rate newer than the table', ar.used.some(u => u.code === 'TTD' && u.inTable));
+  r = await call('adminRateDelete', { code: 'TTD' });
+  ok('a rate can be taken out of the table', r.ok && !r.customs.TTD);
+  // currency codes
+  const p1 = gl.prepare(draft({ exchangeRate: 0.43, invoice: { ...draft().invoice, currency: 'TTS' } }));
+  ok('a currency code that doesn\'t exist is stopped, with the near ones', p1.checks.some(c => c.level === 'stop' && /TTS isn't a currency code\. Did you mean .*TTD/.test(c.msg)), p1.checks.filter(c => /currency code/.test(c.msg)).map(c => c.msg).join(' / '));
+  const p2 = gl.prepare(draft({ exchangeRate: 1.6, invoice: { ...draft().invoice, currency: 'DKK', seller: { name: 'Nuuk Seafood', country: 'GL' } } }));
+  ok('Greenland: DKK is a real code, no stop', !p2.checks.some(c => /isn't a currency code/.test(c.msg)));
+  const p3 = gl.prepare(draft({ exchangeRate: 2.717, invoice: { ...draft().invoice, currency: 'USD', currency_printed: '$', seller: { name: 'S', country: 'TT' } } }));
+  ok('a bare "$" from a Trinidad seller asks to confirm the currency', p3.checks.some(c => c.level === 'check' && /shows only "\$" and the seller is in TT/.test(c.msg)));
+  const p4 = gl.prepare(draft({ exchangeRate: 2.717, invoice: { ...draft().invoice, currency: 'USD', currency_printed: '$', seller: { name: 'S', country: 'US' } } }));
+  ok('... but not from a US seller', !p4.checks.some(c => /shows only "\$"/.test(c.msg)));
+  const p5 = gl.prepare(draft({ exchangeRate: 0.4313, rateFrom: { TTD: { rate: 0.4313, at: '2026-11-01T00:00:00Z', source: 'customs', from: '2026-12-01' } } }));
+  ok('a rate from Customs\' table is named as such, with no age question', p5.checks.some(c => /Customs' rate from Green Lane's table \(from 2026-12-01\)/.test(c.msg)) && !p5.checks.some(c => /last used/.test(c.msg)));
   console.log(out.join('\n')); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

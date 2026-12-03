@@ -55,6 +55,16 @@ button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;
 </section>
 
 <section class="card">
+  <h2>Customs exchange rates</h2>
+  <p class="muted" id="rateWhy">Customs' rate for each currency, used on every company's entries. US$ (2.717) and EC$ (1) are built in. A broker can still type a different rate on an entry; a company's own newer rate is used over an older one here.</p>
+  <div class="scroll"><table><thead><tr><th>Currency</th><th class="r">Rate to EC$</th><th>From</th><th>Entered by</th><th></th></tr></thead><tbody id="rates"></tbody></table></div>
+  <div id="rateAdd" class="row hide" style="margin-top:10px"><input id="rCode" placeholder="Code, e.g. TTD" maxlength="3" style="width:120px;text-transform:uppercase"><input id="rRate" type="number" step="any" placeholder="Rate to EC$" style="width:140px"><input id="rFrom" type="date"><button class="btn" id="rSave">Save rate</button><span id="rMsg" class="muted"></span></div>
+  <h3 style="margin:16px 0 6px;font-size:14px">Rates companies have used</h3>
+  <p class="muted" style="margin:0 0 6px">The last rate each company typed for a currency. Currencies not in the table above are marked, so they can be added for everyone once checked against Customs.</p>
+  <div class="scroll"><table><thead><tr><th>Currency</th><th class="r">Rate</th><th>Company</th><th>Last used</th><th></th></tr></thead><tbody id="ratesUsed"></tbody></table></div>
+</section>
+
+<section class="card">
   <h2>Recent activity</h2>
   <div class="scroll"><table><thead><tr><th>When</th><th>Company</th><th>Person</th><th>What</th><th>Details</th></tr></thead><tbody id="recent"></tbody></table></div>
 </section>
@@ -80,7 +90,20 @@ const PLANSET = {};   // plan changes made here, shown until the server's copy c
 const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
 function fail(e) { $('#err').classList.remove('hide'); $('#err').innerHTML = `<b>${esc(e.message)}</b><p class="muted">Sign in on the <a href="./">entries page</a> first, with an admin account.</p>`; }
 
+const CURNAME = { TTD: 'Trinidad and Tobago dollar', BBD: 'Barbados dollar', JMD: 'Jamaican dollar', GYD: 'Guyana dollar', BSD: 'Bahamian dollar', BZD: 'Belize dollar', GBP: 'Pound sterling', EUR: 'Euro', CAD: 'Canadian dollar', CNY: 'Chinese yuan', JPY: 'Japanese yen', DKK: 'Danish krone', CHF: 'Swiss franc', SRD: 'Surinam dollar', HTG: 'Haitian gourde', DOP: 'Dominican peso', AWG: 'Aruban florin', ANG: 'Netherlands Antillean guilder', KYD: 'Cayman Islands dollar', MXN: 'Mexican peso', BRL: 'Brazilian real', INR: 'Indian rupee', AUD: 'Australian dollar' };
+async function loadRates() {
+  try { const r = await api('adminRates'), T = r.customs || {};
+    $('#rateAdd').classList.toggle('hide', !r.canEdit);
+    $('#rates').innerHTML = Object.entries(T).sort().map(([c, m]) => `<tr><td><b>${esc(c)}</b> <span class="muted">${esc(CURNAME[c] || '')}</span></td><td class="r">${m.rate}</td><td>${esc(m.from || '')}</td><td class="muted">${esc(m.by || '')}</td><td class="row">${r.canEdit ? `<button class="btn sec sm" data-redit="${esc(c)}" data-rate="${m.rate}">Change</button><button class="btn sec sm" data-rdel="${esc(c)}">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No currencies yet besides US$ and EC$.</td></tr>';
+    $('#ratesUsed').innerHTML = r.used.map(u => `<tr><td><b>${esc(u.code)}</b> ${!u.inTable ? '<span class="pill warn">not in the table</span>' : u.differs ? '<span class="pill warn">newer than the table</span>' : ''}</td><td class="r">${u.rate}</td><td>${esc(u.orgName || u.org)}</td><td>${when(u.at)}</td><td>${r.canEdit && (!u.inTable || u.differs) ? `<button class="btn sec sm" data-radd="${esc(u.code)}" data-rate="${u.rate}">Add to table</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">None yet.</td></tr>';
+  } catch (e) { $('#rates').innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`; }
+}
+$('#rSave').onclick = async () => { try { await api('adminRateSet', { code: $('#rCode').value.trim().toUpperCase(), rate: Number($('#rRate').value), from: $('#rFrom').value }); $('#rCode').value = $('#rRate').value = ''; $('#rMsg').textContent = 'Saved'; loadRates(); } catch (e) { $('#rMsg').textContent = e.message; } };
+document.addEventListener('click', async ev => { const b = ev.target.closest('[data-redit],[data-rdel],[data-radd]'); if (!b) return;
+  if (b.dataset.rdel) { if (!confirm('Remove ' + b.dataset.rdel + ' from the table? Companies keep their own last rate.')) return; await api('adminRateDelete', { code: b.dataset.rdel }); return loadRates(); }
+  const code = b.dataset.redit || b.dataset.radd; $('#rCode').value = code; $('#rRate').value = b.dataset.rate; $('#rFrom').value = new Date().toISOString().slice(0, 10); $('#rRate').focus(); $('#rMsg').textContent = b.dataset.radd ? 'Check the rate against Customs, then Save rate' : ''; });
 async function load() {
+  loadRates();
   try {
     const m = $('#month').value;
     const [mon, us] = await Promise.all([api('adminMonitor', null, m ? '&month=' + m : ''), api('adminUsers')]);

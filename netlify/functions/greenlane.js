@@ -111,6 +111,30 @@ exports.handler = async (event) => {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      // Customs' exchange rates: one table for every company, kept by the owner; companies see it, and the owner sees the
+      // currencies companies have used that the table doesn't have yet
+      else if (action === 'adminRates') {
+        const customs = (await st.get('codes/customsRates')) || {}, used = [];
+        const orgs = who.role === 'owner' ? await A.listOrgs(st) : [{ id: who.org, name: who.orgName }];
+        for (const o of orgs) { const R = (await A.scoped(st, o.id).get('rates')) || {};
+          for (const [c, m] of Object.entries(R)) if (c !== 'USD' && c !== 'XCD') used.push({ code: c, rate: m.rate, at: m.at, org: o.id, orgName: o.name, inTable: !!customs[c], differs: !!customs[c] && customs[c].rate !== m.rate && String(m.at) > String(customs[c].at || '') }); }
+        r = { customs, used: used.sort((a, b) => String(b.at).localeCompare(String(a.at))), canEdit: who.role === 'owner' };
+      }
+      else if (action === 'adminRateSet') {
+        if (who.role !== 'owner') return out(403, { error: 'Only the Green Lane owner keeps Customs\' rates' });
+        const code = String(b.code || '').toUpperCase().trim(), rate = Number(b.rate);
+        let C = {}; try { C = gl.currencies ? gl.currencies() : {}; } catch (e) {}
+        if (!/^[A-Z]{3}$/.test(code) || (Object.keys(C).length && !C[code])) return out(400, { error: `${code || 'That'} isn't a currency code` });
+        if (code === 'XCD') return out(400, { error: 'EC$ is always 1' });
+        if (!(rate > 0)) return out(400, { error: 'Enter the rate to EC$' });
+        const T = (await st.get('codes/customsRates')) || {};
+        T[code] = { rate, from: /^\d{4}-\d{2}-\d{2}$/.test(b.from || '') ? b.from : new Date().toISOString().slice(0, 10), at: new Date().toISOString(), by: who.email };
+        await st.set('codes/customsRates', T); r = { ok: true, customs: T };
+      }
+      else if (action === 'adminRateDelete') {
+        if (who.role !== 'owner') return out(403, { error: 'Only the Green Lane owner keeps Customs\' rates' });
+        const T = (await st.get('codes/customsRates')) || {}; delete T[String(b.code || '').toUpperCase()]; await st.set('codes/customsRates', T); r = { ok: true, customs: T };
+      }
       else return out(400, { error: 'unknown action' });
       if (r.error) return out(400, r);
       if (/Create|Update|Delete/.test(action)) await A.log(st, who, 'admin', { what: action.replace('admin', ''), target: b.email || b.id || b.name || null });
@@ -118,7 +142,7 @@ exports.handler = async (event) => {
     }
     // Trial companies: what's used and what's left; after the trial ends, entries can still be looked at
     if (action === 'trial') return out(200, { trial: await T.status(st, who) });
-    if (action === 'rates') return out(200, { rates: (await os.get('rates')) || {} });
+    if (action === 'rates') return out(200, { rates: (await os.get('rates')) || {}, customs: (await st.get('codes/customsRates')) || {} });
     if (T.isTrial(who) && T.ended(who) && T.ENDED_BLOCKS.includes(action)) return out(403, T.endedMsg(who));
     if (action === 'logExport') { const b = JSON.parse(event.body || '{}'); await A.log(st, who, 'export', { invoice: String(b.invoice || '').slice(0, 40), lines: Number(b.lines) || 0, totalDue: Number(b.totalDue) || null, layout: b.layout || null }); return out(200, { ok: true }); }
     if (action === 'pairStart') {

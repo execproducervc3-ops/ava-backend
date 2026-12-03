@@ -160,7 +160,7 @@ const READ_SYSTEM = `You read shipping documents photographed by a customs broke
 const READ_SHAPE = `{
  "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|approval|certificate|other","title":"..."}],
  "approvals":[{"kind":"cabinet_waiver|hotels_aid_order|fiscal_incentives_order|returning_national|diplomatic|ministry_approval|government_contract|statutory_body|other","reference":"","date":"","expires":"","issued_by":"","beneficiary":"","percent":null,"taxes":["import duty|excise|CSC|VAT|vehicle surcharge|all taxes"],"goods":"what the approval covers, as written","quantity_limit":"","conditions":["..."],"procedure_code":"if a customs procedure code (e.g. 4300 T01) is printed"}],
- "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
+ "invoice":{"number":"","date":"","currency":"ISO 4217 code, e.g. USD, TTD, BBD, DKK","currency_printed":"the currency exactly as printed on the invoice: symbol or code, e.g. $, US$, TT$, USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null,"year":"for a motor vehicle only: year of manufacture, else null","engine_cc":"motor vehicle only: engine size in cc (2.0L = 2000), else null","fuel":"motor vehicle only: gasoline|diesel|hybrid|electric, else null"}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null,"references":["shipping references printed on the invoice: waybill, tracking, mailbox or account numbers, as printed"]},
  "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"freight_currency":"currency of the freight figure as printed, ISO code, e.g. USD","insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
@@ -328,6 +328,7 @@ function checks(d) {
   for (const [c, m] of Object.entries(d.rateFrom || {})) {
     const days = Math.floor((Date.now() - Date.parse(m.at)) / 864e5), now = c === cur ? num(d.exchangeRate) : num((d.rates || {})[c]);
     if (now !== num(m.rate)) continue;   // the broker has changed it since
+    if (m.source === 'customs') { add('ok', `${c} rate ${m.rate}: Customs' rate from Green Lane's table${m.from ? ` (from ${m.from})` : ''}`); continue; }
     if (days >= 14) add('check', `${c} rate ${m.rate} is the one last used, on ${String(m.at).slice(0, 10)} (${days} days ago). Check it against Customs' current ${c} rate`, { id: 'rate' + c, fix: { path: c === cur ? 'exchangeRate' : 'rates.' + c, label: c + ' rate to EC$', value: m.rate }, ack: 'Rate is current' });
     else add('ok', `${c} rate ${m.rate} filled in from the last ${c} entry (${days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago'})`);
   }
@@ -416,6 +417,16 @@ function checks(d) {
     add('ok', `Insurance ${invRate ? 'EC$' : ''}${costs.insurance.toFixed(2)}: 1% of the C&F value (${invRate ? 'EC$' : ''}${cf.toFixed(2)}), worked out the way brokers do. If insurance was actually paid, enter that figure instead`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' } });
   }
   if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
+  // currency codes: ISO 4217, as ASYCUDA uses them; a code that isn't one is stopped (with the nearest real ones)
+  const curCodes = (() => { try { return dataFile('currencies.json').codes || {}; } catch (e) { return {}; } })();
+  const near = (c) => Object.keys(curCodes).filter(k => [...k].filter((ch, j) => ch !== c[j]).length === 1).slice(0, 3);
+  if (Object.keys(curCodes).length) {
+    if (invCur && !curCodes[invCur]) add('stop', `${invCur} isn't a currency code${near(invCur).length ? `. Did you mean ${near(invCur).map(x => `${x} (${curCodes[x].name})`).join(' or ')}?` : ''}`, { fix: { path: 'invoice.currency', label: 'Currency code, e.g. USD, TTD', text: true } });
+    for (const k of Object.keys(CK)) { const c = costs.currency[k]; if ((costs[k] || 0) > 0 && c && c !== invCur && !curCodes[c]) add('stop', `${c} (the currency given for ${k === 'externalFreight' ? 'freight' : k}) isn't a currency code${near(c).length ? `. Did you mean ${near(c).join(' or ')}?` : ''}`, { fix: { path: 'costCurrency.' + CK[k], label: 'Currency code', text: true } }); }
+  }
+  // a bare "$" on the invoice could be US, Canadian, TT, Barbados or EC dollars: worth a look unless the seller is in the US
+  const printed = String(inv.currency_printed || '').trim(), sc = String((inv.seller || {}).country || '').toUpperCase();
+  if (/^\$$/.test(printed) && !['US', 'PR', 'VI'].includes(sc)) add('check', `The invoice shows only "$"${sc ? ` and the seller is in ${sc}` : ''}: Green Lane read it as ${invCur || 'US$'}. A "$" can be US, Canadian, TT, Barbados or EC dollars — confirm the currency`, { id: 'dollar', fix: { path: 'invoice.currency', label: 'Currency code, e.g. TTD', text: true, value: invCur }, ack: `It is ${invCur || 'USD'}` });
   // a cost in another currency needs that currency's rate
   for (const k of Object.keys(CK)) if ((costs[k] || 0) > 0 && costs.currency[k] !== invCur && !costs.rate[k]) add('stop', `${{ externalFreight: 'Freight', internalFreight: 'Inland freight', insurance: 'Insurance', otherCost: 'Other costs', deduction: 'The discount' }[k]} is in ${costs.currency[k]}: enter the ${costs.currency[k]} rate to EC$`, { fix: { path: 'rates.' + costs.currency[k], label: costs.currency[k] + ' rate to EC$' } });
   // the same costs in the invoice currency, for the worksheet and savings
@@ -912,4 +923,5 @@ function snapshotOf(d, p) {
       origin: it.origin || '', value: r2(it.assessment.customsValue || 0), taxes: Object.fromEntries((it.assessment.taxes || []).map(t => [t.type, r2(t.amount)])), total: r2(it.assessment.total || 0) })),
     xml: p.xml || null };
 }
-module.exports = { savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+function currencies() { try { return dataFile('currencies.json').codes || {}; } catch (e) { return {}; } }
+module.exports = { currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };

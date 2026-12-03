@@ -23,7 +23,7 @@ const E = box.GreenLaneEngine;
 
 (async () => {
   // --- the shipped engine is the current code
-  const fn = path.join(root, 'netlify/functions'), files = ['svg-tariff-hs2022.json', 'hs2022-desc.json', 'codes.json', 'svg-cpc-rules.json', 'svg-cpc.json', 'svg-tariff-asycuda.json', 'svg-vehicles.json', 'svg-tariff-orders.json', 'svg-tariff-online.json'];
+  const fn = path.join(root, 'netlify/functions'), files = ['svg-tariff-hs2022.json', 'hs2022-desc.json', 'codes.json', 'svg-cpc-rules.json', 'svg-cpc.json', 'svg-tariff-asycuda.json', 'svg-vehicles.json', 'svg-tariff-orders.json', 'svg-tariff-online.json', 'currencies.json'];
   const src = ['greenlane-core.js', 'greenlane-calc.js', 'greenlane-sad.js', 'greenlane-local.js', 'greenlane-match.js', 'greenlane-vehicle.js'].map(f => fs.readFileSync(path.join(fn, f), 'utf8')).join('\n');
   const want = crypto.createHash('sha256').update(src + files.map(f => fs.readFileSync(path.join(fn, 'greenlane-data', f), 'utf8')).join('')).digest('hex').slice(0, 12);
   const shipped = JSON.parse(fs.readFileSync(path.join(root, 'public/greenlane/engine-version.json'), 'utf8')).version;
