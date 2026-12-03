@@ -153,6 +153,9 @@ exports.handler = async (event) => {
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
     // A temporary password must be replaced before anything else works.
     if (who.mustChange) return out(403, { error: 'Choose your own password first', mustChange: true });
+    // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
+    if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet'].includes(action) && !A.batchAllowed(who))
+      return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
     // Administration and the monitor (owner: everything; company admin: their own company)
     if (action.startsWith('admin')) {
       if (!['owner', 'admin'].includes(who.role)) return out(403, { error: 'Admins only' });

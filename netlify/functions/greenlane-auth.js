@@ -80,6 +80,10 @@ async function identify(event, st, gl) {
 const OFFLINE_DEFAULT_DAYS = 3;
 // offline use is part of the Enterprise plans (cloud, or with a Green Lane Box); Green Lane's own admin keeps it for testing and demos
 const OFFLINE_PLANS = ['enterprise', 'enterprise-box'];
+// batch processing (consolidated cargo) is Enterprise-only too; trials keep their 2 trial batches so forwarders can try it.
+// A company whose record hasn't loaded yet (plan unknown) isn't locked out.
+const BATCH_PLANS = ['owner', 'enterprise', 'enterprise-box', 'trial'];
+const batchAllowed = (who) => !!who && (who.role === 'owner' || !who.plan || BATCH_PLANS.includes(who.plan));
 const offlineDaysFor = (o) => !o ? OFFLINE_DEFAULT_DAYS : !OFFLINE_PLANS.includes(o.plan) ? 0 : (o.offlineDays !== undefined && o.offlineDays !== null ? Number(o.offlineDays) : OFFLINE_DEFAULT_DAYS);
 let OFFKEY = null;
 function offlineKeys() {
@@ -279,4 +283,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { TRIAL_DAYS, OFFLINE_PLANS, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };

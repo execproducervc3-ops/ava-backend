@@ -161,6 +161,11 @@ details.more .menu .btn{text-align:left}
 </section>
 
 <section id="batch" class="hide">
+  <div class="card hide" id="batchLock" style="text-align:center;padding:40px 24px">
+    <h2 style="margin-top:0;text-align:center;display:block">Batches are part of Green Lane Enterprise</h2>
+    <p class="muted" style="max-width:640px;margin:8px auto 20px">For consolidated cargo: load one manifest and every house waybill becomes its own entry, with the invoices dropped on the batch going to the right customer. Single entries stay exactly as they are on your plan.</p>
+    <a class="btn" style="display:inline-block;text-decoration:none" href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20Enterprise&body=Hi%2C%20we%27d%20like%20to%20talk%20about%20Green%20Lane%20Enterprise%20(batches).%0ACompany%3A%20%0ABest%20days%2Ftimes%3A%20%0APhone%3A%20">Schedule a consultation</a>
+  </div>
   <div class="card">
     <h2>Batches: consolidated cargo</h2>
     <p class="muted">One flight or vessel, many customers. Load the manifest once (the ASYCUDA manifest XML, or the manifest as a PDF, photos or a spreadsheet, or photos of the ASYCUDA waybills) and Green Lane lists every house waybill. Each one becomes its own entry with the manifest details already filled in, so only the customer's invoice is needed.</p>
@@ -472,7 +477,7 @@ async function login() {
       if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
       else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
-    const j = await api('login'); WHO = j.who; trialBar(j.trial || null); loadRates();
+    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); loadRates();
     if (PW) sessionStorage.setItem('glpw', PW);
     $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
@@ -504,7 +509,14 @@ $('#tOut').onclick = async () => {
   try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
 $('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 if (PW || SESS) login();
-function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { drawBatch(); loadBatches(); } }
+const BATCH_PLANS = ['owner', 'enterprise', 'enterprise-box', 'trial'];
+const batchOk = () => !WHO || WHO.role === 'owner' || !WHO.plan || BATCH_PLANS.includes(WHO.plan);
+function lockBatches() {
+  if (batchOk()) return;
+  for (const c of $('#batch').children) c.classList.toggle('hide', c.id !== 'batchLock');
+  $('#tBat').innerHTML = 'Batches <span style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800;margin-left:3px">Enterprise</span>';
+}
+function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { if (!batchOk()) { lockBatches(); return; } drawBatch(); loadBatches(); } }
 $('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list'); $('#tBat').onclick = () => show('batch');
 
 // ---------- photos
