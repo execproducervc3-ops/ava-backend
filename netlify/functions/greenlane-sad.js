@@ -175,6 +175,8 @@ const CUR_NAMES = { USD: 'US Dollar', XCD: 'Eastern Caribbean Dollar', GBP: 'Pou
 function moneyA(tag, foreign, e, national) {
   const rate = Number(e.exchangeRate) || 0, f = Number(foreign) || 0;
   const nat = national !== undefined ? Number(national) || 0 : r2(f * rate);
+  // a cost line with nothing on it is written the way ASYCUDA exports it: no currency, rate 0
+  if (!nat && !f && !/Invoice/.test(tag)) return G(tag, [N('Amount_national_currency', 0, 2), N('Amount_foreign_currency', 0, 2), S('Currency_code'), S('Currency_name', 'No foreign currency'), N('Currency_rate', 0)]);
   return G(tag, [N('Amount_national_currency', nat, 2), N('Amount_foreign_currency', national !== undefined && rate ? r2(nat / rate) : f, 2),
     S('Currency_code', e.currency), S('Currency_name', CUR_NAMES[e.currency]), N('Currency_rate', rate || undefined)]);
 }
@@ -264,7 +266,7 @@ function itemA(e, it) {
     ...(it.documents || []).map((d) => G('Attached_documents', [S('Attached_document_code', d.code), S('Attached_document_name', d.name), S('Attached_document_reference', d.reference), S('Attached_document_date', d.date)])),
     G('Packages', [N('Number_of_packages', it.packages?.number ?? 0), S('Marks1_of_packages', it.packages?.marks), S('Marks2_of_packages', it.packages?.marks2),
       S('Kind_of_packages_code', it.packages?.kind), S('Kind_of_packages_name', it.packages?.kindName)]),
-    G('IncoTerms', [S('Code'), S('Place')]),
+    G('IncoTerms', [S('Code', (e.transport || {}).deliveryTerms), S('Place')]),   // each item carries the delivery terms, as on real SVG exports
     G('Tarification', [
       S('Tarification_data'),
       G('HScode', [S('Commodity_code', it.hs), S('Precision_1', it.hsPrecision), S('Precision_2'), S('Precision_3'), S('Precision_4')]),
@@ -285,7 +287,7 @@ function itemA(e, it) {
       G('Weight_itm', [N('Gross_weight_itm', it.grossKg ?? 0, 2), N('Net_weight_itm', it.netKg ?? 0, 2)]),
       N('Total_cost_itm', r2((k.externalFreight || 0) + (k.internalFreight || 0) + (k.insurance || 0) + (k.otherCost || 0) - (k.deduction || 0)), 2),
       N('Total_CIF_itm', a.customsValue, 2), N('Rate_of_adjustement', it.adjustment ?? 1), N('Statistical_value', a.customsValue, 2),
-      N('Alpha_coeficient_of_apportionment', e.invoiceTotal ? (it.price / e.invoiceTotal).toFixed(6) : undefined),
+      N('Alpha_coeficient_of_apportionment', e.invoiceTotal ? Number((it.price / e.invoiceTotal).toFixed(14)) : undefined),   // full precision, as ASYCUDA writes it
       moneyA('Item_Invoice', it.price, e),
       moneyA('item_external_freight', undefined, e, k.externalFreight || 0),
       moneyA('item_internal_freight', undefined, e, k.internalFreight || 0),
