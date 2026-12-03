@@ -144,7 +144,7 @@ td input{padding:5px 6px}.r{text-align:right}
   <div class="card">
     <h2>Batches: consolidated cargo</h2>
     <p class="muted">One flight or vessel, many customers. Load the manifest once (the ASYCUDA manifest XML, or the manifest as a PDF, photos or a spreadsheet, or photos of the ASYCUDA waybills) and Green Lane lists every house waybill. Each one becomes its own entry with the manifest details already filled in, so only the customer's invoice is needed.</p>
-    <div class="row"><button class="btn sec" id="bXml">Upload manifest XML</button><button class="btn sec" id="bPhotos" title="The manifest as a PDF, photos or spreadsheet, or photos of the ASYCUDA waybills">Add manifest or waybill documents</button><button class="btn" id="bRead" disabled>Read waybills</button><span id="bState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="bNew">New batch</button>
+    <div class="row"><button class="btn sec" id="bXml">Upload manifest XML</button><button class="btn sec" id="bPhotos" title="The manifest as a PDF, photos or spreadsheet, or photos of the ASYCUDA waybills">Add manifest or waybill documents</button><button class="btn" id="bRead" disabled>Read waybills</button><span id="bState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="bOpenFile" title="Open a batch saved with Save batch file (.greenlane): the batch, every entry and its documents come back">Open batch file</button><button class="btn sec sm" id="bNew">New batch</button>
       <input type="file" id="bXmlFile" accept=".xml,text/xml" class="hide"><input type="file" id="bPhotoFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"></div>
     <div class="thumbs" id="bThumbs"></div>
     <div id="bReadMsgs"></div>
@@ -1197,7 +1197,7 @@ async function openFiles(list) {
     openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); $('#openOut').innerHTML = keep + $('#openOut').innerHTML; wireOpenRows(rows); });
   function wireOpenRows(rs) { $('#openOut').querySelectorAll('[data-oo]').forEach(b => b.onclick = async () => { const r = rs[+b.dataset.oo], e = await api('get', null, '&id=' + r.id); openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); }); }
 }
-$('#openEntry').onclick = $('#openEntry2').onclick = () => $('#openFiles').click();
+$('#openEntry').onclick = $('#openEntry2').onclick = $('#bOpenFile').onclick = () => $('#openFiles').click();
 $('#openFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openFiles(fs).catch(err => alert(err.message)); };
 
 // ---- a whole batch as one Green Lane file
@@ -1656,6 +1656,7 @@ async function takeDrop(x) {
 async function dropOnBatch(files, toKey) {
   if (!B) newBatch();
   files = [...files]; if (!files.length) return;
+  const gl = files.filter(f => /\.greenlane$/i.test(f.name)); if (gl.length) { await openFiles(gl); files = files.filter(f => !gl.includes(f)); if (!files.length) return; }
   const xml = files.filter(f => /\.xml$/i.test(f.name) || f.type === 'text/xml'), rest = files.filter(f => !xml.includes(f));
   for (const f of xml) readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; });
   if (!rest.length) return;
