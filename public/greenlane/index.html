@@ -513,16 +513,24 @@ $('#files').onchange = addFiles; $('#camera').onchange = addFiles;
 function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${p.name}</div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
   $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
-// Reset entry: the same entry (and its place in a batch), emptied: documents, readings, lines, codes and confirmations go;
-// a batch entry keeps the waybill's manifest details. The saved entry only changes when it's saved again.
-$('#resetEntry').onclick = () => {
+// Reset entry: the entry is emptied for real, the saved copy too: documents, readings, lines, codes and confirmations go.
+// A batch entry stays on its waybill with the manifest details and goes back to "Needs invoice"; a single entry is removed.
+$('#resetEntry').onclick = async () => {
   const h = S.batch && B && B.id === S.batch.id ? B.houses.find(x => x.key === S.batch.key) : null;
-  if (!confirm(`Reset this entry?\n\nThe documents and everything read from them (invoice, lines, tariff codes, checks you confirmed) are cleared${h ? `. The waybill details for ${h.bol_reference} stay` : ''}.\nThe saved entry only changes when you press Save entry.`)) return;
+  if (!S.draft && !S.photos.length && !S.id) { $('#readState').textContent = 'Nothing to reset yet.'; return; }
+  if (!confirm(`Reset this entry?\n\nIts documents and everything read from them (invoice, lines, tariff codes, checks you confirmed) are cleared, in Green Lane too.${h ? `\nThe waybill ${h.bol_reference} stays in the batch and goes back to "Needs invoice".` : ''}\nThis can't be undone.`)) return;
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
-  S = { id: S.id || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: S.batch, prefill: h ? houseDraft(h) : undefined };
-  drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#openOut').innerHTML = ''; $('#saveState').textContent = '';
-  $('#readState').textContent = h ? `Cleared. Add ${h.consignee || 'the customer'}'s invoice, then Read documents.` : 'Cleared. Add the documents again, then Read documents.';
-  batchBar();
+  const id = S.id, batch = S.batch;
+  try {
+    // the saved entry goes; on a batch its waybill goes back to "Needs invoice" (the server does that with the delete)
+    if (id) await api('deleteEntry', { id });
+    if (h) { Object.assign(h, { status: 'waiting', totalDue: null, invoice: null }); delete h.entryId; }
+  } catch (e) { alert("The entry couldn't be reset in Green Lane: " + e.message); return; }
+  if (h) DROPS = DROPS.filter(x => x.house !== h.key);
+  S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch, prefill: h ? houseDraft(h) : undefined, readN: 0 };
+  drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#openOut').innerHTML = ''; $('#saveState').textContent = ''; $('#read').disabled = true;
+  $('#readState').textContent = h ? `Reset. Add ${h.consignee || 'the customer'}'s invoice, then Read documents.` : 'Reset. Add the documents, then Read documents.';
+  batchBar(); if (h) drawBatch();
 };
 $('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
 
