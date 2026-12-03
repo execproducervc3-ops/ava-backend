@@ -373,7 +373,7 @@ exports.handler = async (event) => {
       const lim = await T.beforeBatchSave(st, os, who, (body.batch || {}).id); if (lim) return out(403, lim);
       const old = await os.get('batches/' + b.id);
       const keep = new Map(((old && old.houses) || []).map(h => [h.key, h]));
-      b.houses = (b.houses || []).slice(0, 400).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; })
+      b.houses = (b.houses || []).slice(0, 5000).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; })
         // a Customs query, and how it was resolved, are set on the server only: a stale copy of the batch in the page can't clear them
         .map(h => { const o = keep.get(h.key); return o && ['query', 'amended', 'relodged'].includes(o.status) && o.entryId === h.entryId && !['query', 'amended', 'relodged'].includes(h.status) ? { ...h, status: o.status } : h; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;

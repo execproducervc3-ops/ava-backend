@@ -161,7 +161,8 @@ details.more .menu .btn{text-align:left}
   <div class="card hide" id="bCur">
     <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div></div>
     <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
-    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick all shown"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick every waybill that matches the search (on all pages)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div class="row" id="bPager" style="margin-top:8px;gap:6px"></div>
     <div class="dropzone" id="bDropZone"><b>Drop invoices here</b> — photos, PDFs or spreadsheets, as many as you like. Each one goes to its customer's entry. Drop on a waybill's row to put it there yourself.
       <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sec sm" id="bInv">Choose invoice files</button><input type="file" id="bInvFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"><span id="bDropState" class="muted"></span></div></div>
     <div id="bDrops"></div>
@@ -1452,6 +1453,7 @@ function addHouses(list) {
   if (!B.name) B.name = [B.flight, B.manifestRef].filter(Boolean).join(' · ');
   drawBatch();
 }
+const BP = { size: (() => { try { const v = localStorage.getItem('gl.bPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), page: 0, of: null, q: '' };
 function drawBatch() {
   $('#bCur').classList.toggle('hide', !B);
   $('#bThumbs').innerHTML = BPHOTOS.map(p => p.url ? `<img src="${p.url}" title="${esc2(p.name)}">` : `<div class="cls" style="width:110px;height:110px;font-size:12px">${esc2(p.name)}</div>`).join('');
@@ -1460,8 +1462,14 @@ function drawBatch() {
   $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || '';
   // search: every word typed must appear in the row (name, waybill, code, invoice, status)
   const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
-  const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
-  $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!shown(h)) return '';
+  const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.account || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
+  // a page at a time (10, 20, 50 or all): long manifests have hundreds or thousands of waybills
+  const bid = B.id || 'new';   // another batch, or a new search: back to the first page
+  if (BP.of !== bid || BP.q !== terms.join(' ')) { if (!(BP.of === 'new' && bid !== 'new' && BP.q === terms.join(' '))) BP.page = 0; BP.of = bid; BP.q = terms.join(' '); }
+  const matching = B.houses.filter(shown), size = BP.size === 'all' ? Math.max(1, matching.length) : BP.size, pages = Math.max(1, Math.ceil(matching.length / size));
+  BP.page = Math.min(Math.max(0, BP.page), pages - 1);
+  const onPage = new Set(matching.slice(BP.page * size, BP.page * size + size).map(h => h.key));
+  $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!onPage.has(h.key)) return '';
     return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code || h.account ? `<div class="muted">${[h.consignee_code, h.account ? 'Acct ' + h.account : ''].filter(Boolean).map(esc2).join(' · ')}</div>` : ''}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
@@ -1469,7 +1477,14 @@ function drawBatch() {
   const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, cq = B.houses.filter(h => h.status === 'query').length;
   const tk = B.houses.filter(h => h.sel).length, vis = B.houses.filter(shown);
   $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${cq ? ` · ${cq} Customs quer${cq === 1 ? 'y' : 'ies'}` : ''}${tk ? ` · ${tk} ticked` : ''}` : '';
-  $('#bFindN').textContent = terms.length ? `${vis.length} of ${n} shown` : '';
+  $('#bFindN').textContent = terms.length ? `${vis.length} of ${n} match` : '';
+  const from = matching.length ? BP.page * size + 1 : 0, to = Math.min(matching.length, (BP.page + 1) * size), step = BP.size === 'all' ? '' : ' ' + BP.size;
+  $('#bPager').innerHTML = matching.length > 10 || BP.size !== 10 ? `<label style="display:inline;margin:0 4px 0 0">Show</label><select id="bPageSize" style="width:auto">${[10, 20, 50, 'all'].map(v => `<option value="${v}" ${String(BP.size) === String(v) ? 'selected' : ''}>${v === 'all' ? 'All' : v}</option>`).join('')}</select>
+    <span class="muted">${from}–${to} of ${matching.length}${terms.length ? ' matching' : ''}</span><span class="sp"></span>
+    ${pages > 1 ? `<button class="btn sec sm" id="bPgFirst" ${BP.page === 0 ? 'disabled' : ''} title="First">«</button><button class="btn sec sm" id="bPgPrev" ${BP.page === 0 ? 'disabled' : ''}>‹ Previous${step}</button><span class="muted">Page ${BP.page + 1} of ${pages}</span><button class="btn sec sm" id="bPgNext" ${BP.page >= pages - 1 ? 'disabled' : ''}>Next${step} ›</button><button class="btn sec sm" id="bPgLast" ${BP.page >= pages - 1 ? 'disabled' : ''} title="Last">»</button>` : ''}` : '';
+  const go = pg => { BP.page = pg; drawBatch(); $('#bCur').scrollIntoView({ block: 'start' }); };
+  if ($('#bPageSize')) $('#bPageSize').onchange = e => { const v = e.target.value; BP.size = v === 'all' ? 'all' : Number(v); try { localStorage.setItem('gl.bPage', String(BP.size)); } catch (er) {} BP.page = 0; drawBatch(); };
+  if ($('#bPgPrev')) { $('#bPgFirst').onclick = () => go(0); $('#bPgPrev').onclick = () => go(BP.page - 1); $('#bPgNext').onclick = () => go(BP.page + 1); $('#bPgLast').onclick = () => go(pages - 1); }
   $('#bAll').checked = vis.length > 0 && vis.every(h => h.sel);
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
   $('#bHouses').querySelectorAll('[data-bok]').forEach(b => b.onclick = () => { B.houses[+b.dataset.bok].doubt = ''; drawBatch(); });
