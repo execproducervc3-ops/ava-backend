@@ -71,8 +71,8 @@ function assessItem(entry, item) {
   const vat = r2(vatBase * vatRate);
   taxes.push({ type: 'VAT', base: vatBase, rate: r2(vatRate * 100), amount: vat });
 
-  // TV licence on colour television sets (8528.72): a flat EC$100 in Customs' calculator, outside the VAT base
-  if (item.tvLicence) taxes.push({ type: 'TVL', base: 1, rate: item.tvLicence, unit: 'NMB', amount: r2(item.tvLicence) });
+  // TV licence on colour television sets (8528.72): EC$100 for each set, outside the VAT base
+  if (item.tvLicence && item.tvLicence.qty) taxes.push({ type: 'TVL', base: item.tvLicence.qty, rate: item.tvLicence.rate, unit: 'NMB', amount: r2(item.tvLicence.rate * item.tvLicence.qty) });
 
   if (item.bottleLevy && item.bottleLevy.qty) {
     const { rate: lr, qty } = item.bottleLevy;

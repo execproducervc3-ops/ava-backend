@@ -26,5 +26,10 @@ ok('phosphate-free other detergents: VAT 0 (the online tariff left it blank; the
 const tv = { invoice: { number: 'T1', currency: 'XCD', incoterm: 'CIF', seller: { name: 'S', country: 'US' }, buyer: { name: 'B' }, charges: {}, lines: [{ description: '55 inch LED colour television', quantity: 1, unit: 'EA', unit_price: 1000, amount: 1000, origin: 'CN', net_kg: 15 }] }, transport: { kind: 'awb', number: 'A2', gross_kg: 20, freight: 0 }, exchangeRate: 1, items: [{ code: '85287200000', source: 'broker', confidence: 1 }], acks: {}, overrides: {} };
 const pt = gl.prepare(tv), tt = pt.assessment ? pt.assessment.items[0].assessment.taxes : [];
 ok('colour TV: EC$100 TV licence, outside the VAT base (as the calculator: EC$1,000 TV → VAT 201.60 on 1,260)', (tt.find(t => t.type === 'TVL') || {}).amount === 100 && (tt.find(t => t.type === 'VAT') || {}).base === 1260, JSON.stringify(tt.map(t => [t.type, t.base, t.amount])));
+const tv3 = JSON.parse(JSON.stringify(tv)); tv3.invoice.lines[0].quantity = 3; tv3.invoice.lines[0].amount = 3000;
+ok('three TVs: EC$300 — each TV has its own licence', (gl.prepare(tv3).assessment.items[0].assessment.taxes.find(t => t.type === 'TVL') || {}).amount === 300);
 ok('monitors (8528.52) carry no TV licence', !gl.prepare({ ...tv, items: [{ code: '85285200000', source: 'broker', confidence: 1 }] }).assessment.items[0].assessment.taxes.some(t => t.type === 'TVL'));
+// against real ASYCUDA entries from a broker (svg-tariff-asycuda.json): ASYCUDA's rate always wins
+ok('lentils: VAT 0 from ASYCUDA, though the online tariff says 16', L('07134000000').vat === 0 && L('07134000000').fromAsycuda);
+ok('vehicle lamps: ASYCUDA, the online tariff and the calculator all say 25%', L('85122000000').duty === 25 && L('85122000000').fromAsycuda);
 console.log(out.join('\n')); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

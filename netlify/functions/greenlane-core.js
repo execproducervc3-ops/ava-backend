@@ -444,7 +444,9 @@ function checks(d) {
     }
     for (const u of (T && T.units) || []) if (MEASURED[u] && measure(l, u) === null) add('check', `Line ${i + 1}: ${it.code} is declared in ${MEASURED[u].name} as well — enter them from the invoice; if the supplier didn't show them, an estimate is what brokers use`, { fix: { path: `invoice.lines.${i}.${MEASURED[u].field}`, label: MEASURED[u].label }, go: 'line' + i, ack: 'Leave it for ASYCUDA' });
     if (T && T.exciseKind === 'per' && T.exciseUnit !== 'LTR') add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${T.excise} per unit) — not in the estimate; ASYCUDA adds it from the quantity`, { go: 'line' + i, ack: 'Noted' });
-    if (TV_LICENCE[it.code]) add('check', `Line ${i + 1}: colour televisions carry a EC$${TV_LICENCE[it.code]} TV licence, as Customs' calculator charges it (once on the line). If ASYCUDA charges it per set, it's EC$${TV_LICENCE[it.code]} × ${num(l.quantity) || 'the number of sets'}`, { id: 'tvl' + i, ack: 'Noted' });
+    if (TV_LICENCE[it.code]) { const n = num(l.quantity);
+      if (!(n > 0)) add('stop', `Line ${i + 1}: colour televisions carry a EC$${TV_LICENCE[it.code]} TV licence for each set. Enter how many sets`, { fix: { path: `invoice.lines.${i}.quantity`, label: 'Number of TV sets' }, go: 'line' + i });
+      else add('ok', `Line ${i + 1}: TV licence EC$${TV_LICENCE[it.code]} × ${n} set${n === 1 ? '' : 's'} = EC$${(TV_LICENCE[it.code] * n).toFixed(2)}`); }
     // motor vehicles: year of manufacture (the surcharge depends on it), the 12-year limit, and the size the tariff line implies
     const VH = VEH.vehicle(it.code);
     if (VH) {
@@ -501,7 +503,7 @@ function checks(d) {
 const MEASURED = { MTK: { name: 'square metres', field: 'sqm', label: 'Square metres (estimate if not on the invoice)' }, MTR: { name: 'metres', field: 'metres', label: 'Metres' } };
 const measure = (l, u) => { const v = num(l[MEASURED[u].field]); return v !== null && v > 0 ? v : null; };
 const CARICOM = new Set(['AG', 'BS', 'BB', 'BZ', 'DM', 'GD', 'GY', 'HT', 'JM', 'MS', 'KN', 'LC', 'VC', 'SR', 'TT']);
-// TV licence (EC$) as Customs' general calculator charges it: only colour television receivers (8528.72), of the 8528 lines
+// TV licence (EC$ per set): colour television receivers (8528.72) only, of the 8528 lines (Customs' general calculator); each TV has its own licence (broker, Dec 2026)
 const TV_LICENCE = { '85287200000': 100 };
 // the duty on CARICOM goods with a certificate of origin: 0%, unless an order sets the line's rate by CARICOM group
 function caricomRate(T, o) { const r = T.caricomRates; if (!r) return 0; const g = caricomGroup(o); return r[g] ?? r.all ?? 0; }
@@ -608,7 +610,7 @@ function toEntry(d, costs) {
       const VH = VEH.vehicle(it.code), pref = (d.acks || {})['pref' + i];
       return {
         ...(VH ? { vehicle: { code: it.code, age: VEH.ageOf(l.year, d.entryDate) } } : {}),
-        ...(TV_LICENCE[it.code] ? { tvLicence: TV_LICENCE[it.code] } : {}),
+        ...(TV_LICENCE[it.code] && num(l.quantity) > 0 ? { tvLicence: { rate: TV_LICENCE[it.code], qty: num(l.quantity) } } : {}),
         documents: i === 0 ? attachedDocs(d) : undefined,
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
