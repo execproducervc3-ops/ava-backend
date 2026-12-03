@@ -70,6 +70,10 @@ pre{margin:0;background:#0f1a16;color:#cfe9dd;border-radius:12px;padding:16px;fo
 .reading i{width:16px;height:16px;border-radius:50%;border:2px solid #cfe9dd;border-top-color:var(--g);animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 [hidden]{display:none!important}
+.fl{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
+.fl input,.fl select,.fl textarea{font:15px Inter,system-ui,sans-serif;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;min-height:44px}
+.fl input:focus,.fl select:focus,.fl textarea:focus{outline:2px solid #7be3b0;border-color:var(--g)}
+.two{display:flex;flex-wrap:wrap;gap:10px}.two>*{flex:1 1 150px}
 footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
 @media (max-width:600px){h1{font-size:27px}.card{padding:20px}header .tag{display:none}}
 </style>
@@ -174,8 +178,20 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
 <p class="mut" style="margin:0">Green Lane accounts are set up personally, so you get the right plan for how many entries you do.</p>
 <div class="opt"><div><b>Single entries</b><div class="small mut">For brokers and importers: IM4, air or sea</div></div></div>
 <div class="opt" style="background:var(--gl)"><div><b>Enterprise</b><div class="small mut">For freight forwarders: batches from one manifest, team logins, works offline</div></div></div>
-<a class="go" style="text-align:center;text-decoration:none;display:block" href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20account&amp;body=Hi%2C%20I%20tried%20the%20Green%20Lane%20demo%20and%20I%27d%20like%20to%20talk%20about%20an%20account.%0ACompany%3A%20%0AAbout%20how%20many%20entries%20a%20month%3A%20%0APhone%3A%20">Talk to us about an account</a>
-<p class="small mut" style="margin:0">Brokers and forwarders can also ask for a free trial.</p>
+<form id="enq" novalidate style="display:flex;flex-direction:column;gap:10px">
+<label class="fl">Your name<input name="name" autocomplete="name" required></label>
+<label class="fl">Company<input name="company" autocomplete="organization"></label>
+<label class="fl">Phone, WhatsApp or email<input name="contact" autocomplete="email" required></label>
+<div class="two">
+<label class="fl">You are<select name="kind"><option>A customs broker</option><option>A freight forwarder</option><option>An importer or business</option><option>Something else</option></select></label>
+<label class="fl">Entries a month<select name="perMonth"><option>1–10</option><option>10–50</option><option>50–200</option><option>200+</option></select></label>
+</div>
+<label class="fl">Anything else (optional)<textarea name="message" rows="2"></textarea></label>
+<input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+<button type="submit" class="go">Talk to us about an account</button>
+<div id="enqMsg" class="small" role="status" style="min-height:18px"></div>
+</form>
+<p class="small mut" style="margin:0">Brokers and forwarders can also ask for a free trial. Or email <a href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20account">execproducervc3@gmail.com</a>.</p>
 </div>
 </div>
 </section>
@@ -205,6 +221,20 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
     setTimeout(() => { read.disabled = false; r.style.display = 'none'; m.textContent = said[0]; go(1); }, 2200);
   };
   document.getElementById('wBtn').onclick = () => { document.getElementById('wChk').hidden = true; document.getElementById('wOk').hidden = false; };
+  const f = document.getElementById('enq'), msg = document.getElementById('enqMsg');
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(f)); msg.style.color = '#b42318';
+    if (!d.name.trim() || !d.contact.trim()) { msg.textContent = 'Add your name and a phone number or email so we can reach you.'; return; }
+    const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await fetch('/.netlify/functions/greenlane?action=enquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...d, from: 'demo' }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok && r.status !== 429) throw new Error(j.error || 'Could not send');
+      f.querySelectorAll('input,select,textarea,button').forEach(x => x.disabled = true);
+      msg.style.color = '#0b6b4c'; msg.innerHTML = '<b>Thanks, ' + d.name.trim().split(' ')[0].replace(/[<>&]/g, '') + '.</b> We\'ll be in touch soon.';
+      btn.textContent = 'Sent';
+    } catch (err) { btn.disabled = false; btn.textContent = 'Talk to us about an account'; msg.textContent = (err.message || 'Could not send') + '. You can also email execproducervc3@gmail.com.'; }
+  };
   go(location.hash === '#account' ? 4 : 0, false);
 })();
 </script>

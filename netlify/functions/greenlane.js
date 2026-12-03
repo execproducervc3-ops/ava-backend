@@ -134,6 +134,34 @@ exports.handler = async (event) => {
       await st0.set('pair/' + code, pr);
       return out(200, { ok: true, count: pr.count });
     }
+    // Public "talk to us" form on the demo page: no sign-in. Saved here and sent to the admin's Telegram.
+    if (action === 'enquiry') {
+      if (event.httpMethod !== 'POST') return out(405, { error: 'POST only' });
+      const b = JSON.parse(event.body || '{}');
+      if (b.website) return out(200, { ok: true });   // a form-filling robot filled the hidden field
+      const s1 = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+      const e = { name: s1(b.name, 80), company: s1(b.company, 100), contact: s1(b.contact, 120), kind: s1(b.kind, 40), perMonth: s1(b.perMonth, 30), message: String(b.message || '').trim().slice(0, 1000), from: s1(b.from, 40) || 'demo', at: new Date().toISOString() };
+      if (!e.name || !e.contact) return out(400, { error: 'Add your name and a phone number or email so we can reach you.' });
+      const st0 = gl.store(getStore);
+      const ip = s1((event.headers || {})['x-nf-client-connection-ip'] || (event.headers || {})['x-forwarded-for'] || 'x', 60).split(',')[0];
+      const rk = 'enq-rl/' + require('crypto').createHash('sha256').update(ip).digest('hex').slice(0, 24);
+      const rl = (await st0.get(rk)) || { n: 0, since: Date.now() };
+      if (Date.now() - rl.since > 3600e3) { rl.n = 0; rl.since = Date.now(); }
+      if (rl.n >= 5) return out(429, { error: 'Thanks, we already have your message. We\'ll be in touch.' });
+      rl.n++; await st0.set(rk, rl);
+      await st0.set('enquiry/' + e.at.replace(/[:.]/g, '-') + '-' + require('crypto').randomBytes(3).toString('hex'), e);
+      let told = false;
+      try {
+        const token = process.env.WATCH_BOT_TOKEN;
+        if (token) {
+          const W = require('./watch-core'), ws = W.blobStore(getStore), tg = W.telegram(token);
+          const admins = (await Promise.all((await ws.list('user/')).map(async k => ({ id: k.slice(5), u: await ws.get(k) })))).filter(x => x.u && x.u.role === 'admin');
+          const msg = `🟢 <b>Green Lane enquiry</b>\n<b>${W.esc(e.name)}</b>${e.company ? ' · ' + W.esc(e.company) : ''}\n${W.esc(e.contact)}${e.kind ? '\n' + W.esc(e.kind) : ''}${e.perMonth ? ' · about ' + W.esc(e.perMonth) + ' entries a month' : ''}${e.message ? '\n\n' + W.esc(e.message) : ''}`;
+          for (const { id } of admins) { const r = await tg.send(id, msg); if (r && r.ok) told = true; }
+        }
+      } catch (err) { console.log('enquiry telegram', err.message); }
+      return out(200, { ok: true, told });
+    }
     const st = gl.store(getStore);
     // Email sign-in for company users (the owner keeps using the AVA admin password)
     if (action === 'signin') {
