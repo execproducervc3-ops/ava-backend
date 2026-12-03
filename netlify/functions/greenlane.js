@@ -185,7 +185,7 @@ exports.handler = async (event) => {
         if (!h.entryId || (want.size && !want.has(h.key))) continue;
         const e = await os.get('entries/' + h.entryId); if (!e || !e.draft) continue;
         const p = gl.prepare(e.draft);
-        files.push({ key: h.key, bol: h.bol_reference, consignee: h.consignee, ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
+        files.push({ key: h.key, bol: h.bol_reference, consignee: h.consignee, consigneeCode: gl.consigneeCodeOf(e.draft) || h.consignee_code || '', invoice: ((e.draft.invoice || {}).number) || '', ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
         if (p.ready) await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', batch: b.id });
       }
       return out(200, { files });

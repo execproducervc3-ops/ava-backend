@@ -51,7 +51,7 @@ ok('different people with one shared name are not a match', nameScore('JOHN BROW
 { const m = matchDrop([invoice('Q-1', 'Nobody Known')], houses).groups[0];
   ok('an unknown customer is not guessed', !m.sure && !m.house && !m.candidates.length); }
 { // pages: 2 pages of one invoice (page 2 has no number or name), then another customer's invoice, a waybill page, an unreadable photo
-  const reads = [invoice('HD-100', 'Gibson Building Supplies', [{ description: 'Cement', amount: 100 }]), { documents: [{ type: 'invoice' }], invoice: { lines: [{ description: 'Rebar', amount: 50 }], total: 150 } },
+  const reads = [invoice('HD-100', 'Gibson Building Supplies', [{ description: 'Cement', amount: 100 }]), { documents: [{ type: 'invoice' }], invoice: { lines: [{ description: 'Rebar', amount: 50 }], total: 170 } },
     invoice('K-5', 'Kingstown Hardware'), { documents: [{ type: 'asycuda_waybill' }], manifest: { bol_reference: 'BQN2599', consignee: 'NEW CUSTOMER' } }, null, invoice('HD-100', 'Gibson Building Supplies', [{ description: 'Paint', amount: 20 }])];
   const g = matchDrop(reads, houses).groups;
   const hd = g.find(x => x.label.includes('HD-100'));

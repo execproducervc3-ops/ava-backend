@@ -331,6 +331,8 @@ function checks(d) {
   } else if (t.number) add('check', 'No ASYCUDA waybill or manifest read: the manifest reference, location of goods and package code come from it', { go: 'docs', ack: 'Enter them in ASYCUDA' });
   if (d._parts) {
     if (d._parts.currencies.length > 1) add('stop', `The invoices on this waybill are in different currencies (${d._parts.currencies.join(', ')}) — an entry has one invoice currency. Convert one invoice, or make separate entries`, { go: 'docs' });
+    // a page with no invoice number or supplier that was dropped on its own and not joined to its invoice
+    ((d.invoice || {}).parts || []).forEach((p, k) => { if (!String(p.number || '').trim() && !((p.seller || {}).name)) add('check', `Invoice ${k + 1} on this waybill has no invoice number or supplier: it is probably another page of one of the other invoices. Check its lines belong to this customer`, { id: 'loosepart' + k, go: 'docs', ack: 'Its lines belong on this entry' }); });
     add('ok', `${d._parts.info.length} invoices on this waybill: ` + d._parts.info.map(p => `${p.number} (${p.lines} line${p.lines === 1 ? '' : 's'}${p.extra ? `, its own charges ${p.extra.toFixed(2)} kept on its goods` : ''})`).join('; ') + '. Waybill freight and insurance are shared over all items by value');
   }
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)

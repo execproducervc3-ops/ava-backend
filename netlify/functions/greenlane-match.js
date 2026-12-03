@@ -15,7 +15,8 @@ const norm = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim
 // words that say nothing about who the customer is
 const STOP = new Set(['LTD', 'LIMITED', 'INC', 'INCORPORATED', 'CO', 'COMPANY', 'CORP', 'CORPORATION', 'LLC', 'THE', 'AND', 'OF', 'FOR', 'SVG', 'ST', 'SAINT', 'VINCENT', 'GRENADINES',
   'KINGSTOWN', 'MR', 'MRS', 'MS', 'MISS', 'DR', 'C', 'O', 'CO', 'ATTN', 'ATTENTION', 'SHIP', 'TO', 'SOLD', 'BILL', 'CUSTOMER', 'CONSIGNEE', 'VC', 'WI', 'BOX', 'PO', 'P']);
-const words = s => norm(s).split(' ').filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w));
+// "JOHN SMITH c/o Swift Pac": the customer is before the c/o
+const words = s => norm(String(s ?? '').replace(/\b(c\s*\/\s*o|care of)\b.*$/i, '')).split(' ').filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w));
 const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
 
 // 0..1: how well two names agree, by their words in any order ("SMITH, JOHN A" = "John Smith")
@@ -25,7 +26,10 @@ function nameScore(a, b) {
   const hit = A.filter(w => B.some(x => same(w, x))).length;
   if (!hit) return 0;
   const overlap = hit / Math.min(A.length, B.length), dice = 2 * hit / (A.length + B.length);
-  return 0.6 * overlap + 0.4 * dice;
+  // one shared word is never a full match unless both names are that one word ("JOHN" in "JOHN K STRANGER" is not "JOHN JOHN")
+  const full = hit >= 2 || (A.length === 1 && B.length === 1);
+  if (hit >= 2 && B.every(x => A.some(w => same(w, x)))) return 1;   // every word of the manifest's name is on the invoice
+  return full ? 0.6 * overlap + 0.4 * dice : Math.min(0.6 * overlap + 0.4 * dice, 0.7);
 }
 
 const has = v => v !== null && v !== undefined && v !== '';
@@ -49,20 +53,37 @@ function namesOf(r) {
 // Pages into documents: pages with the same invoice number are one invoice; a page with no number and no
 // customer name follows the page before it (page 2 of 3); permits and certificates go with their importer.
 function groupPages(reads) {
-  const groups = [];
+  const groups = []; let prev = null;
   reads.forEach((r, p) => {
-    if (!r) { groups.push({ pages: [p], kind: 'unread' }); return; }
-    if (isWaybillOnly(r)) { groups.push({ pages: [p], kind: 'waybill' }); return; }
+    if (!r) { groups.push({ pages: [p], kind: 'unread' }); prev = null; return; }
+    if (isWaybillOnly(r)) { groups.push({ pages: [p], kind: 'waybill' }); prev = null; return; }
     const n = key(inv(r).number), docs = groups.filter(g => g.kind === 'invoice' || g.kind === 'other');
-    let g = n ? docs.find(x => x.number === n) : null;
-    const last = groups[groups.length - 1];
-    if (!g && !n && !namesOf(r).length && !refsOf(r).length && last && (last.kind === 'invoice' || last.kind === 'other')) g = last;
+    // the same invoice number from a different supplier, or for a different customer, is a different invoice
+    const sel = norm((inv(r).seller || {}).name), who = namesOf(r)[0];
+    const fits = x => !x.reads.some(y => { const s2 = norm((inv(y).seller || {}).name), w2 = namesOf(y)[0]; return (sel && s2 && sel !== s2) || (who && w2 && nameScore(who, w2) < 0.5); });
+    let g = n ? docs.find(x => x.number === n && fits(x)) : null;
+    const last = prev;   // the group of the page just before this one in the pile
+    if (!g && !n && !namesOf(r).length && !refsOf(r).length && last && (last.kind === 'invoice' || last.kind === 'other')) { g = last; (g.byPlace = g.byPlace || []).push(g.pages.length); }
     if (!g && n && last && last.kind === 'invoice' && !last.number && !last.reads.some(x => namesOf(x).length)) { g = last; g.number = n; }   // the page before had no number: the start of this one
     if (!g) { g = { pages: [], reads: [], kind: isInvoice(r) ? 'invoice' : 'other', number: n }; groups.push(g); }
     if (isInvoice(r) && g.kind === 'other') g.kind = 'invoice';
-    g.pages.push(p); g.reads.push(r);
+    g.pages.push(p); g.reads.push(r); prev = g;
   });
-  return groups;
+  // A page joined only because it came next in the pile (no number, no name) could belong to anyone. Where the
+  // invoice states its total, the lines must add up to it with that page in; if they don't, the page stands alone
+  // for the operator to place, rather than putting another customer's goods in this entry.
+  const out = [];
+  for (const g of groups) {
+    if (!g.byPlace || g.kind === 'waybill' || g.kind === 'unread') { out.push(g); continue; }
+    const sum = rs => rs.reduce((s, r) => s + (inv(r).lines || []).reduce((a, l) => a + (Number(l.amount) || 0), 0), 0);
+    const totals = g.reads.map(r => Number(inv(r).total)).filter(v => v > 0), total = totals.length ? totals[totals.length - 1] : null;
+    // no stated total to check against: the page can't be vouched for, so it waits for the operator too
+    if (total !== null && Math.abs(sum(g.reads) - total) <= Math.max(0.05, total * 0.001)) { out.push(g); continue; }
+    const loose = new Set(g.byPlace), keep = { ...g, pages: [], reads: [], byPlace: null };
+    g.pages.forEach((p, i) => { if (loose.has(i)) out.push({ pages: [p], reads: [g.reads[i]], kind: 'loose', number: '' }); else { keep.pages.push(p); keep.reads.push(g.reads[i]); } });
+    out.push(keep);
+  }
+  return out.sort((a, b) => a.pages[0] - b.pages[0]);
 }
 
 function scoreHouse(g, h) {
@@ -95,11 +116,12 @@ function matchDrop(reads, houses) {
   const groups = groupPages(reads).map(g => {
     if (g.kind === 'unread') return { pages: g.pages, kind: 'unread', label: 'Could not be read', house: null, sure: false, candidates: [] };
     if (g.kind === 'waybill') return { pages: g.pages, kind: 'waybill', label: 'Waybill', house: null, sure: false, candidates: [] };
+    if (g.kind === 'loose') return { pages: g.pages, kind: 'other', label: 'Invoice page with no invoice number or customer name', house: null, sure: false, candidates: [] };
     const sc = houses.map(h => scoreHouse(g, h)).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
     const [a, b] = sc, gap = a ? a.score - (b ? b.score : 0) : 0;
     // sure: the waybill number or customer code points to one waybill only, or the name fits one waybill clearly better than the rest
     const strong = a && (a.why.includes('waybill number on the document') || a.why.includes('customer code'));
-    const sure = !!a && ((strong && gap >= 40) || (a.score >= 45 && gap >= 15));
+    const sure = !!a && ((strong && gap >= 40) || (a.score >= 45 && gap >= 15 && (strong || a.why.includes('customer name'))));
     return { pages: g.pages, kind: g.kind, label: label(g), house: sure ? a.key : null, how: a ? a.why.join(', ') : '', sure,
       candidates: sc.slice(0, 4).map(x => ({ key: x.key, score: x.score, why: x.why.join(', ') })) };
   });

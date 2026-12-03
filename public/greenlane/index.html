@@ -325,7 +325,8 @@ function merge(reads) {
     if (!r) return;
     (r.documents || []).forEach(d => m.documents.push({ ...d, photo: i + 1 }));
     (r.uncertain || []).forEach(u => m.uncertain.push(u));
-    const inv = r.invoice; if (inv && ((inv.lines || []).length || inv.number)) (m._i = m._i || []).push(inv);
+    // a last page with only the totals and charges counts too: its freight and discounts belong to the invoice
+    const inv = r.invoice; if (inv && ((inv.lines || []).length || inv.number || Object.values(inv.charges || {}).some(v => v !== null && v !== undefined && v !== '' && v !== 0) || (inv.total !== null && inv.total !== undefined && inv.total !== ''))) (m._i = m._i || []).push(inv);
     // transport and manifest: gather every read, then combine (an invoice that only quotes the waybill number must not hide the waybill itself)
     if (r.transport && (r.transport.number || r.transport.freight || r.transport.gross_kg)) (m._t = m._t || []).push({ t: r.transport, isDoc: (r.documents || []).some(x => /^(awb|bl)$/.test(x.type)) });
     if (r.manifest && (r.manifest.bol_reference || r.manifest.manifest_ref)) (m._m = m._m || []).push(r.manifest);
@@ -871,13 +872,14 @@ const fillEmpty = (a, b) => { for (const [k, v] of Object.entries(b || {})) if (
 // an invoice as its separate invoices (one when it isn't consolidated), each with its own lines
 function partsOf(I) {
   if (I.parts && I.parts.length) return I.parts.map((p, k) => ({ ...p, lines: (I.lines || []).filter(l => (l.part || 0) === k).map(({ part, ...l }) => l) }));
-  return (I.lines || []).length || I.number ? [{ number: I.number, date: I.date, currency: I.currency, incoterm: I.incoterm, incoterm_place: I.incoterm_place, seller: I.seller || {}, charges: I.charges || {}, subtotal: I.subtotal, total: I.total, _g: I._g, lines: (I.lines || []).slice() }] : [];
+  const some = o => Object.values(o || {}).some(v => v !== null && v !== undefined && v !== '' && v !== 0);
+  return (I.lines || []).length || I.number || some(I.charges) || hasV(I.total) ? [{ number: I.number, date: I.date, currency: I.currency, incoterm: I.incoterm, incoterm_place: I.incoterm_place, seller: I.seller || {}, charges: I.charges || {}, subtotal: I.subtotal, total: I.total, _g: I._g, lines: (I.lines || []).slice() }] : [];
 }
 function setParts(I, P) {
   if (P.length <= 1) { const p = P[0] || { number: '', seller: {}, charges: {}, lines: [] }; delete I.parts;
     Object.assign(I, { number: p.number || '', date: p.date ?? I.date ?? null, currency: p.currency || I.currency, incoterm: p.incoterm ?? I.incoterm ?? null, incoterm_place: p.incoterm_place ?? I.incoterm_place ?? null, seller: p.seller || {}, charges: p.charges || {}, subtotal: p.subtotal ?? null, total: p.total ?? null, _g: p._g, lines: p.lines });
     return; }
-  I.parts = P.map(({ lines, subtotal, total, incoterm_place, ...m }) => m);
+  I.parts = P.map(({ lines, subtotal, incoterm_place, ...m }) => m);   // each invoice keeps its stated total: it shows which loose page completes it
   I.lines = P.flatMap((p, k) => p.lines.map(l => ({ ...l, part: k })));
   Object.assign(I, { number: P.map(p => p.number).filter(Boolean).join(' / '), charges: {}, subtotal: null, total: null, _g: undefined });
   if (!I.seller || !I.seller.name) I.seller = P[0].seller || {}; I.currency = I.currency || P[0].currency;
@@ -892,7 +894,17 @@ function addToDraft(d, n, g, label) {
   const had = holdItems(d), P = partsOf(I), N = n.invoice || {};
   for (const np of partsOf(N)) {
     np.lines = np.lines.map(l => ({ ...l, _g: g })); np._g = g;
-    const k = nkey(np.number), ep = k ? P.find(p => nkey(p.number) === k) : null;
+    let k = nkey(np.number), ep = k ? P.find(p => nkey(p.number) === k) : null;
+    // a page with no number and no supplier is the rest of an invoice already here: the one whose stated total it completes
+    // (or the only one, when neither states a total); otherwise it stays apart, flagged for the broker, rather than guessed
+    if (!k && !(np.seller || {}).name && P.length) { const amt = ls => ls.reduce((s, l) => s + (Number(l.amount) || 0), 0), add = amt(np.lines);
+      ep = (hasV(np.total) ? P.find(p => Math.abs(Number(np.total) - amt(p.lines) - add) <= 0.05) : add > 0 && P.find(p => hasV(p.total) && Math.abs(Number(p.total) - amt(p.lines) - add) <= 0.05)) || (P.length === 1 && !hasV(P[0].total) && !hasV(np.total) ? P[0] : null); }
+    // and a page already here with no number or supplier, dropped before the rest of its invoice, joins this invoice
+    // (only when the totals say so: the page's stated total, or this invoice's, comes out exactly with both together)
+    const amt2 = ls => ls.reduce((s, l) => s + (Number(l.amount) || 0), 0), fits = lp => { const both = amt2(np.lines) + amt2(lp.lines);
+      return (hasV(lp.total) && Math.abs(Number(lp.total) - both) <= 0.05) || (hasV(np.total) && Math.abs(Number(np.total) - both) <= 0.05); };
+    if (!ep && k && (np.seller || {}).name) { const lone = P.findIndex(p => !nkey(p.number) && !(p.seller || {}).name && fits(p));
+      if (lone >= 0) { const lp = P[lone]; P[lone] = { ...np, lines: [...np.lines, ...lp.lines], charges: fillEmpty({ ...np.charges }, lp.charges), total: hasV(np.total) ? np.total : lp.total }; continue; } }
     if (ep) { ep.lines.push(...np.lines); for (const f of ['date', 'currency', 'incoterm', 'incoterm_place', 'subtotal', 'total']) if (!hasV(ep[f]) && hasV(np[f])) ep[f] = np[f];
       ep.charges = fillEmpty({ ...ep.charges }, np.charges); ep.seller = fillEmpty({ ...ep.seller }, np.seller); }
     else P.push(np);
@@ -914,6 +926,8 @@ function removeGroup(d, g) {
   const P = partsOf(I).map(p => { const hadG = p.lines.some(l => l._g === g); return { ...p, hadG, lines: p.lines.filter(l => l._g !== g) }; })
     .filter(p => p.lines.length || (!p.hadG && p._g !== g)).map(({ hadG, ...p }) => p);
   setParts(I, P); placeItems(d, had);
+  // no invoice left: clear what the removed one brought (its date, currency, total…), keeping the customer from the manifest
+  if (!P.length) { for (const f of ['date', 'currency', 'incoterm', 'incoterm_place', 'subtotal', 'total', 'references', 'packages', 'gross_kg', '_g']) delete I[f]; I.number = ''; I.seller = {}; I.charges = {}; }
   for (const f of ['permits', 'approvals', 'documents', '_uncertain']) d[f] = (d[f] || []).filter(x => x._g !== g);
   d._drops = (d._drops || []).filter(x => x.g !== g);
   return d;
@@ -1022,7 +1036,12 @@ $('#bZip').onclick = async () => {
   try { const r = await api('batchXml', { id: B.id, keys: sel });
     const ok = r.files.filter(f => f.ready && !f.stops), held = r.files.filter(f => !f.ready || f.stops);
     if (!ok.length) { $('#bMsg').textContent = held.length ? `None ready yet: ${held.map(f => `${f.bol} (${f.ready ? f.stops + ' stop' + (f.stops === 1 ? '' : 's') : 'not finished'})`).join(', ')}.` : 'No entries started yet.'; return; }
-    const blob = zip(ok.map(f => ({ name: `entry-${String(f.bol).replace(/\W+/g, '-')}.xml`, text: f.xml })));
+    // each file named by waybill and customer, plus a list that ties every file to its customer
+    const fname = f => `${String(f.bol).replace(/[^A-Za-z0-9]+/g, '')} - ${String(f.consignee || 'customer').replace(/[^A-Za-z0-9 &.'-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)}.xml`;
+    const csvq = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const list = ['Waybill,Customer,Consignee code,Invoices,Total due (EC$),File', ...ok.map(f => { const h = B.houses.find(x => x.key === f.key) || {};
+      return [f.bol, f.consignee, h.consignee_code || f.consigneeCode || '', f.invoice || h.invoice || '', f.totalDue == null ? '' : f.totalDue.toFixed(2), fname(f)].map(csvq).join(','); })].join('\r\n');
+    const blob = zip([...ok.map(f => ({ name: fname(f), text: f.xml })), { name: `00 List of entries - ${String(B.name || B.manifestRef || '').replace(/[^A-Za-z0-9 ]+/g, ' ').trim()}.csv`, text: '\ufeff' + list }]);
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `batch-${String(B.name || B.manifestRef || B.id).replace(/\W+/g, '-')}.zip`; a.click();
     for (const f of ok) { const h = B.houses.find(x => x.key === f.key); if (h) h.status = 'downloaded'; }
     drawBatch(); saveBatchQuiet();
