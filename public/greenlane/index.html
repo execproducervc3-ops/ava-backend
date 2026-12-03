@@ -181,8 +181,9 @@ details.more .menu .btn{text-align:left}
       <button class="btn sec" id="bFile" title="The whole batch, every entry and its documents, as one Green Lane file you keep">Save batch file</button><button class="btn sec" id="bSave">Save batch</button><button class="btn" id="bZip">Download ready entries (zip)</button></div>
     <p class="muted" id="bMsg"></p>
   </div>
-  <div class="card"><div class="row"><h2 style="margin:0">Saved batches</h2><span class="sp"></span><button class="btn sec sm" id="bRefresh">Refresh</button></div>
-    <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Batch</th><th>Manifest</th><th class="r">Waybills</th><th class="r">Started</th><th class="r">Ready</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div></div>
+  <div class="card"><div class="row"><h2 style="margin:0">Saved batches</h2><span class="sp"></span><input id="bListQ" placeholder="Search batch, manifest or date" style="max-width:280px" autocomplete="off"><button class="btn sec sm" id="bRefresh">Refresh</button></div>
+    <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Batch</th><th>Manifest</th><th class="r">Waybills</th><th class="r">Started</th><th class="r">Ready</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div>
+    <div class="row" id="bListPager" style="margin-top:8px;gap:6px"></div></div>
 </section>
 
 <section id="list" class="hide">
@@ -196,7 +197,9 @@ details.more .menu .btn{text-align:left}
   <div class="row" style="margin-top:8px"><span id="ePageTxt" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="ePrev">‹ Newer</button><button class="btn sec sm" id="eNext">Older ›</button></div></div>
   <div class="card"><div class="row"><h2 style="margin:0">Remembered tariff lines</h2><span class="sp"></span><span id="memCount" class="muted"></span><button class="btn sec sm" id="memRefresh">Refresh</button></div>
     <p class="muted" style="margin:6px 0">Lines a broker confirmed or Customs decided. They're reused when the same description comes up again. Forget one to have it suggested fresh next time.</p>
-    <div style="overflow:auto"><table><thead><tr><th>Description</th><th>SVG line</th><th>By</th><th>Facts</th><th>Date</th><th></th></tr></thead><tbody id="memRows"></tbody></table></div></div>
+    <div class="row" style="gap:8px;margin:4px 0 6px"><input id="memQ" placeholder="Search description, tariff line, facts or date" style="flex:1;min-width:240px" autocomplete="off"><select id="memBy" style="width:auto"><option value="">Broker and Customs</option><option value="broker">Broker</option><option value="customs">Customs</option></select></div>
+    <div style="overflow:auto"><table><thead><tr><th>Description</th><th>SVG line</th><th>By</th><th>Facts</th><th>Date</th><th></th></tr></thead><tbody id="memRows"></tbody></table></div>
+    <div class="row" id="memPager" style="margin-top:8px;gap:6px"></div></div>
   <div class="card hide" id="after">
     <h2>After lodging</h2><p class="muted" id="afterWho"></p>
     <div class="grid">
@@ -1432,12 +1435,30 @@ function correctedHtml(r) {
 }
 // ---------- entries
 let CUR = null;
+// Remembered tariff lines: newest first, a page at a time (10, 20, 50 or all), with a search
+const MEM = { rows: [], page: 0, size: (() => { try { const v = localStorage.getItem('gl.memPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), t: null };
 async function loadMem() {
-  try { const r = await api('memList', {}); $('#memCount').textContent = r.rows.length + ' remembered';
-    $('#memRows').innerHTML = r.rows.map((m, k) => `<tr><td>${m.description || ''}</td><td><span class="code">${m.code}</span><div class="muted">${m.desc || ''}</div></td><td>${m.source === 'customs' ? 'Customs' : 'Broker'}</td><td class="muted">${(m.answers || []).map(a => a.a).join('; ')}${m.note ? ' ' + m.note : ''}</td><td>${String(m.at || '').slice(0, 10)}</td><td><button class="btn sec sm" data-forget="${k}">Forget</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing remembered yet.</td></tr>';
-    $('#memRows').querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => { const m = r.rows[+b.dataset.forget]; if (!await ask(`Forget ${m.code} for "${m.description}"?`)) return; b.disabled = true; await api('forget', { key: m.key }); loadMem(); });
-  } catch (e) { $('#memRows').innerHTML = `<tr><td colspan="6">${e.message}</td></tr>`; }
+  try { const r = await api('memList', {}); MEM.rows = (r.rows || []).slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))); drawMem(); }
+  catch (e) { $('#memRows').innerHTML = `<tr><td colspan="6">${esc2(e.message)}</td></tr>`; }
 }
+function drawMem() {
+  const words = $('#memQ').value.toLowerCase().split(/\s+/).filter(Boolean), by = $('#memBy').value;
+  const hit = MEM.rows.filter(m => (!by || (m.source === 'customs' ? 'customs' : 'broker') === by) && words.every(w => [m.description, m.code, m.desc, (m.answers || []).map(a => a.a).join(' '), m.note, String(m.at || '').slice(0, 10)].join(' ').toLowerCase().includes(w)));
+  const size = MEM.size === 'all' ? Math.max(1, hit.length) : MEM.size, pages = Math.max(1, Math.ceil(hit.length / size)); MEM.page = Math.min(Math.max(0, MEM.page), pages - 1);
+  const show = hit.slice(MEM.page * size, MEM.page * size + size);
+  $('#memCount').textContent = `${MEM.rows.length} remembered`;
+  $('#memRows').innerHTML = show.map(m => `<tr><td>${esc2(m.description || '')}</td><td><span class="code">${esc2(m.code)}</span><div class="muted">${esc2(m.desc || '')}</div></td><td>${m.source === 'customs' ? 'Customs' : 'Broker'}</td><td class="muted">${esc2((m.answers || []).map(a => a.a).join('; '))}${m.note ? ' ' + esc2(m.note) : ''}</td><td style="white-space:nowrap">${String(m.at || '').slice(0, 10)}</td><td><button class="btn sec sm" data-forget="${MEM.rows.indexOf(m)}">Forget</button></td></tr>`).join('')
+    || `<tr><td colspan="6" class="muted">${MEM.rows.length ? 'Nothing matches.' : 'Nothing remembered yet.'}</td></tr>`;
+  const from = hit.length ? MEM.page * size + 1 : 0, to = Math.min(hit.length, (MEM.page + 1) * size), step = MEM.size === 'all' ? '' : ' ' + MEM.size;
+  $('#memPager').innerHTML = MEM.rows.length > 10 || MEM.size !== 10 ? `<label style="display:inline;margin:0 4px 0 0">Show</label><select id="memSize" style="width:auto">${[10, 20, 50, 'all'].map(v => `<option value="${v}" ${String(MEM.size) === String(v) ? 'selected' : ''}>${v === 'all' ? 'All' : v}</option>`).join('')}</select>
+    <span class="muted">${from}–${to} of ${hit.length}${words.length || by ? ' matching' : ''}</span><span class="sp"></span>
+    ${pages > 1 ? `<button class="btn sec sm" id="memPrev" ${MEM.page === 0 ? 'disabled' : ''}>‹ Previous${step}</button><span class="muted">Page ${MEM.page + 1} of ${pages}</span><button class="btn sec sm" id="memNext" ${MEM.page >= pages - 1 ? 'disabled' : ''}>Next${step} ›</button>` : ''}` : '';
+  if ($('#memSize')) $('#memSize').onchange = e => { const v = e.target.value; MEM.size = v === 'all' ? 'all' : Number(v); try { localStorage.setItem('gl.memPage', String(MEM.size)); } catch (er) {} MEM.page = 0; drawMem(); };
+  if ($('#memPrev')) { $('#memPrev').onclick = () => { MEM.page--; drawMem(); }; $('#memNext').onclick = () => { MEM.page++; drawMem(); }; }
+  $('#memRows').querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => { const m = MEM.rows[+b.dataset.forget]; if (!await ask(`Forget ${m.code} for "${m.description}"?\nIt will be suggested fresh the next time these goods come in.`, 'Forget')) return; await api('forget', { key: m.key }); MEM.rows = MEM.rows.filter(x => x !== m); drawMem(); });
+}
+$('#memQ').oninput = () => { clearTimeout(MEM.t); MEM.t = setTimeout(() => { MEM.page = 0; drawMem(); }, 200); };
+$('#memBy').onchange = () => { MEM.page = 0; drawMem(); };
 $('#memRefresh').onclick = loadMem;
 const EL = { page: 0, t: null };
 async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); drawFolder(); }
@@ -1599,14 +1620,23 @@ $('#bAdd').onclick = async () => {
 };
 $('#bSave').onclick = async () => { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; $('#bMsg').textContent = 'Batch saved.'; loadBatches(); } catch (e) { $('#bMsg').textContent = e.message; } };
 async function saveBatchQuiet() { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; if (TRIAL) trialRefresh(); } catch (e) {} }
+const BL = { all: [], page: 0, size: (() => { try { const v = localStorage.getItem('gl.bListPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), t: null };
 async function loadBatches() {
-  try { const r = await api('batchList', {});
-    $('#bRows').innerHTML = r.batches.map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No batches yet.</td></tr>';
+  try { const r = await api('batchList', {}); BL.all = (r.batches || []).slice().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+    const words = $('#bListQ').value.toLowerCase().split(/\s+/).filter(Boolean), hit = BL.all.filter(b => words.every(w => `${b.name || ''} ${b.manifestRef || ''} ${String(b.updated).slice(0, 10)}`.toLowerCase().includes(w)));
+    const size = BL.size === 'all' ? Math.max(1, hit.length) : BL.size, pages = Math.max(1, Math.ceil(hit.length / size)); BL.page = Math.min(Math.max(0, BL.page), pages - 1);
+    const from = hit.length ? BL.page * size + 1 : 0, to = Math.min(hit.length, (BL.page + 1) * size), step = BL.size === 'all' ? '' : ' ' + BL.size;
+    $('#bListPager').innerHTML = BL.all.length > 10 || BL.size !== 10 ? `<label style="display:inline;margin:0 4px 0 0">Show</label><select id="bListSize" style="width:auto">${[10, 20, 50, 'all'].map(v => `<option value="${v}" ${String(BL.size) === String(v) ? 'selected' : ''}>${v === 'all' ? 'All' : v}</option>`).join('')}</select>
+      <span class="muted">${from}–${to} of ${hit.length}${words.length ? ' matching' : ''}</span><span class="sp"></span>${pages > 1 ? `<button class="btn sec sm" id="bListPrev" ${BL.page === 0 ? 'disabled' : ''}>‹ Previous${step}</button><span class="muted">Page ${BL.page + 1} of ${pages}</span><button class="btn sec sm" id="bListNext" ${BL.page >= pages - 1 ? 'disabled' : ''}>Next${step} ›</button>` : ''}` : '';
+    if ($('#bListSize')) $('#bListSize').onchange = e => { const v = e.target.value; BL.size = v === 'all' ? 'all' : Number(v); try { localStorage.setItem('gl.bListPage', String(BL.size)); } catch (er) {} BL.page = 0; loadBatches(); };
+    if ($('#bListPrev')) { $('#bListPrev').onclick = () => { BL.page--; loadBatches(); }; $('#bListNext').onclick = () => { BL.page++; loadBatches(); }; }
+    $('#bRows').innerHTML = hit.slice(BL.page * size, BL.page * size + size).map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">${BL.all.length ? 'Nothing matches.' : 'No batches yet.'}</td></tr>`;
     $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } drawBatch(); });
     $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { if (!await ask('Delete this batch? The entries made from it are kept under Entries.')) return; await api('batchDelete', { id: x.dataset.bdrop }); if (B && B.id === x.dataset.bdrop) B = null; drawBatch(); loadBatches(); });
   } catch (e) { $('#bRows').innerHTML = `<tr><td colspan="7">${esc2(e.message)}</td></tr>`; }
 }
 $('#bRefresh').onclick = loadBatches;
+$('#bListQ').oninput = () => { clearTimeout(BL.t); BL.t = setTimeout(() => { BL.page = 0; loadBatches(); }, 250); };
 // the waybill's manifest details, as a starting draft for its entry
 function houseDraft(h) {
   const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');
