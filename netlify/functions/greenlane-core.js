@@ -346,7 +346,7 @@ function checks(d) {
     const id = opt.id || 'k' + [...msg].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
     const canAck = level === 'check' || (level === 'stop' && opt.ack);
     if (canAck && acks[id]) return out.push({ level: 'ok', msg: `${opt.ack ? opt.ack + ': ' : 'Noted by broker: '}${msg}`, id, undo: true });
-    out.push({ level, msg, id, fix: opt.fix, go: opt.go, ack: canAck ? (opt.ack || 'Noted') : undefined });
+    out.push({ level, msg, id, fix: opt.fix, go: opt.go, ack: canAck ? (opt.ack || 'Noted') : undefined, ...(opt.about ? { about: opt.about } : {}) });
   };
   const inv = d.invoice || {}, t = d.transport || {}, lines = inv.lines || [];
   if (!lines.length) add('stop', 'No invoice lines');
@@ -433,7 +433,7 @@ function checks(d) {
         const score = Math.max(0, ...names.map(n => MATCH.nameScore(n, who)));
         if (byRef || score >= 0.6) return;   // a shared surname alone ("Keisha Matthews" for "Curtis Matthews") is 0.5: not enough
         const id = 'invwho-' + K(b.name).slice(0, 24) + '-' + K(who).slice(0, 24);
-        add('stop', `${parts.length > 1 ? `Invoice ${p.number || k + 1}` : `The invoice${p.number ? ' ' + p.number : ''}`} is made out to "${b.name}", but ${bol ? 'waybill ' + bol : 'the waybill'} is for "${who}". Check it's this customer's invoice before going on`, { id, ack: "It's this customer's invoice", go: 'docs' });
+        add('stop', `${parts.length > 1 ? `Invoice ${p.number || k + 1}` : `The invoice${p.number ? ' ' + p.number : ''}`} is made out to "${b.name}", but ${bol ? 'waybill ' + bol : 'the waybill'} is for "${who}". Check it's this customer's invoice before going on`, { id, ack: "It's this customer's invoice", go: 'docs', about: { invoice: p.number || null, buyer: b.name, customer: who, waybill: bol || null, n: k + 1, of: parts.length } });
       });
     }
   }

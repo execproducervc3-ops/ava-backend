@@ -561,23 +561,33 @@ $('#read').onclick = async () => {
     const got = draftFromReads(reads, S.prefill, true); S.draft = got.draft; S.uncertain = got.uncertain;
     $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
     renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide');
-    // an invoice that isn't made out to the waybill's customer: ask straight away, before going on
-    await doPrep();
-    const wrong = ((S.prep && S.prep.checks) || []).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
-    if (wrong.length) {
-      const fresh = S.photos.length - before.n;
-      const go = await askChoice(wrong.length > 1 ? `${wrong.length} invoices don't match the waybill` : "This invoice doesn't match the waybill", wrong.map(c => `<p>${esc2(c.msg.replace(/\. Check it's this customer's invoice before going on$/, '.'))}</p>`).join('') +
-        `<p class="muted">Continue if ${wrong.length > 1 ? 'they are all' : 'it is'} this customer's (for example, bought under another name). Cancel takes out the ${fresh > 0 && before.n ? `document${fresh === 1 ? '' : 's'} you just added` : 'documents'} and leaves the entry as it was.</p>`, wrong.length > 1 ? "Continue: they're all this customer's" : "Continue: it's this customer's", 'Cancel');
-      if (!go) {
-        S.photos = S.photos.slice(0, before.n); S.draft = before.draft; S.uncertain = before.uncertain || []; S.readN = before.n; drawThumbs();
-        if (S.draft) { renderReview(); if ((S.draft.items || []).length) renderCls(); refresh(); }
-        else { for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); S.prep = null; }
-        $('#readState').textContent = S.draft ? 'Invoice taken out. The entry is as it was.' : `Invoice taken out. Add ${(S.batch && S.batch.consignee) || "the customer"}'s invoice, then Read documents.`;
-        $('#read').disabled = !S.photos.length; return;
-      }
-      for (const c of wrong) (S.draft.acks = S.draft.acks || {})[c.id] = true;
-      $('#readState').textContent += " Kept: you confirmed it's this customer's invoice.";
+    // an invoice that isn't made out to the waybill's customer: ask straight away, one invoice at a time
+    const keepAcks = {}; let asked = 0, removed = 0, kept = 0, rs = reads.slice();
+    for (let guard = 0; guard < 20; guard++) {
+      await doPrep();
+      const wrong = ((S.prep && S.prep.checks) || []).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
+      if (!wrong.length) break;
+      const c = wrong[0], a = c.about || {}; asked++;
+      const go = await askChoice(`This invoice doesn't match the waybill${wrong.length > 1 || asked > 1 ? ` (${asked} of ${asked + wrong.length - 1})` : ''}`,
+        `<p>${esc2(c.msg.replace(/\. Check it's this customer's invoice before going on$/, '.'))}</p><p class="muted">Continue if it is this customer's invoice (for example, bought under another name). Cancel takes this invoice out of the entry; the rest stays.</p>`,
+        "Continue: it's this customer's", 'Cancel: take it out');
+      if (go) { keepAcks[c.id] = true; (S.draft.acks = S.draft.acks || {})[c.id] = true; kept++; continue; }
+      // take out the photos this invoice was read from (by its number, else by who it's made out to), and rebuild from the rest
+      const K = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), invOf = r => (r && r.invoice) || {};
+      let drop = rs.map((r, i) => (a.invoice && K(invOf(r).number) === K(a.invoice)) || (!a.invoice && a.buyer && K((invOf(r).buyer || {}).name) === K(a.buyer)) ? i : -1).filter(i => i >= 0);
+      if (!drop.length) drop = rs.map((r, i) => i).filter(i => i >= before.n);   // can't tell which: the documents just added
+      S.photos = S.photos.filter((p, i) => !drop.includes(i)); rs = rs.filter((r, i) => !drop.includes(i)); removed += drop.length;
+      before.n = Math.min(before.n, S.photos.length); drawThumbs();
+      if (!S.photos.length) break;
+      const g2 = draftFromReads(rs, S.prefill, true); S.draft = g2.draft; S.uncertain = g2.uncertain; S.draft.acks = { ...(S.draft.acks || {}), ...keepAcks }; renderReview();
     }
+    if (!S.photos.length) {
+      S.draft = before.draft; S.uncertain = before.uncertain || []; S.readN = 0; S.prep = null;
+      if (S.draft) { renderReview(); if ((S.draft.items || []).length) renderCls(); refresh(); } else for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide');
+      $('#readState').textContent = `Invoice taken out. Add ${(S.batch && S.batch.consignee) || 'the customer'}'s invoice, then Read documents.`;
+      $('#read').disabled = true; return;
+    }
+    if (asked) $('#readState').textContent = `Read ${S.photos.length} document(s).${removed ? ` ${removed} taken out (not this customer's).` : ''}${kept ? ` ${kept} kept: you confirmed ${kept === 1 ? "it's" : "they're"} this customer's.` : ''}`;
     S.readN = S.photos.length;
     refresh(); autoSuggest();
   } catch (e) { $('#readState').textContent = 'Problem: ' + e.message; }
@@ -1593,13 +1603,17 @@ const slimRead = r => r && { documents: r.documents, invoice: r.invoice && { num
 // Wrong-customer documents: when the broker puts a document on a waybill themselves (dropped on its row, picked or moved),
 // an invoice made out to someone else asks Cancel or Continue first. Cancel leaves it in the list, on no waybill.
 async function confirmOwner(d) {
-  const p = await api('prepare', { draft: d }).catch(() => null);
-  const wrong = ((p && p.checks) || []).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
-  if (!wrong.length) return true;
-  const go = await askChoice("This invoice doesn't match the waybill", wrong.map(c => `<p>${esc2(c.msg.replace(/\. Check it's this customer's invoice before going on$/, '.'))}</p>`).join('') +
-    '<p class="muted">Continue if it is this customer\'s invoice (for example, bought under another name). Cancel leaves the document in the list below, on no waybill, for you to put where it belongs.</p>', "Continue: it's this customer's", 'Cancel');
-  if (go) for (const c of wrong) (d.acks = d.acks || {})[c.id] = true;
-  return go;
+  for (let k = 0; k < 20; k++) {
+    const p = await api('prepare', { draft: d }).catch(() => null);
+    const wrong = ((p && p.checks) || []).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
+    if (!wrong.length) return true;
+    const c = wrong[0];
+    const go = await askChoice(`This invoice doesn't match the waybill${wrong.length > 1 || k ? ` (${k + 1} of ${k + wrong.length})` : ''}`, `<p>${esc2(c.msg.replace(/\. Check it's this customer's invoice before going on$/, '.'))}</p>` +
+      '<p class="muted">Continue if it is this customer\'s invoice (for example, bought under another name). Cancel leaves the document in the list below, on no waybill, for you to put where it belongs.</p>', "Continue: it's this customer's", 'Cancel: leave it in the list');
+    if (!go) return false;
+    (d.acks = d.acks || {})[c.id] = true;
+  }
+  return true;
 }
 async function putDrop(x, h, ask) {
   const n = draftFromReads(x.reads).draft; n._uncertain = draftFromReads(x.reads).uncertain;
