@@ -57,7 +57,7 @@ async function saveEntry(os, st, who, e) {
   e.created = e.created || e.updated;
   if (e.customs && e.customs.status === 'query') e.batchStatus = 'query';   // stays flagged on the batch until resolved
   else if (e.customs && e.customs.status === 'resolved' && ['ready', 'downloaded'].includes(e.batchStatus)) e.batchStatus = e.customs.how;   // and shows how it was resolved
-  await putEntry(os, e);
+  await putEntry(os, e); DUPE_CACHE.delete(who.org || 'main');
   await rememberRates(os, who, e.draft).catch(() => {});
   await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null, ...(e.offlineSavedAt ? { offline: true } : {}) });
   if (e.batch && e.batch.id && e.batch.key) {
@@ -69,6 +69,16 @@ async function saveEntry(os, st, who, e) {
   return e;
 }
 
+// Invoices already on this company's other entries (from the Entries list keys), for "already on another entry"
+const DUPE_CACHE = new Map();
+async function dupesFor(os, org, draft, entryId) {
+  const inv = draft.invoice || {}, nums = [...(inv.parts || []).map(p => p.number), inv.number].filter(Boolean).flatMap(n => String(n).split(' / ')).map(n => n.replace(/[^A-Za-z0-9]/g, '').toUpperCase()).filter(n => n.length >= 3);
+  if (!nums.length) return [];
+  let c = DUPE_CACHE.get(org || 'main');
+  if (!c || Date.now() - c.at > 5000) { c = { at: Date.now(), rows: await ixRows(os) }; DUPE_CACHE.set(org || 'main', c); }
+  return c.rows.filter(r => r.id !== entryId && String(r.invoice || '').split(' / ').some(n => nums.includes(n.replace(/[^A-Za-z0-9]/g, '').toUpperCase())))
+    .slice(0, 5).map(r => ({ id: r.id, invoice: r.invoice, importer: r.importer, waybill: r.waybill }));
+}
 // prepare as the page normally gets it (learned location codes included)
 async function prepareFull(st, body) {
   const draft = body.draft || {};
@@ -237,6 +247,7 @@ exports.handler = async (event) => {
 
     if (action === 'prepare' && T.isTrial(who)) {
       // a trial gets the checks and the duty here; the entry file itself comes from trialExport, which counts it
+      (body.draft || {})._dupes = await dupesFor(os, who.org, body.draft || {}, body.entryId || null).catch(() => []);
       const r = await prepareFull(st, body);
       return out(200, { ...r, xml: null, xmlUnctad: null, trialLocked: !!r.xml });
     }
@@ -253,6 +264,7 @@ exports.handler = async (event) => {
     }
     if (action === 'prepare') {
       const draft = body.draft || {};
+      draft._dupes = await dupesFor(os, who.org, draft, body.entryId || null).catch(() => []);
       const locs = (await st.get('codes/locations')) || {};
       draft.knownLocations = Object.keys(locs);
       const learn = gl.locationToLearn(draft);

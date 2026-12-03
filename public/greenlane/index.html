@@ -540,6 +540,11 @@ function draftFromReads(reads, prefill, useManifestList) {
   const seen = new Set(), uncertain = (r.uncertain || []).filter(u => !READ_NOISE.test(`${u.field} ${u.reason}`) && !seen.has(u.field) && seen.add(u.field));
   return { draft, uncertain };
 }
+// the other waybills on this entry's batch: an invoice that points to one of them is asked about (sent with prepare, not saved)
+function withOthers(d, key) {
+  if (!d || !B || !key || !B.houses.some(h => h.key === key)) return d;
+  return { ...d, _others: B.houses.filter(h => h.key !== key).map(h => ({ bol: h.bol_reference, consignee: h.consignee || '', code: h.consignee_code || '' })) };
+}
 // A choice the broker has to make before going on (two buttons, no browser OK/Cancel)
 function askChoice(title, html, goLabel, stopLabel) {
   return new Promise(res => {
@@ -568,9 +573,9 @@ $('#read').onclick = async () => {
       const wrong = ((S.prep && S.prep.checks) || []).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
       if (!wrong.length) break;
       const c = wrong[0], a = c.about || {}; asked++;
-      const go = await askChoice(`This invoice doesn't match the waybill${wrong.length > 1 || asked > 1 ? ` (${asked} of ${asked + wrong.length - 1})` : ''}`,
-        `<p>${esc2(c.msg.replace(/\. Check it's this customer's invoice before going on$/, '.'))}</p><p class="muted">Continue if it is this customer's invoice (for example, bought under another name). Cancel takes this invoice out of the entry; the rest stays.</p>`,
-        "Continue: it's this customer's", 'Cancel: take it out');
+      const go = await askChoice(`This invoice may belong to another shipment${wrong.length > 1 || asked > 1 ? ` (${asked} of ${asked + wrong.length - 1})` : ''}`,
+        `<p>${esc2(c.msg.replace(/\. Check it belongs to this shipment before going on$/, '.'))}</p><p class="muted">Continue if it does belong to this shipment. Cancel takes this invoice out of the entry; the rest stays.</p>`,
+        'Continue: it belongs here', 'Cancel: take it out');
       if (go) { keepAcks[c.id] = true; (S.draft.acks = S.draft.acks || {})[c.id] = true; kept++; continue; }
       // take out the photos this invoice was read from (by its number, else by who it's made out to), and rebuild from the rest
       const K = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), invOf = r => (r && r.invoice) || {};
@@ -589,7 +594,7 @@ $('#read').onclick = async () => {
       $('#readState').textContent = `Invoice taken out. Add ${(S.batch && S.batch.consignee) || 'the customer'}'s invoice, then Read documents.`;
       $('#read').disabled = true; return;
     }
-    if (asked) $('#readState').textContent = `Read ${S.photos.length} document(s).${removed ? ` ${removed} taken out (not this customer's).` : ''}${kept ? ` ${kept} kept: you confirmed ${kept === 1 ? "it's" : "they're"} this customer's.` : ''}`;
+    if (asked) $('#readState').textContent = `Read ${S.photos.length} document(s).${removed ? ` ${removed} taken out (another shipment's).` : ''}${kept ? ` ${kept} kept: you confirmed ${kept === 1 ? 'it belongs' : 'they belong'} here.` : ''}`;
     S.readN = S.photos.length;
     refresh(); autoSuggest();
   } catch (e) { $('#readState').textContent = 'Problem: ' + e.message; }
@@ -941,7 +946,7 @@ async function doPrep() {
   if (!S.draft) return;
   fillRates(S.draft);
   try {
-    S.prep = await api('prepare', { draft: S.draft }); if (sadOpen()) renderSad();
+    S.prep = await api('prepare', { draft: withOthers(S.draft, S.batch && S.batch.key), entryId: S.id || null }); if (sadOpen()) renderSad();
     const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
     renderCustoms(); clearTimeout(savT); savT = setTimeout(renderSavings, 50);
     const esc = x => String(x).replace(/"/g, '&quot;');
@@ -1604,14 +1609,14 @@ const slimRead = r => r && { documents: r.documents, invoice: r.invoice && { num
   transport: r.transport, manifest: r.manifest, permits: (r.permits || []).map(p => ({ number: p.number, importer: p.importer })), approvals: (r.approvals || []).map(a => ({ beneficiary: a.beneficiary })) };
 // Wrong-customer documents: when the broker puts a document on a waybill themselves (dropped on its row, picked or moved),
 // an invoice made out to someone else asks Cancel or Continue first. Cancel leaves it in the list, on no waybill.
-async function confirmOwner(d) {
+async function confirmOwner(d, h) {
   for (let k = 0; k < 20; k++) {
-    const p = await api('prepare', { draft: d }).catch(() => null);
+    const p = await api('prepare', { draft: withOthers(d, h && h.key), entryId: (h && h.entryId) || null }).catch(() => null);
     const wrong = ((p && p.checks) || []).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
     if (!wrong.length) return true;
     const c = wrong[0];
-    const go = await askChoice(`This invoice doesn't match the waybill${wrong.length > 1 || k ? ` (${k + 1} of ${k + wrong.length})` : ''}`, `<p>${esc2(c.msg.replace(/\. Check it's this customer's invoice before going on$/, '.'))}</p>` +
-      '<p class="muted">Continue if it is this customer\'s invoice (for example, bought under another name). Cancel leaves the document in the list below, on no waybill, for you to put where it belongs.</p>', "Continue: it's this customer's", 'Cancel: leave it in the list');
+    const go = await askChoice(`This invoice may belong to another shipment${wrong.length > 1 || k ? ` (${k + 1} of ${k + wrong.length})` : ''}`, `<p>${esc2(c.msg.replace(/\. Check it belongs to this shipment before going on$/, '.'))}</p>` +
+      '<p class="muted">Continue if it does belong to this shipment. Cancel leaves the document in the list below, on no waybill, for you to put where it belongs.</p>', 'Continue: it belongs here', 'Cancel: leave it in the list');
     if (!go) return false;
     (d.acks = d.acks || {})[c.id] = true;
   }
@@ -1622,7 +1627,7 @@ async function putDrop(x, h, ask) {
   const e = h.entryId ? await api('get', null, '&id=' + h.entryId) : null;
   const d = e && e.draft ? e.draft : draftFromReads([], houseDraft(h)).draft;
   addToDraft(d, n, x.g, x.label);
-  if (ask && !(await confirmOwner(d))) { const er = new Error('cancelled'); er.cancelled = true; throw er; }
+  if (ask && !(await confirmOwner(d, h))) { const er = new Error('cancelled'); er.cancelled = true; throw er; }
   const status = h.entryId && !['waiting', 'invoice'].includes(h.status) ? 'draft' : 'invoice';
   const r = await api('save', { entry: { ...(e && !e.error ? e : {}), id: h.entryId || null, draft: d, totalDue: null, status: (e && e.status) || 'draft', batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: status } });
   Object.assign(h, { entryId: r.id, status, totalDue: null, invoice: d.invoice.number || null });

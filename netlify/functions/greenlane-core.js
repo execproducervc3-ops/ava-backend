@@ -421,21 +421,34 @@ function checks(d) {
     ((d.invoice || {}).parts || []).forEach((p, k) => { if (!String(p.number || '').trim() && !((p.seller || {}).name)) add('check', `Invoice ${k + 1} on this waybill has no invoice number or supplier: it is probably another page of one of the other invoices. Check its lines belong to this customer`, { id: 'loosepart' + k, go: 'docs', ack: 'Its lines belong on this entry' }); });
     add('ok', `${d._parts.info.length} invoices on this waybill: ` + d._parts.info.map(p => `${p.number} (${p.lines} line${p.lines === 1 ? '' : 's'}${p.extra ? `, its own charges ${p.extra.toFixed(2)} kept on its goods` : ''})`).join('; ') + '. Waybill freight and insurance are shared over all items by value');
   }
-  // the invoice has to be this customer's: its buyer against the waybill's consignee (a wrong invoice added to an entry)
-  { const who = String((d.manifest || {}).consignee || t.consignee || '').trim();
-    if (who) {
-      const parts = (inv.parts || []).length > 1 ? inv.parts : [{ ...inv, buyer: inv.invoice_buyer && inv.invoice_buyer.name ? inv.invoice_buyer : inv.buyer }], bol = String((d.manifest || {}).bol_reference || t.number || ''), K = v => String(v ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-      const code = K(consigneeCodeOf(d));
-      parts.forEach((p, k) => {
-        const b = p.buyer || {}, names = [b.name, b.address, (p.ship_to || {}).name].filter(Boolean); if (!b.name) return;
-        const refs = [b.account, b.address, ...(p.references || []), p.number].filter(Boolean).flatMap(v => String(v).split(/[\s,;/]+/)).map(K).filter(x => x.length >= 4);
-        const byRef = (K(bol).length >= 4 && refs.includes(K(bol))) || (code.length >= 4 && refs.includes(code));
-        const score = Math.max(0, ...names.map(n => MATCH.nameScore(n, who)));
-        if (byRef || score >= 0.6) return;   // a shared surname alone ("Keisha Matthews" for "Curtis Matthews") is 0.5: not enough
-        const id = 'invwho-' + K(b.name).slice(0, 24) + '-' + K(who).slice(0, 24);
-        add('stop', `${parts.length > 1 ? `Invoice ${p.number || k + 1}` : `The invoice${p.number ? ' ' + p.number : ''}`} is made out to "${b.name}", but ${bol ? 'waybill ' + bol : 'the waybill'} is for "${who}". Check it's this customer's invoice before going on`, { id, ack: "It's this customer's invoice", go: 'docs', about: { invoice: p.number || null, buyer: b.name, customer: who, waybill: bol || null, n: k + 1, of: parts.length } });
-      });
-    }
+  // Does the invoice belong to this shipment? The goods belong to the account holder on the waybill, not to whoever paid,
+  // so a different name on the invoice is normal (a relative, an online account) and is only noted. It stops only when the
+  // invoice points to another shipment: another waybill's number or customer code is on it, it's made out to another
+  // customer on the same manifest, or the same invoice is already on another entry.
+  { const who = String((d.manifest || {}).consignee || t.consignee || '').trim(), K = v => String(v ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const parts = (inv.parts || []).length > 1 ? inv.parts : [{ ...inv, buyer: inv.invoice_buyer && inv.invoice_buyer.name ? inv.invoice_buyer : inv.buyer }];
+    const bol = String((d.manifest || {}).bol_reference || t.number || ''), code = K(consigneeCodeOf(d)), others = (d._others || []).filter(o => K(o.bol) !== K(bol));
+    parts.forEach((p, k) => {
+      const b = p.buyer || {}, label = parts.length > 1 ? `Invoice ${p.number || k + 1}` : `The invoice${p.number ? ' ' + p.number : ''}`;
+      const refs = [b.account, b.address, (p.ship_to || {}).name, (p.ship_to || {}).address, ...(p.references || []), p.number].filter(Boolean).flatMap(v => String(v).split(/[\s,;/]+/)).map(K).filter(x => x.length >= 4);
+      const mine = (K(bol).length >= 4 && refs.includes(K(bol))) || (code.length >= 4 && refs.includes(code));
+      const about = { invoice: p.number || null, buyer: b.name || null, customer: who || null, waybill: bol || null, n: k + 1, of: parts.length };
+      const stopFor = (why, key) => add('stop', `${label} ${why}. Check it belongs to this shipment before going on`, { id: 'invwho-' + K(p.number).slice(0, 20) + '-' + K(b.name).slice(0, 20) + '-' + K(bol || who).slice(0, 20) + '-' + key, ack: 'It belongs to this shipment', go: 'docs', about });
+      // 1. the same invoice is already on another entry
+      const dupe = p.number && K(p.number).length >= 3 && (d._dupes || []).find(x => String(x.invoice || '').split(' / ').some(n => K(n) === K(p.number)));
+      if (dupe) return stopFor(`is already on the entry for ${dupe.importer || 'another customer'}${dupe.waybill ? ` (waybill ${dupe.waybill})` : ''}`, 'dup');
+      if (mine) return;
+      // 2. another waybill on this manifest: its number or customer code on the invoice, or made out to that customer
+      const byRef = others.find(o => (K(o.bol).length >= 4 && refs.includes(K(o.bol))) || (K(o.code).length >= 4 && refs.includes(K(o.code))));
+      if (byRef) return stopFor(`shows ${refs.includes(K(byRef.bol)) ? 'waybill ' + byRef.bol : 'the customer code of ' + (byRef.consignee || byRef.bol)}, which is ${byRef.consignee ? byRef.consignee + "'s" : 'another'} waybill on this manifest${who ? `, not ${who}'s` : ''}`, 'ref');
+      if (b.name) {
+        const here = who ? MATCH.nameScore(b.name, who) : 0;
+        const there = others.map(o => ({ o, sc: o.consignee ? MATCH.nameScore(b.name, o.consignee) : 0 })).sort((x, y) => y.sc - x.sc)[0];
+        if (there && there.sc >= 0.8 && here < 0.6) return stopFor(`is made out to "${b.name}", who has waybill ${there.o.bol} on this manifest${who ? `; this waybill is ${who}'s` : ''}`, 'name');
+        // 3. just a different name: normal, the goods go to the account holder
+        if (who && here < 0.6) add('ok', `${label} is made out to ${b.name}; the goods are entered for the account holder, ${who}${code ? ` (${code})` : ''}`);
+      }
+    });
   }
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
   if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)' + (!t.number && !(d.manifest || {}).consignee_code ? '. It\'s printed on the ASYCUDA waybill, if you have it' : ''), { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
