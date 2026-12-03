@@ -63,7 +63,7 @@ const L = (desc, amount, origin) => ({ description: desc, quantity: 1, unit: 'EA
   s = gl.savings(d); o = s.items.find(x => x.kind === 'mixed');
   ok('several kinds of goods on one line: split suggested, with the parts named', o && o.apply.split === 0 && o.apply.parts.length === 3 && /price of each kind/.test(o.needs));
   ok('...and not "move the whole line to the knives line"', !s.items.some(x => x.kind === 'alternative'));
-  ok('...and its "up to" figure is not counted in the total', s.total === 0 && o.save > 0);
+  ok('...and its "up to" figure is not counted in the total', Math.abs(s.total - s.items.filter(x => x.kind !== 'mixed').reduce((a, x) => a + (x.save || 0), 0)) < 0.01 && o.save > 0);
   ok('"assorted" goods: split suggested', gl.savings(base([L('Assorted hardware', 300, 'CN')], [{ code: '82052000000' }])).items.some(x => x.kind === 'mixed'));
   ok('a retail set: no split (a set goes under one line)', !gl.savings(base([L('5-piece knife set', 300, 'CN')], [{ code: '82119100000' }])).items.some(x => x.kind === 'mixed'));
   ok('one kind of goods: no split', !gl.savings(base([L('Claw hammer', 300, 'CN')], [{ code: '82052000000' }])).items.some(x => x.kind === 'mixed'));
