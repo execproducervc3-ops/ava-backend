@@ -34,6 +34,8 @@ const invoice = (number, buyer, lines = [{ description: 'Item', quantity: 1, amo
 
 // --- names
 ok('names agree in any order, without Ltd/Inc', nameScore('Smith, John A.', 'JOHN SMITH') > 0.95 && nameScore('Gibson Building Supplies', 'GIBSON BUILDING SUPPLIES LTD') > 0.95);
+for (const [a, b, same] of [['K John', 'S JOHN', false], ['K John', 'KEVIN JOHN', true], ['J SMITH', 'MARY SMITH', false], ['JOHN B JOHN', 'JOHN JOHN', true], ['JOHN B JOHN', 'JOHN BROWNE', false], ['JENELLE B STRANGER', 'JENELLE BACCHUS', false], ['O. John', 'OTIS JOHN', true], ['JOHN A SMITH', 'JOHN SMITH', true], ['Peter James, P.O. Box 12', 'PETER JAMES', true]])
+  ok(`initials: "${a}" ${same ? 'is' : 'is not'} "${b}"`, same ? nameScore(a, b) >= 0.95 : nameScore(a, b) < 0.95);
 ok('different people with one shared name are not a match', nameScore('JOHN BROWN', 'JOHN SMITH') < nameScore('JOHN SMITH', 'JOHN SMITH') - 0.4);
 
 // --- matching

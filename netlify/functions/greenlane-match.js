@@ -14,22 +14,32 @@ const key = s => String(s ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const norm = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
 // words that say nothing about who the customer is
 const STOP = new Set(['LTD', 'LIMITED', 'INC', 'INCORPORATED', 'CO', 'COMPANY', 'CORP', 'CORPORATION', 'LLC', 'THE', 'AND', 'OF', 'FOR', 'SVG', 'ST', 'SAINT', 'VINCENT', 'GRENADINES',
-  'KINGSTOWN', 'MR', 'MRS', 'MS', 'MISS', 'DR', 'C', 'O', 'CO', 'ATTN', 'ATTENTION', 'SHIP', 'TO', 'SOLD', 'BILL', 'CUSTOMER', 'CONSIGNEE', 'VC', 'WI', 'BOX', 'PO', 'P']);
+  'KINGSTOWN', 'MR', 'MRS', 'MS', 'MISS', 'DR', 'CO', 'ATTN', 'ATTENTION', 'SHIP', 'TO', 'SOLD', 'BILL', 'CUSTOMER', 'CONSIGNEE', 'VC', 'WI', 'BOX', 'PO']);
 // "JOHN SMITH c/o Swift Pac": the customer is before the c/o
-const words = s => norm(String(s ?? '').replace(/\b(c\s*\/\s*o|care of)\b.*$/i, '')).split(' ').filter(w => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w));
-const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));
+// initials are kept: "K JOHN" is not "S JOHN"
+const words = s => norm(String(s ?? '').replace(/\b(c\s*\/\s*o|care of)\b.*$/i, '').replace(/\bp\.?\s*o\.?\s*box\b.*$/i, '')).split(' ').filter(w => w && !STOP.has(w) && !/^\d+$/.test(w));
+const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) || (a.length === 1 && b.length > 1 && b[0] === a) || (b.length === 1 && a.length > 1 && a[0] === b);
 
 // 0..1: how well two names agree, by their words in any order ("SMITH, JOHN A" = "John Smith")
 function nameScore(a, b) {
-  const A = [...new Set(words(a))], B = [...new Set(words(b))];
+  const A = words(a), B = words(b);
   if (!A.length || !B.length) return 0;
-  const hit = A.filter(w => B.some(x => same(w, x))).length;
-  if (!hit) return 0;
-  const overlap = hit / Math.min(A.length, B.length), dice = 2 * hit / (A.length + B.length);
-  // one shared word is never a full match unless both names are that one word ("JOHN" in "JOHN K STRANGER" is not "JOHN JOHN")
-  const full = hit >= 2 || (A.length === 1 && B.length === 1);
-  if (hit >= 2 && B.every(x => A.some(w => same(w, x)))) return 1;   // every word of the manifest's name is on the invoice
-  return full ? 0.6 * overlap + 0.4 * dice : Math.min(0.6 * overlap + 0.4 * dice, 0.7);
+  // pair the words one to one (whole words first, then initials): "JOHN B JOHN" is JOHN JOHN with a middle initial, not JOHN BROWNE
+  const used = new Array(B.length).fill(false), aHit = new Array(A.length).fill(false);
+  const order = A.map((w, i) => i).sort((x, y) => (A[y].length > 1) - (A[x].length > 1));
+  for (const i of order) { let j = B.findIndex((x, k) => !used[k] && x === A[i]); if (j < 0) j = B.findIndex((x, k) => !used[k] && same(A[i], x) && x.length > 1 === A[i].length > 1); if (j < 0) j = B.findIndex((x, k) => !used[k] && same(A[i], x));
+    if (j >= 0) { used[j] = true; aHit[i] = true; } }
+  const hit = aHit.filter(Boolean).length;
+  if (!A.some((w, i) => w.length > 1 && aHit[i])) return 0;   // initials alone never match
+  const allB = used.every(Boolean);                               // every word of the manifest's name is on the invoice
+  const stray = A.some((w, i) => w.length > 1 && !aHit[i]);       // a whole word on the invoice that isn't in the manifest's name: maybe someone else
+  const loneA = A.some((w, i) => w.length === 1 && !aHit[i]), loneB = B.some((x, k) => !used[k]);
+  // an initial with nothing to pair while the other name has a word left over: different people ("K JOHN" / "S JOHN")
+  if (loneA && loneB) return Math.min(0.5, 0.6 * hit / Math.min(A.length, B.length));
+  if (!stray && allB && (hit >= 2 || B.length === 1 && A.length === 1)) return 1;
+  const overlap = hit / Math.min(A.length, B.length), dice = 2 * hit / (A.length + B.length), sc = 0.6 * overlap + 0.4 * dice;
+  // one shared word is never a full match ("JOHN" in "JOHN K STRANGER" is not "JOHN JOHN")
+  return !stray && hit >= 2 ? Math.min(sc, 0.94) : Math.min(sc, 0.7);
 }
 
 const has = v => v !== null && v !== undefined && v !== '';

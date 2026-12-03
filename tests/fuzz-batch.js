@@ -56,7 +56,7 @@ function variant(name, isBiz) {
   const w = name.split(' ');
   if (isBiz) return pick([name, name + ' LTD', name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) + ' Ltd.', name + ' INC', 'Attn: ' + name]);
   const [f, ...l] = w;
-  return pick([name, `${l.join(' ')}, ${f}`, `${f[0]}${f.slice(1).toLowerCase()} ${l.map(x => x[0] + x.slice(1).toLowerCase()).join(' ')}`, `${f} ${pick(['A', 'B', 'K', 'M'])} ${l.join(' ')}`, `Mr ${name}`, `${name} c/o Swift Pac`]);
+  return pick([name, `${l.join(' ')}, ${f}`, `${f[0]}${f.slice(1).toLowerCase()} ${l.map(x => x[0] + x.slice(1).toLowerCase()).join(' ')}`, `${f} ${pick(['A', 'B', 'K', 'M'])} ${l.join(' ')}`, `Mr ${name}`, `${name} c/o Swift Pac`, `${f[0]} ${l.join(' ')}`, `${f[0]}. ${l.map(x => x[0] + x.slice(1).toLowerCase()).join(' ')}`]);
 }
 
 const fails = {}; const stat = { batches: 0, houses: 0, docs: 0, placed: 0, wrong: 0, strays: 0, pick: 0, evidence: 0, entries: 0, ready: 0, consolidated: 0, perLine: 0, moves: 0, mixedCur: 0, server: 0 };
