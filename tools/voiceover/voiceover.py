@@ -40,7 +40,8 @@ PRON = [(r'\b[Ll]ivestream\b', '[[ lˈaɪvstɹiːm ]]'), (r'\b[Ll]ive\b', '[[ l�
         (r"\bAVA's\b", '[[ ˈeɪvəz ]]'), (r'\bAVA\b', '[[ ˈeɪvə ]]'),
         (r'\b[Mm]as\b', '[[ mˈæs ]]'), (r"\bJ'ouvert\b", '[[ ʒuːvˈeɪ ]]'),
         (r'\bVIP\b', 'V I P'), (r'\bN\.D\.I\.', 'N D I'), (r'\bNDI\b', 'N D I'),
-        (r'\bQR\b', 'Q R'), (r'\bAI\b', '[[ ˈeɪ ]] [[ ˈaɪ ]]'), (r'\bPDFs\b', 'P D Fs'), (r'\bPDF\b', 'P D F'), (r'\bLED\b', 'L E D'), (r'\bEC\$', 'E C dollars ')]
+        (r'\bQR\b', 'Q R'), (r'\bAI\b', '[[ ˈeɪ ]] [[ ˈaɪ ]]'), (r'\bPDFs\b', 'P D Fs'), (r'\bPDF\b', 'P D F'), (r'\bLED\b', 'L E D'), (r'\bEC\$', 'E C dollars '),
+        (r'\bASYCUDA\b', '[[ ˌæsiːkˈuːdə ]]'), (r'\b[Ss]preadsheets\b', '[[ spɹˈɛʃiːts ]]'), (r'\b[Ss]preadsheet\b', '[[ spɹˈɛʃiːt ]]')]   # ASYCUDA = ass-ee-KOO-da; spreadsheet without the gap (picked Dec 2026)
 
 TREATMENT = ('aresample=44100,highpass=f=80,afftdn=nr=10:nf=-42,'
              'equalizer=f=250:t=q:w=1:g=-3,equalizer=f=3000:t=q:w=1.4:g=2.5,treble=g=2:f=8000,'

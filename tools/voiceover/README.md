@@ -11,7 +11,7 @@ python3 voiceover.py --file script.txt out.mp3 --voice F
 ```
 
 - **Voices:** B = LibriTTS speaker 847 (main), F = speaker 784 (alternate), **AVA = speaker 408** (her female voice, chosen as "Voice X"; reference: `reference-ava.mp3`). Use `--voice AVA`.
-- **Pronunciation:** AVA = "AY-vuh"; "live" rhymes with "five"; VIP/NDI/QR/LED spelled out; "Event Pal" two words.
+- **Pronunciation:** AVA = "AY-vuh"; "live" rhymes with "five"; VIP/NDI/QR/LED spelled out; "Event Pal" two words; ASYCUDA = "ass-ee-KOO-da" (write ASYCUDA, the tool handles it); "spreadsheet" said tight, no gap
 - **Delivery:** one take per passage (never split at commas), steadier settings, pauses lengthened, 8% slower, never rushed.
 - **Sound:** dead booth plus a hint of short reverb; no bass boost; de-essed; gentle compression.
 - **Process:** preview first; when revising, keep the approved take and change only what was asked.
