@@ -127,7 +127,8 @@ td input{padding:5px 6px}.r{text-align:right}
   </div>
   <div class="card hide" id="bCur">
     <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div></div>
-    <div style="overflow:auto;margin-top:10px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Select all"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
+    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick all shown"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
     <div class="dropzone" id="bDropZone"><b>Drop invoices here</b> — photos, PDFs or spreadsheets, as many as you like. Each one goes to its customer's entry. Drop on a waybill's row to put it there yourself.
       <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sec sm" id="bInv">Choose invoice files</button><input type="file" id="bInvFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"><span id="bDropState" class="muted"></span></div></div>
     <div id="bDrops"></div>
@@ -793,19 +794,29 @@ function drawBatch() {
   $('#bRead').disabled = !BPHOTOS.length;
   if (!B) return;
   $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || '';
-  $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting;
+  // search: every word typed must appear in the row (name, waybill, code, invoice, status)
+  const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
+  const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
+  $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!shown(h)) return '';
     return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code ? `<div class="muted">${esc2(h.consignee_code)}</div>` : ''}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
       <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No waybills yet.</td></tr>';
   const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => h.status === 'ready' || h.status === 'downloaded').length;
-  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready` : '';
+  const tk = B.houses.filter(h => h.sel).length, vis = B.houses.filter(shown);
+  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${tk ? ` · ${tk} ticked` : ''}` : '';
+  $('#bFindN').textContent = terms.length ? `${vis.length} of ${n} shown` : '';
+  $('#bAll').checked = vis.length > 0 && vis.every(h => h.sel);
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
   $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { const h = B.houses[+b.dataset.bdel]; if (!confirm(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
-  $('#bHouses').querySelectorAll('[data-bsel]').forEach(b => b.onchange = () => { B.houses[+b.dataset.bsel].sel = b.checked; });
+  $('#bHouses').querySelectorAll('[data-bsel]').forEach(b => b.onchange = () => { B.houses[+b.dataset.bsel].sel = b.checked; drawBatch(); });
 }
 for (const [id, k] of [['bName', 'name'], ['bRef', 'manifestRef'], ['bFlight', 'flight']]) $('#' + id).onchange = () => { if (B) B[k] = $('#' + id).value.trim(); };
-$('#bAll').onchange = () => { if (B) { B.houses.forEach(h => h.sel = $('#bAll').checked); drawBatch(); } };
+// the header box ticks or clears only the rows the search shows; ticks on hidden rows stay as they were
+$('#bAll').onchange = () => { if (!B) return; const terms = String($('#bFind').value || '').toUpperCase().split(/\s+/).filter(Boolean);
+  B.houses.forEach(h => { if (!terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t))) h.sel = $('#bAll').checked; }); drawBatch(); };
+$('#bFind').oninput = () => drawBatch();
+$('#bFindX').onclick = () => { $('#bFind').value = ''; drawBatch(); };
 $('#bNew').onclick = () => { if (B && B.houses.length && !confirm('Start a new batch? Save this one first if you want to keep it.')) return; newBatch(); BPHOTOS = []; $('#bState').textContent = ''; drawBatch(); };
 $('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () => $('#bPhotoFiles').click();
 $('#bXmlFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
