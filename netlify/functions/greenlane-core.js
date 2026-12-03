@@ -19,9 +19,25 @@ function tariff() {
     path.join(__dirname, 'greenlane-data', 'svg-tariff-hs2022.json'),
     path.join(process.env.LAMBDA_TASK_ROOT || '', 'netlify/functions/greenlane-data/svg-tariff-hs2022.json'),
   ];
-  for (const p of candidates) { try { TARIFF = JSON.parse(fs.readFileSync(p, 'utf8')).lines; return TARIFF; } catch (e) {} }
-  throw new Error('tariff file missing');
+  for (const p of candidates) { try { TARIFF = JSON.parse(fs.readFileSync(p, 'utf8')).lines; break; } catch (e) {} }
+  if (!TARIFF) throw new Error('tariff file missing');
+  // Customs' online tariff search where it differs from the PDF (rates, national lines the PDF lacks, lines it no longer has)
+  try { const ON = dataFile('svg-tariff-online.json');
+    for (const c of ON.removed || []) delete TARIFF[c];
+    for (const [c, r] of Object.entries(ON.rates || {})) if (TARIFF[c]) { const was = {}; for (const k of Object.keys(r)) was[k] = TARIFF[c][k]; TARIFF[c] = { ...TARIFF[c], ...r, online: { was } }; }
+    for (const [c, l] of Object.entries(ON.added || {})) if (!TARIFF[c]) TARIFF[c] = { ...l, online: { added: true } };
+  } catch (e) { /* no online differences file */ }
+  // tariff orders newer than the published tariff (e.g. S.R.&O. 14 of 2026 on pasta), while they're in force
+  const today = new Date().toISOString().slice(0, 10);
+  for (const o of ordersData().orders || []) if (today >= o.from && (!o.to || today < o.to))
+    for (const [code, l] of Object.entries(o.lines)) TARIFF[code] = { surcharge: null, excise: null, epa: null, ...l, order: { ref: o.ref, title: o.title, notice: o.notice } };
+  return TARIFF;
 }
+let ORDERS = null;
+function ordersData() { if (ORDERS) return ORDERS; try { ORDERS = dataFile('svg-tariff-orders.json'); } catch (e) { ORDERS = { orders: [] }; } return ORDERS || { orders: [] }; }
+// CARICOM's less and more developed countries (Revised Treaty of Chaguaramas), for orders that charge them differently
+const CARICOM_LDC = new Set(['AG', 'BZ', 'DM', 'GD', 'HT', 'MS', 'KN', 'LC', 'VC']), CARICOM_MDC = new Set(['BS', 'BB', 'GY', 'JM', 'SR', 'TT']);
+const caricomGroup = (o) => CARICOM_LDC.has(o) ? 'LDC' : CARICOM_MDC.has(o) ? 'MDC' : null;
 // Official HS 2022 heading/subheading texts, so a line that only says "Other" still carries its full meaning.
 let HSD = null;
 function hsDesc(code) {
@@ -63,6 +79,7 @@ function line(code) {
     // a duty rate no tariff line can have (e.g. 3000%) is a misread too: the broker gives ASYCUDA's rate
     suspect: duty > 100 ? `the tariff data gives ${duty}% duty, which can't be right` : undefined,
     subLines: parentsOf().get(code), dbl: aw && aw.dbl ? aw.dbl.rate : (BOTTLE_LINE.test(code + ' ' + (b.desc || '')) ? 0.5 : null),
+    online: b.online, order: b.order, caricomRates: b.caricom, caricomOnly: b.caricomOnly, thirdCountry: b.thirdCountry, caricomLine: b.caricomLine, thirdCountryLine: b.thirdCountryLine,
     units: (aw && aw.units) || ['NMB'], fromAsycuda: !!seen, notInPdf: !t, pdfDuty: differs ? (b.import_duty ?? 0) : undefined, pdfVat: differs ? (b.vat ?? 16) : undefined };
 }
 // Bottle deposit levy (Environmental Levy Act Cap. 427: beer, stout, malt, ale, aerated drinks, juices, water in non-returnable
@@ -416,6 +433,7 @@ function checks(d) {
     for (const [re, what] of restricted) if (re.test(it.code || '') && !(d.permits || []).length) add('stop', `Line ${i + 1} (${it.code}): may need a ${what} — none attached`, { go: 'docs', ack: 'Not needed for these goods' });
     if (it.code && tariff()[it.code] && tariff()[it.code].vat == null) add('check', `Line ${i + 1}: the tariff gives no VAT rate for ${it.code}; 16% is used — confirm`, { go: 'line' + i });
     const T = it.code && line(it.code), l = ((d.invoice || {}).lines || [])[i] || {};
+    if (T && T.online && T.online.was && !T.fromAsycuda) add('ok', `Line ${i + 1}: Customs' online tariff gives ${it.code} ${[['import_duty', 'duty'], ['excise', 'excise'], ['vat', 'VAT']].filter(([k]) => k in T.online.was).map(([k, n]) => `${(tariff()[it.code] || {})[k] ?? 0}% ${n}`).join(' and ')}; the published tariff PDF says ${[['import_duty', 'duty'], ['excise', 'excise'], ['vat', 'VAT']].filter(([k]) => k in T.online.was).map(([k, n]) => `${T.online.was[k] ?? 'nothing'}${T.online.was[k] == null ? '' : '%'} ${n}`).join(' and ')}. Green Lane uses the online tariff`);
     if (T && T.pdfDuty !== undefined) add('ok', `Line ${i + 1}: ASYCUDA charges ${T.duty}% duty${T.vat !== T.pdfVat ? ` and ${T.vat}% VAT` : ''} on ${it.code} (seen on a real entry); the published tariff says ${T.pdfDuty}%${T.vat !== T.pdfVat ? ` and ${T.pdfVat}% VAT` : ''}. Green Lane uses ASYCUDA's, which is what Customs charges`);
     if (T && (T.exciseKind === 'per' || T.dbl)) {
       const p = packInfo(l);
@@ -458,6 +476,19 @@ function checks(d) {
   // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
   lines.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
+    // lines a tariff order splits by origin (pasta, S.R.&O. 14 of 2026): the CARICOM line only for CARICOM goods with a certificate,
+    // the third-country line for everything else
+    if (T.order && T.caricomOnly) {
+      if (!CARICOM.has(o)) { add('stop', `Line ${i + 1}: ${it.code} is the CARICOM line under ${T.order.ref}${o ? `, but the origin is ${o}` : ' — enter the country of origin'}. Goods from outside CARICOM go on ${T.thirdCountryLine} (${(line(T.thirdCountryLine) || {}).duty}% duty)`, { go: 'line' + i }); return; }
+      const g = caricomGroup(o);
+      if (!(d.acks || {})['pref' + i]) add('stop', `Line ${i + 1}: CARICOM pasta from ${o} (a CARICOM ${g === 'LDC' ? 'less' : 'more'} developed country) is ${T.caricomRates[g]}% under ${T.order.ref}, with a CARICOM certificate of origin and "${g}" in box 36. Without a certificate it goes on ${T.thirdCountryLine} at ${(line(T.thirdCountryLine) || {}).duty}%`, { id: 'pref' + i, go: 'line' + i, ack: 'Certificate supplied — claim it' });
+      else add('ok', `Line ${i + 1}: CARICOM ${g} origin (${o}) with a certificate: ${T.caricomRates[g]}% duty under ${T.order.ref}, "${g}" in box 36`);
+      return;
+    }
+    if (T.order && T.thirdCountry) {
+      if (CARICOM.has(o)) add('check', `Line ${i + 1}: origin ${o} is CARICOM. With a CARICOM certificate of origin this pasta goes on ${T.caricomLine} (${caricomRate(line(T.caricomLine) || {}, o)}% for ${caricomGroup(o) === 'LDC' ? 'less' : 'more'} developed countries) instead of ${T.duty}% under ${T.order.ref}`, { id: 'ccl' + i, go: 'line' + i, ack: 'No certificate — keep this line' });
+      return;
+    }
     // Some headings (waters, aerated drinks, beer) have their own CARICOM lines - "(Mdc's)" at 70% - instead of a 0% preference
     const mdc = CARICOM.has(o) && it.code && linesUnder(it.code.slice(0, 8)).find(x => x && /mdc/i.test(x.desc) && x.code !== it.code);
     if (mdc) add('check', `Line ${i + 1}: origin ${o} is CARICOM, and this heading has its own CARICOM line: ${mdc.code} (${mdc.desc}, ${mdc.duty}% duty) — only with a CARICOM certificate of origin. Without one it's a regular import on the line as coded`, { id: 'mdc' + i, go: 'line' + i, ack: 'No certificate — keep this line' });
@@ -469,6 +500,8 @@ function checks(d) {
 const MEASURED = { MTK: { name: 'square metres', field: 'sqm', label: 'Square metres (estimate if not on the invoice)' }, MTR: { name: 'metres', field: 'metres', label: 'Metres' } };
 const measure = (l, u) => { const v = num(l[MEASURED[u].field]); return v !== null && v > 0 ? v : null; };
 const CARICOM = new Set(['AG', 'BS', 'BB', 'BZ', 'DM', 'GD', 'GY', 'HT', 'JM', 'MS', 'KN', 'LC', 'VC', 'SR', 'TT']);
+// the duty on CARICOM goods with a certificate of origin: 0%, unless an order sets the line's rate by CARICOM group
+function caricomRate(T, o) { const r = T.caricomRates; if (!r) return 0; const g = caricomGroup(o); return r[g] ?? r.all ?? 0; }
 const EU = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE']);
 
 // ------------------------------------------------------------------ 4. build the entry, assess, XML, note
@@ -582,8 +615,9 @@ function toEntry(d, costs) {
           return { supUnits: list[0], supUnitsList: list,
             exciseSpecific: T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres !== null ? { rate: T.excise, qty: p.litres, unit: 'LTR' } : undefined,
             bottleLevy: T.dbl && p.containers !== null ? { rate: T.dbl, qty: p.containers } : undefined }; })(),
-        dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.suspect && num(it.rate) !== null && num(it.rate) >= 0 ? num(it.rate) : (T.duty || 0))) / 100,
-        preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 'CARICOM' : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
+        dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? caricomRate(T, String(l.origin || '').toUpperCase()) : (T.epa ?? T.duty)) : (T.suspect && num(it.rate) !== null && num(it.rate) >= 0 ? num(it.rate) : (T.duty || 0))) / 100,
+        // box 36: CCM for CARICOM goods; LDC or MDC on lines an order charges by CARICOM group (e.g. pasta, S.R.&O. 14 of 2026)
+        preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? (T.caricomRates && (T.caricomRates.LDC !== undefined || T.caricomRates.MDC !== undefined) ? caricomGroup(String(l.origin || '').toUpperCase()) : 'CCM') : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
         exciseRate: T.exciseKind === 'pct' && T.excise ? T.excise / 100 : undefined,
         ...(VH ? { ...(pref ? {} : { dutyRate: VH.duty / 100 }), exciseRate: VH.excise ? VH.excise / 100 : undefined, cscRate: VH.csc / 100 } : {}),
       };
@@ -790,7 +824,7 @@ function savings(d) {
   L.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T) return;
     // origin: CARICOM goods duty-free, EU goods at the EPA rate, with the certificate
-    if (!(d.acks || {})['pref' + i] && T.duty > 0 && (CARICOM.has(o) || (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty))) {
+    if (!(d.acks || {})['pref' + i] && T.duty > 0 && !(T.order && (T.caricomOnly || T.thirdCountry)) && (CARICOM.has(o) || (EU.has(o) && T.epa !== null && T.epa !== undefined && T.epa < T.duty))) {
       const mdc = CARICOM.has(o) && linesUnder(it.code.slice(0, 8)).find(x => x && /mdc/i.test(x.desc) && x.code !== it.code);
       const d2 = clone(); if (mdc) d2.items[i] = { ...d2.items[i], code: mdc.code }; else (d2.acks = d2.acks || {})['pref' + i] = true;
       const sv = saved(d2), caricom = CARICOM.has(o);

@@ -1,0 +1,1429 @@
+{
+ "rate": [
+  {
+   "code": "10011100000",
+   "desc": "Durum wheat Seed",
+   "search": {
+    "duty": 0,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 0,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "10011900000",
+   "desc": "Other of Durum wheat",
+   "search": {
+    "duty": 0,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 0,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "16010010000",
+   "desc": "Chicken sausages, canned",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "16041310000",
+   "desc": "Sardines",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "16041410000",
+   "desc": "Tunas",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "42022100000",
+   "desc": "With outer surface of leather or of composition leather: Wit",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "42022200000",
+   "desc": "",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "42029110000",
+   "desc": "Travelling bags and tote bags",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "42029190000",
+   "desc": "Other",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "42029210000",
+   "desc": "Travelling bags and tote bags",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "42029290000",
+   "desc": "Other",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44071900000",
+   "desc": "Other",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44189900000",
+   "desc": "Other",
+   "search": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44191100000",
+   "desc": "Bread board, chopping board and similar boards",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44191200000",
+   "desc": "Chopsticks",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44191900000",
+   "desc": "Other",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44192000000",
+   "desc": "Of tropical wood",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "44199000000",
+   "desc": "Other",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": null
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "69072100000",
+   "desc": "Of a water absorption coefficient by weight not exceeding 0.",
+   "search": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "69072210000",
+   "desc": "Clay tiles",
+   "search": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "69072290000",
+   "desc": "Other tiles",
+   "search": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "69072310000",
+   "desc": "Clay tiles",
+   "search": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "69072390000",
+   "desc": "Other tiles",
+   "search": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 15,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "73239380000",
+   "desc": "Parts",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "73239390000",
+   "desc": "Other",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "84729000000",
+   "desc": "Other",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 0,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "84734000000",
+   "desc": "Parts and accessories of the machines of heading 84.72 Parts",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 0,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "85122000000",
+   "desc": "Other lighting or visual signalling equipment",
+   "search": {
+    "duty": 25,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "85123000000",
+   "desc": "Sound signalling equipment Windscreen wipers, defrosters and",
+   "search": {
+    "duty": 25,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "85124000000",
+   "desc": "",
+   "search": {
+    "duty": 25,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 10,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "85395100000",
+   "desc": "Light-emitting diode (LED) modules",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "85395200000",
+   "desc": "Light-emitting diode (LED) lamps",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 0
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "vat"
+   ]
+  },
+  {
+   "code": "85434000000",
+   "desc": "Electronic cigarettes and similar personal electric vaporisi",
+   "search": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": null,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88061000000",
+   "desc": "Designed for the carriage of passengers",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88062100000",
+   "desc": "With maximum take-off weight not more than 250 g",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88062200000",
+   "desc": "With maximum take-off weight more than 250 g but not more th",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88062300000",
+   "desc": "With maximum take-off weight more than 7 kg but not more tha",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88062400000",
+   "desc": "With maximum take-off weight more than 25 kg but not more th",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88062900000",
+   "desc": "Other",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88069100000",
+   "desc": "With maximum take-off weight not more than 250kg",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88069200000",
+   "desc": "With maximum take-off weight more than 250 g but not more th",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88069300000",
+   "desc": "With maximum take-off weight more than 7 kg but not more tha",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88069400000",
+   "desc": "With maximum take-off weight more than 25 kg but not more th",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  },
+  {
+   "code": "88069900000",
+   "desc": "Other",
+   "search": {
+    "duty": 20,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "pdf": {
+    "duty": 5,
+    "excise": null,
+    "csc": 6,
+    "vat": 16
+   },
+   "diffs": [
+    "duty"
+   ]
+  }
+ ],
+ "onlySearch": [
+  {
+   "code": "20092120100",
+   "duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20092120900",
+   "duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20092130100",
+   "duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20092130900",
+   "duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20092190100",
+   "duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20092190900",
+   "duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20096930100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20096930900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20096990100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20096990900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20097980100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "20097980900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22011010100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22011010900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22021090100",
+   "duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22021090900",
+   "duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22029100100",
+   "duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22029100900",
+   "duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22029990100",
+   "duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22029990900",
+   "duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22060090100",
+   "duty": 30,
+   "excise": 1.2,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22060090900",
+   "duty": 30,
+   "excise": 1.2,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "22089000200",
+   "duty": 30,
+   "excise": 7.2,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "31059000000",
+   "duty": null,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "34025010100",
+   "duty": 20,
+   "excise": 0,
+   "csc": 6,
+   "vat": 0
+  },
+  {
+   "code": "34025010900",
+   "duty": 20,
+   "excise": 0,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "34025020100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 0
+  },
+  {
+   "code": "34025020900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "34025030100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 0
+  },
+  {
+   "code": "34025030900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "34029010100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": null
+  },
+  {
+   "code": "34029010900",
+   "duty": 20,
+   "excise": 0,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "34029020100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": null
+  },
+  {
+   "code": "34029020900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "48239090000",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "84678900100",
+   "duty": 5,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "84678900900",
+   "duty": 5,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "85171410100",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  },
+  {
+   "code": "85171410900",
+   "duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16
+  }
+ ],
+ "onlyPdf": [
+  {
+   "code": "21069090100",
+   "desc": "Vitamin C supplement"
+  },
+  {
+   "code": "21069090900",
+   "desc": "Other"
+  },
+  {
+   "code": "22021090000",
+   "desc": "Other waters"
+  },
+  {
+   "code": "22060090000",
+   "desc": "Other"
+  },
+  {
+   "code": "34025010000",
+   "desc": "Dish washing liquids"
+  },
+  {
+   "code": "34025020000",
+   "desc": "Other liquid detergents"
+  },
+  {
+   "code": "34025030000",
+   "desc": "Other detergents"
+  },
+  {
+   "code": "34029010000",
+   "desc": ""
+  },
+  {
+   "code": "34029020000",
+   "desc": "Other detergents"
+  },
+  {
+   "code": "84678900000",
+   "desc": "Other"
+  },
+  {
+   "code": "84733000000",
+   "desc": "Parts and accessories of the machines of heading 84.71"
+  },
+  {
+   "code": "87012100000",
+   "desc": "diesel) With both compression-ignition internal combustion p"
+  },
+  {
+   "code": "87012200000",
+   "desc": "diesel) and electric motor as motors for propulsion With bot"
+  },
+  {
+   "code": "87012300000",
+   "desc": "motors for propulsion"
+  },
+  {
+   "code": "87012400000",
+   "desc": "With only electric motor for propulsion"
+  },
+  {
+   "code": "87012900000",
+   "desc": "Other"
+  },
+  {
+   "code": "87021021000",
+   "desc": "persons (including the driver) Other Coaches, buses and mini"
+  },
+  {
+   "code": "87021022000",
+   "desc": "but not exceeding 29 persons (including the driver) Other Co"
+  },
+  {
+   "code": "87021023000",
+   "desc": "(including the driver)"
+  },
+  {
+   "code": "87021029000",
+   "desc": "Other Coaches, buses and mini-buses, of a seating capacity n"
+  },
+  {
+   "code": "87022011000",
+   "desc": "(including the driver) Coaches, buses and mini-buses, of a s"
+  },
+  {
+   "code": "87022012000",
+   "desc": "exceeding 29 persons (including the driver) Coaches, buses a"
+  },
+  {
+   "code": "87022021000",
+   "desc": "persons (including the driver) Other Coaches, buses and mini"
+  },
+  {
+   "code": "87022022000",
+   "desc": "but not exceeding 29 persons (including the driver) Other Co"
+  },
+  {
+   "code": "87022023000",
+   "desc": ""
+  },
+  {
+   "code": "87022029000",
+   "desc": "Other Coaches, buses and mini-buses, of a seating capacity n"
+  },
+  {
+   "code": "87023011000",
+   "desc": "(including the driver) Coaches, buses and mini-buses, of a s"
+  },
+  {
+   "code": "87023012000",
+   "desc": "exceeding 29 persons (including the driver) Coaches, buses a"
+  },
+  {
+   "code": "87023021000",
+   "desc": "persons (including the driver) Other Coaches, buses and mini"
+  },
+  {
+   "code": "87023022000",
+   "desc": "but not exceeding 29 persons (including the driver) Other Co"
+  },
+  {
+   "code": "87023023000",
+   "desc": "(including the driver)"
+  },
+  {
+   "code": "87023029000",
+   "desc": "Other Coaches, buses and mini-buses, of a seating capacity n"
+  },
+  {
+   "code": "87024011000",
+   "desc": "(including the driver) Coaches, buses and mini-buses, of a s"
+  },
+  {
+   "code": "87024012000",
+   "desc": "exceeding 29 persons (including the driver) Coaches, buses a"
+  },
+  {
+   "code": "87024021000",
+   "desc": "persons (including the driver) Other Coaches, buses and mini"
+  },
+  {
+   "code": "87024022000",
+   "desc": "but not exceeding 29 persons (including the driver) Other Co"
+  },
+  {
+   "code": "87024023000",
+   "desc": "(including the driver)"
+  },
+  {
+   "code": "87024029000",
+   "desc": "Other Coaches, buses and mini-buses, of a seating capacity n"
+  },
+  {
+   "code": "87029011000",
+   "desc": "Coaches, buses and mini-buses, of a seating capacity exceedi"
+  },
+  {
+   "code": "87029012000",
+   "desc": "exceeding 29 persons (including the driver) Coaches, buses a"
+  },
+  {
+   "code": "87029021000",
+   "desc": "persons (including the driver) Other Coaches, buses and mini"
+  },
+  {
+   "code": "87029022000",
+   "desc": "but not exceeding 29 persons (including the driver) Other Co"
+  },
+  {
+   "code": "87029023000",
+   "desc": "(including the driver)"
+  },
+  {
+   "code": "87029029000",
+   "desc": "Other"
+  },
+  {
+   "code": "87041000100",
+   "desc": "Dumpers for off-highway use of g.v.w. not exceeding 3.5 tonn"
+  },
+  {
+   "code": "87041000200",
+   "desc": "tonnes"
+  },
+  {
+   "code": "87041000900",
+   "desc": "Dumpers for off-highway use of g.v.w. exceeding 5 tonnes Com"
+  },
+  {
+   "code": "87042110000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87042190000",
+   "desc": "Other"
+  },
+  {
+   "code": "87042190100",
+   "desc": "Diesel only g.v.w not exceeding 3.5 tonnes"
+  },
+  {
+   "code": "87042190900",
+   "desc": "Diesel only g.v.w exceeding 3.5 tonnes but not 5 tonnes Comp"
+  },
+  {
+   "code": "87042210000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87042290000",
+   "desc": "g.v.w exceeding 5 tonnes but not exceeding 20 tonnes Complet"
+  },
+  {
+   "code": "87042310000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87042390000",
+   "desc": "g.v.w exceeding 20 tonnes: Completely knocked down for assem"
+  },
+  {
+   "code": "87043110000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87043190100",
+   "desc": "Gasoline only g.v.w not exceeding 3.5 tonnes"
+  },
+  {
+   "code": "87043190900",
+   "desc": "Gasoline only g.v.w exceeding 3.5 tonnes but not 5 tonnes Co"
+  },
+  {
+   "code": "87043210000",
+   "desc": "Competent Authority g.v.w exceeding 5 tonnes:"
+  },
+  {
+   "code": "87043290000",
+   "desc": "Completely knocked down for assembly in plants approved for "
+  },
+  {
+   "code": "87044110000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87044190100",
+   "desc": "Diesel Hybrid g.v.w not exceeding 3.5 tonnes"
+  },
+  {
+   "code": "87044190900",
+   "desc": "Diesel Hybrid g.v.w exceeding 3.5 tonnes but not 5 tonnes Co"
+  },
+  {
+   "code": "87044210000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87044290000",
+   "desc": "g.v.w. exceeding 5 tonnes but not exceeding 20 Tonnes: Compl"
+  },
+  {
+   "code": "87044310000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87044390000",
+   "desc": "g.v.w. exceeding 20 tonnes: Completely knocked down for asse"
+  },
+  {
+   "code": "87045110000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87045190100",
+   "desc": "Gasoline Hybrid g.v.w not exceeding 3.5 tonnes"
+  },
+  {
+   "code": "87045190900",
+   "desc": "Gasoline Hybrid g.v.w exceeding 3.5 tonnes but not 5 tonnes "
+  },
+  {
+   "code": "87045210000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87045290000",
+   "desc": "g.v.w exceeding 5 tonnes: Completely knocked down for assemb"
+  },
+  {
+   "code": "87046010000",
+   "desc": "Competent Authority"
+  },
+  {
+   "code": "87046090100",
+   "desc": "Electric motor only of g.v.w. not exceeding 5 tonnes"
+  },
+  {
+   "code": "87046090900",
+   "desc": "Electric motor only of g.v.w. exceeding 5 tonnes"
+  },
+  {
+   "code": "87049000100",
+   "desc": "Other, of g.v.w. not exceeding 3.5 tonnes"
+  },
+  {
+   "code": "87049000200",
+   "desc": "Other, of g.v.w. exceeding 3.5 tonnes but not 5 tonnes"
+  },
+  {
+   "code": "87049000900",
+   "desc": "Other, of g.v.w. exceeding 5 tonnes"
+  }
+ ]
+}

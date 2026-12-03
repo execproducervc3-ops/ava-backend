@@ -1,0 +1,21 @@
+{
+  "_source": "Tariff orders newer than the published tariff PDF and Customs' online tariff search. Each is kept with its reference, dates and the public notice it came from; lines here are added to the tariff while the order is in force (ASYCUDA's own rates, once seen on a real entry, still take over).",
+  "orders": [
+    {
+      "ref": "S.R.&O. No. 14 of 2026",
+      "title": "Article 164 of the Revised Treaty of Chaguaramas: local pasta industry",
+      "notice": "https://customs.gov.vc/public-notice-article-164",
+      "noticeDate": "2026-10-26",
+      "from": "2026-09-30",
+      "to": "2031-09-30",
+      "lines": {
+        "19021100100": { "desc": "Uncooked pasta containing eggs: other than pre-cut macaroni (bends), elbows, ziti, fusilli, noodles, shells and penne of 100% durum wheat", "import_duty": 20, "csc": 6, "vat": 16, "caricom": { "all": 0 } },
+        "19021100200": { "desc": "Uncooked pasta containing eggs: pre-cut macaroni (bends), elbows, ziti, fusilli, noodles, shells and penne of 100% durum wheat, CARICOM", "import_duty": 50, "csc": 6, "vat": 16, "caricom": { "LDC": 0, "MDC": 50 }, "caricomOnly": true, "thirdCountryLine": "19021100900" },
+        "19021100900": { "desc": "Uncooked pasta containing eggs: pre-cut macaroni (bends), elbows, ziti, fusilli, noodles, shells and penne of 100% durum wheat, from third countries", "import_duty": 100, "csc": 6, "vat": 16, "thirdCountry": true, "caricomLine": "19021100200" },
+        "19021900100": { "desc": "Other uncooked pasta: other than pre-cut macaroni (bends), elbows, ziti, fusilli, noodles, shells and penne of 100% durum wheat", "import_duty": 20, "csc": 6, "vat": 16, "caricom": { "all": 0 } },
+        "19021900200": { "desc": "Other uncooked pasta: pre-cut macaroni (bends), elbows, ziti, fusilli, noodles, shells and penne of 100% durum wheat, CARICOM", "import_duty": 50, "csc": 6, "vat": 16, "caricom": { "LDC": 0, "MDC": 50 }, "caricomOnly": true, "thirdCountryLine": "19021900900" },
+        "19021900900": { "desc": "Other uncooked pasta: pre-cut macaroni (bends), elbows, ziti, fusilli, noodles, shells and penne of 100% durum wheat, from third countries", "import_duty": 100, "csc": 6, "vat": 16, "thirdCountry": true, "caricomLine": "19021900200" }
+      }
+    }
+  ]
+}

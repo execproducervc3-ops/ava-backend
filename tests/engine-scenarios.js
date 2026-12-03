@@ -144,7 +144,7 @@ ok('excise lines with small values (specific rates) are not charged as %', !line
 { const t = lines.find(t => t.duty !== 0 && t.import_duty > 0 && t.code.startsWith('2103')) || lines.find(t => t.import_duty > 0);
   const d = build([L('Pepper sauce', 10, 5, t.code, { origin: 'TT' })]); const p1 = P(d); d.acks = { pref0: true }; const p2 = P(d);
   ok('claiming CARICOM preference removes the duty', p2.ready && p2.assessment.items[0].assessment.taxes.find(x => x.type === 'ICD').amount === 0 && p1.assessment.items[0].assessment.taxes.find(x => x.type === 'ICD').amount > 0);
-  ok('preference code in the XML', /<Preference_code>CARICOM</.test(p2.xml)); }
+  ok('preference code in the XML: CCM, as Customs writes it (pasta notice, Oct 2026)', /<Preference_code>CCM</.test(p2.xml)); }
 { const t = lines.find(t => t.epa != null && t.import_duty > t.epa); const d = build([L('French goods', 5, 20, t.code, { origin: 'FR' })]); d.acks = { pref0: true }; const p = P(d);
   ok('claiming EPA uses the EPA rate', p.assessment.items[0].assessment.taxes.find(x => x.type === 'ICD').rate === t.epa); }
 { const d = build(lines3(), { invoice: { currency: 'XCD' }, exchangeRate: 2.717 }); ok('EC$ invoice with rate ≠ 1 is a stop', has(P(d), 'stop', /must be 1/)); }

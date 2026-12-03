@@ -1,0 +1,495 @@
+{
+ "_source": "Customs' online Integrated Tariff Search (customs.gov.vc/integrated-tariff-search), read for all 1,227 headings on 2 Dec 2026 and compared with the published tariff PDF: 1,193 headings matched line for line. These are the differences, applied over the PDF (tools/tariff-check). The search is Customs' own database and carries national lines the PDF lacks; ASYCUDA's rates, once seen on a real entry, still take over.",
+ "read": "2026-12-02",
+ "rates": {
+  "10011100000": {
+   "vat": 0
+  },
+  "10011900000": {
+   "vat": 0
+  },
+  "16010010000": {
+   "vat": 0
+  },
+  "16041310000": {
+   "vat": 0
+  },
+  "16041410000": {
+   "vat": 0
+  },
+  "42022100000": {
+   "vat": 16
+  },
+  "42022200000": {
+   "vat": 16
+  },
+  "42029110000": {
+   "vat": 16
+  },
+  "42029190000": {
+   "vat": 16
+  },
+  "42029210000": {
+   "vat": 16
+  },
+  "42029290000": {
+   "vat": 16
+  },
+  "44071900000": {
+   "vat": 16
+  },
+  "44189900000": {
+   "vat": 16
+  },
+  "44191100000": {
+   "vat": 16
+  },
+  "44191200000": {
+   "vat": 16
+  },
+  "44191900000": {
+   "vat": 16
+  },
+  "44192000000": {
+   "vat": 16
+  },
+  "44199000000": {
+   "vat": 16
+  },
+  "69072100000": {
+   "import_duty": 10
+  },
+  "69072210000": {
+   "import_duty": 10
+  },
+  "69072290000": {
+   "import_duty": 10
+  },
+  "69072310000": {
+   "import_duty": 10
+  },
+  "69072390000": {
+   "import_duty": 10
+  },
+  "73239380000": {
+   "import_duty": 20
+  },
+  "73239390000": {
+   "import_duty": 5
+  },
+  "84729000000": {
+   "import_duty": 5
+  },
+  "84734000000": {
+   "import_duty": 5
+  },
+  "85122000000": {
+   "import_duty": 25
+  },
+  "85123000000": {
+   "import_duty": 25
+  },
+  "85124000000": {
+   "import_duty": 25
+  },
+  "85395100000": {
+   "vat": 0
+  },
+  "85395200000": {
+   "vat": 0
+  },
+  "85434000000": {
+   "import_duty": 5
+  },
+  "88061000000": {
+   "import_duty": 20
+  },
+  "88062100000": {
+   "import_duty": 20
+  },
+  "88062200000": {
+   "import_duty": 20
+  },
+  "88062300000": {
+   "import_duty": 20
+  },
+  "88062400000": {
+   "import_duty": 20
+  },
+  "88062900000": {
+   "import_duty": 20
+  },
+  "88069100000": {
+   "import_duty": 20
+  },
+  "88069200000": {
+   "import_duty": 20
+  },
+  "88069300000": {
+   "import_duty": 20
+  },
+  "88069400000": {
+   "import_duty": 20
+  },
+  "88069900000": {
+   "import_duty": 20
+  }
+ },
+ "added": {
+  "20092120100": {
+   "desc": "Other, in packages put up for retail sale, not concentrated, packed in bottles or cans",
+   "import_duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20092120900": {
+   "desc": "Other, in packages put up for retail sale, not concentrated, in other containers",
+   "import_duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20092130100": {
+   "desc": "Other, not concentrated, packed in bottles or cans",
+   "import_duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20092130900": {
+   "desc": "Other, not concentrated, packed in other containers",
+   "import_duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20092190100": {
+   "desc": "Other, concentrated, packed in bottles or cans",
+   "import_duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20092190900": {
+   "desc": "Other, concentrated, packed in other containers",
+   "import_duty": 40,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20096930100": {
+   "desc": "Other grape juice, in packages put up for retail sale, packed in bottles or cans",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20096930900": {
+   "desc": "Other grape juice, in packages put up for retail sale, packed in other containers",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20096990100": {
+   "desc": "Other grape juice, not in packages put up for retail sale, packed in bottles or cans",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20096990900": {
+   "desc": "Other grape juice, not in packages put up for retail sale, packed in other containers",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20097980100": {
+   "desc": "Not in packages put up for retail sale, packed in bottles or cans",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "20097980900": {
+   "desc": "Not in packages put up for retail sale, packed in other containers",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22011010100": {
+   "desc": "Mineral waters, packed in bottles or cans",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22011010900": {
+   "desc": "Mineral waters, packed in other containers",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22021090100": {
+   "desc": "Other waters packed in bottles or cans",
+   "import_duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22021090900": {
+   "desc": "Other waters packed in other containers",
+   "import_duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22029100100": {
+   "desc": "Non-alcoholic beer packed in bottles or cans",
+   "import_duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22029100900": {
+   "desc": "Non-alcoholic beer packed in other containers",
+   "import_duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22029990100": {
+   "desc": "Other non-alcoholic beverages packed in bottles or cans",
+   "import_duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22029990900": {
+   "desc": "Other non-alcoholic beverages packed in other containers",
+   "import_duty": 20,
+   "excise": 20,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22060090100": {
+   "desc": "Other fermented beverages, packed in bottles or cans",
+   "import_duty": 30,
+   "excise": 1.2,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22060090900": {
+   "desc": "Other fermented beverages, packed in other containers",
+   "import_duty": 30,
+   "excise": 1.2,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "22089000200": {
+   "desc": "Other carbonated spirituous beverages: packed in bottles or cans",
+   "import_duty": 30,
+   "excise": 7.2,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "31059000000": {
+   "desc": "Other fertilisers",
+   "import_duty": null,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "34025010100": {
+   "desc": "Dish washing liquids, phosphate free",
+   "import_duty": 20,
+   "excise": 0,
+   "csc": 6,
+   "vat": 0,
+   "epa": null,
+   "surcharge": null
+  },
+  "34025010900": {
+   "desc": "Dish washing liquids, containing phosphate",
+   "import_duty": 20,
+   "excise": 0,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "34025020100": {
+   "desc": "Other liquid detergents, phosphate free",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 0,
+   "epa": null,
+   "surcharge": null
+  },
+  "34025020900": {
+   "desc": "Other liquid detergents, containing phosphate",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "34025030100": {
+   "desc": "Other detergents, phosphate free",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 0,
+   "epa": null,
+   "surcharge": null
+  },
+  "34025030900": {
+   "desc": "Other detergents, containing phosphate",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "34029010100": {
+   "desc": "Other liquid detergents, phosphate free",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": null,
+   "epa": null,
+   "surcharge": null
+  },
+  "34029010900": {
+   "desc": "Other liquid detergents, containing phosphate",
+   "import_duty": 20,
+   "excise": 0,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "34029020100": {
+   "desc": "Other detergents, phosphate free",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": null,
+   "epa": null,
+   "surcharge": null
+  },
+  "34029020900": {
+   "desc": "Other detergents, containing phosphate",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "48239090000": {
+   "desc": "Other",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "84678900100": {
+   "desc": "Other",
+   "import_duty": 5,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "84678900900": {
+   "desc": "Other",
+   "import_duty": 5,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "85171410100": {
+   "desc": "Cellular phones",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  },
+  "85171410900": {
+   "desc": "Other portable radio-telephones",
+   "import_duty": 20,
+   "excise": null,
+   "csc": 6,
+   "vat": 16,
+   "epa": null,
+   "surcharge": null
+  }
+ },
+ "removed": [
+  "21069090100",
+  "21069090900"
+ ]
+}

@@ -6,6 +6,7 @@
 // Run: node tests/tariff-rules.js [--all]   (--all prints every oddity, not the first few)
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x';
 const gl = require('../netlify/functions/greenlane-core.js');
+const ONLINE_REMOVED = new Set((() => { try { return JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../netlify/functions/greenlane-data/svg-tariff-online.json'), 'utf8')).removed || []; } catch (e) { return []; } })());
 const HS = require('../netlify/functions/greenlane-data/svg-tariff-hs2022.json').lines;
 const AW = require('../netlify/functions/greenlane-data/svg-tariff-asycuda.json').lines;
 const HSD = require('../netlify/functions/greenlane-data/hs2022-desc.json');
@@ -31,6 +32,7 @@ for (const c of codes) {
   if (isNum(r.epa) && isNum(r.import_duty) && r.epa > r.import_duty) oddity('EPA above the general rate in the published tariff (ignored)', `${c} ${r.desc}: EPA ${r.epa}% > ${r.import_duty}%`);
   if (!HSD[c.slice(0, 4)] && !HSD[c.slice(0, 6)]) oddity('heading not in the HS 2022 descriptions', c);
   const T = gl.line(c);
+  if (!T && ONLINE_REMOVED.has(c)) { oddity('in the PDF but not in Customs\' online tariff (dropped)', c); continue; }
   if (!T) { clash('tariff line not usable by the engine', c); continue; }
   if (!String(T.desc || '').trim()) clash('tariff line with no description at all', c);
   if (T.epa !== null && T.epa !== undefined && T.epa >= T.duty) clash('engine would use an EPA rate not below the general rate', `${c}: ${T.epa} vs ${T.duty}`);
