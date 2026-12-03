@@ -32,7 +32,8 @@ function allocateCosts(entry, item) {
   const total = entry.invoiceTotal || entry.items.reduce((s, it) => s + it.price, 0);
   const share = total ? item.price / total : 0;
   const g = entry.costs || {};
-  return COST_KEYS.map((k) => r2((g[k] || 0) * share * entry.exchangeRate));
+  // each cost converted at its own currency's rate (freight in US$, insurance in EC$ ...), else the invoice rate
+  return COST_KEYS.map((k) => r2((g[k] || 0) * share * (g.rate && g.rate[k] ? g.rate[k] : entry.exchangeRate)));
 }
 
 function assessItem(entry, item) {

@@ -163,7 +163,7 @@ const READ_SHAPE = `{
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null,"year":"for a motor vehicle only: year of manufacture, else null","engine_cc":"motor vehicle only: engine size in cc (2.0L = 2000), else null","fuel":"motor vehicle only: gasoline|diesel|hybrid|electric, else null"}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null,"references":["shipping references printed on the invoice: waybill, tracking, mailbox or account numbers, as printed"]},
- "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
+ "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"freight_currency":"currency of the freight figure as printed, ISO code, e.g. USD","insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
  "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","consignee_code":"importer code printed with the consignee, e.g. C0001007","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"place of loading code if printed","departure":"place/port of loading as printed, e.g. Aguadilla","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
@@ -373,9 +373,21 @@ function checks(d) {
   // costs by Incoterm
   const term = String(inv.incoterm || '').toUpperCase();
   const costs = { externalFreight: num(ch.external_freight) || 0, internalFreight: num(ch.internal_freight) || 0, insurance: num(ch.insurance) || 0, otherCost: num(ch.other) || 0, deduction: Math.abs(num(ch.discount) || 0) };
+  // Each cost keeps the currency it was charged in, as ASYCUDA records it (real SVG entries: freight in US$ at 2.717 on a
+  // TT$ invoice, the 1% insurance in EC$). Costs on the invoice are in the invoice currency unless the broker says otherwise.
+  const invCur = String(inv.currency || '').toUpperCase(), invRate = num(d.exchangeRate) || 0, CC = d.costCurrency || {};
+  const rateOf = (c) => !c || c === invCur ? invRate : c === 'XCD' ? 1 : (num((d.rates || {})[c]) || (c === 'USD' ? 2.717 : 0));
+  const CK = { externalFreight: 'external_freight', internalFreight: 'internal_freight', insurance: 'insurance', otherCost: 'other', deduction: 'discount' };
+  costs.currency = {}; costs.rate = {};
+  const setCur = (k, c) => { c = String(c || invCur).toUpperCase().slice(0, 3); costs.currency[k] = c; costs.rate[k] = rateOf(c); };
+  for (const k of Object.keys(CK)) setCur(k, CC[CK[k]]);
   if (['EXW', 'FCA', 'FOB', 'FAS'].includes(term)) {
     if (!costs.externalFreight && num(t.freight)) {
-      costs.externalFreight = num(t.freight); add('ok', `${term}: freight ${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`);
+      costs.externalFreight = num(t.freight);
+      // the waybill's freight is in the waybill's currency (often US$), not the invoice's
+      const mf = d.manifest || {}, wc = String(t.freight_currency || (num(mf.freight) === num(t.freight) ? mf.freight_currency : '') || '').toUpperCase();
+      if (!CC.external_freight && /^[A-Z]{3}$/.test(wc)) setCur('externalFreight', wc);
+      add('ok', `${term}: freight ${costs.currency.externalFreight !== invCur ? costs.currency.externalFreight + ' ' : ''}${num(t.freight).toFixed(2)} taken from the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}`);
       // the waybill figure is often door-to-door: inland freight on the invoice may already be inside it
       if (costs.internalFreight) add('check', `The invoice shows inland freight ${costs.internalFreight.toFixed(2)} and the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} shows freight ${num(t.freight).toFixed(2)}. If the waybill figure is door-to-door, the inland freight is already in it — enter 0 below; if they are separate charges, keep both`, { id: 'inlandTwice', fix: { path: 'invoice.charges.internal_freight', label: 'Inland freight to add (0 if inside the waybill freight)' }, ack: 'Separate charges — keep both' });
     }
@@ -389,11 +401,18 @@ function checks(d) {
   if (!costs.insurance && !['CIF', 'CIP'].includes(term)) {
     // Real SVG entries (Dec 2026) show the base takes in every cost on the entry (freight, inland freight, other costs),
     // and the 1% is cut down to the cent, not rounded: 2,423.83 -> 24.23, 9,409.50 -> 94.09.
-    const cf = r2(sub - Math.abs(num(ch.discount) || 0) + costs.internalFreight + costs.externalFreight + (costs.otherCost || 0));
-    costs.insurance = Math.floor(cf + 1e-9) / 100;   // 1% of cf, in cents, cut down
-    add('ok', `Insurance ${costs.insurance.toFixed(2)}: 1% of the C&F value (${cf.toFixed(2)}), worked out the way brokers do. If insurance was actually paid, enter that figure instead`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' } });
+    const cfInv = r2(sub - Math.abs(num(ch.discount) || 0) + ['internalFreight', 'externalFreight', 'otherCost'].reduce((s, k) => s + (costs[k] || 0) * (invRate && costs.rate[k] ? costs.rate[k] / invRate : 1), 0));
+    // ASYCUDA records this insurance in EC$ (rate 1): 1% of the C&F value in EC$, cut down to the cent
+    const cf = invRate ? r2(cfInv * invRate) : cfInv;
+    costs.insurance = Math.floor(cf + 1e-9) / 100;
+    if (invRate) setCur('insurance', 'XCD');
+    add('ok', `Insurance ${invRate ? 'EC$' : ''}${costs.insurance.toFixed(2)}: 1% of the C&F value (${invRate ? 'EC$' : ''}${cf.toFixed(2)}), worked out the way brokers do. If insurance was actually paid, enter that figure instead`, { id: 'insurance', fix: { path: 'overrides.insurance', label: 'Insurance paid (invoice currency)' } });
   }
   if (!d.exchangeRate) add('stop', `Exchange rate for ${inv.currency || 'the invoice currency'} not set`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
+  // a cost in another currency needs that currency's rate
+  for (const k of Object.keys(CK)) if ((costs[k] || 0) > 0 && costs.currency[k] !== invCur && !costs.rate[k]) add('stop', `${{ externalFreight: 'Freight', internalFreight: 'Inland freight', insurance: 'Insurance', otherCost: 'Other costs', deduction: 'The discount' }[k]} is in ${costs.currency[k]}: enter the ${costs.currency[k]} rate to EC$`, { fix: { path: 'rates.' + costs.currency[k], label: costs.currency[k] + ' rate to EC$' } });
+  // the same costs in the invoice currency, for the worksheet and savings
+  costs.inInvoice = Object.fromEntries(Object.keys(CK).map(k => [k, r2(invRate && costs.rate[k] ? (costs[k] || 0) * costs.rate[k] / invRate : (costs[k] || 0))]));
   // permits
   for (const p of d.permits || []) {
     const name = `${p.type || 'Permit'} ${p.number || ''}`.trim();
@@ -867,7 +886,7 @@ function savings(d) {
   if (!(inv.parts || []).length && num(inv.total) > 0 && sum - num(inv.total) > 0.05) { const gap = r2(sum - num(inv.total)), d2 = clone(); d2.invoice.charges = { ...(d2.invoice.charges || {}), discount: r2(Math.abs(num(ch.discount) || 0) + gap) }; const sv = saved(d2);
     if (sv > 0) out.push({ id: 'discount', kind: 'discount', save: sv, title: `Invoice total is ${cur} ${gap.toFixed(2)} less than its lines and charges`, detail: `The invoice total (${cur} ${num(inv.total).toFixed(2)}) is below its lines and charges (${cur} ${r2(sum).toFixed(2)}). If that difference is a discount the importer actually got, it comes off the customs value.`, apply: { set: [['invoice.charges.discount', r2(Math.abs(num(ch.discount) || 0) + gap)]] }, accept: 'It is a discount: deduct it' }); }
   // insurance: 1% is charged when none is declared; the premium actually paid is often less
-  const ins = (base.costs || {}).insurance, insPaid = num((d.overrides || {}).insurance) ?? num(ch.insurance) ?? num((d.transport || {}).insurance);
+  const ins = ((base.costs || {}).inInvoice || base.costs || {}).insurance, insPaid = num((d.overrides || {}).insurance) ?? num(ch.insurance) ?? num((d.transport || {}).insurance);
   if (insPaid === null && ins > 0) { const d2 = clone(); d2.overrides = { ...(d2.overrides || {}), insurance: 0.01 }; const most = saved(d2);
     if (most > 0.5) out.push({ id: 'insurance', kind: 'insurance', save: most, upTo: true, title: `Insurance is estimated at 1% (${cur} ${ins.toFixed(2)})`, detail: `No insurance is declared, so Customs' 1% of the C&F value is charged. If the forwarder or shipper paid a premium, declare that figure instead (with its proof). Saves up to the amount shown, if far less was paid.`, apply: { fix: { path: 'overrides.insurance', label: `Insurance actually paid (${cur})` } }, accept: 'Enter the premium paid' }); }
   // a concession this importer has used before, where this entry has none

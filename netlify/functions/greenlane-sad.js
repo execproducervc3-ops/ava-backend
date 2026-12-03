@@ -172,14 +172,16 @@ function renderA(node, depth = 0) {
 const r2 = (x) => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
 const CUR_NAMES = { USD: 'US Dollar', XCD: 'Eastern Caribbean Dollar', GBP: 'Pound Sterling', EUR: 'Euro', CAD: 'Canadian Dollar', TTD: 'Trinidad and Tobago Dollar', BBD: 'Barbados Dollar', JMD: 'Jamaican Dollar', CNY: 'Yuan Renminbi' };
 // money segment: amount in national currency (EC$), in the invoice currency, code, name, rate
-function moneyA(tag, foreign, e, national) {
-  const rate = Number(e.exchangeRate) || 0, f = Number(foreign) || 0;
+function moneyA(tag, foreign, e, national, cur) {
+  // cur: the cost's own currency and rate, where it isn't the invoice's (freight in US$, insurance in EC$)
+  const code = (cur && cur.code) || e.currency, rate = (cur && cur.rate) || Number(e.exchangeRate) || 0, f = Number(foreign) || 0;
   const nat = national !== undefined ? Number(national) || 0 : r2(f * rate);
   // a cost line with nothing on it is written the way ASYCUDA exports it: no currency, rate 0
   if (!nat && !f && !/Invoice/.test(tag)) return G(tag, [N('Amount_national_currency', 0, 2), N('Amount_foreign_currency', 0, 2), S('Currency_code'), S('Currency_name', 'No foreign currency'), N('Currency_rate', 0)]);
   return G(tag, [N('Amount_national_currency', nat, 2), N('Amount_foreign_currency', national !== undefined && rate ? r2(nat / rate) : f, 2),
-    S('Currency_code', e.currency), S('Currency_name', CUR_NAMES[e.currency]), N('Currency_rate', rate || undefined)]);
+    S('Currency_code', code), S('Currency_name', code === 'XCD' ? 'No foreign currency' : CUR_NAMES[code]), N('Currency_rate', rate || undefined)]);
 }
+const curOf = (c, k) => (c && c.currency && c.rate && c.rate[k] ? { code: c.currency[k], rate: c.rate[k] } : undefined);
 const taxLine = () => G('Taxation_line', [S('Duty_tax_code'), N('Duty_tax_Base'), N('Duty_tax_rate'), N('Duty_tax_amount'), S('Duty_tax_MP'), S('Duty_tax_Type_of_calculation')]);
 
 function generalA(e) {
@@ -248,11 +250,7 @@ function generalA(e) {
       N('Total_cost', rate ? r2(costsF * rate) : undefined, 2),
       N('Total_CIF', rate ? r2((e.invoiceTotal + costsF) * rate) : undefined, 2),
       moneyA('Gs_Invoice', e.invoiceTotal, e),
-      moneyA('Gs_external_freight', c.externalFreight, e),
-      moneyA('Gs_internal_freight', c.internalFreight, e),
-      moneyA('Gs_insurance', c.insurance, e),
-      moneyA('Gs_other_cost', c.otherCost, e),
-      moneyA('Gs_deduction', c.deduction, e),
+      ...['externalFreight', 'internalFreight', 'insurance', 'otherCost', 'deduction'].map((k) => moneyA({ externalFreight: 'Gs_external_freight', internalFreight: 'Gs_internal_freight', insurance: 'Gs_insurance', otherCost: 'Gs_other_cost', deduction: 'Gs_deduction' }[k], c[k], e, undefined, curOf(c, k))),
       G('Total', [N('Total_invoice', e.invoiceTotal, 2), N('Total_weight', gross, 2)]),
     ]),
   ];
@@ -289,11 +287,11 @@ function itemA(e, it) {
       N('Total_CIF_itm', a.customsValue, 2), N('Rate_of_adjustement', it.adjustment ?? 1), N('Statistical_value', a.customsValue, 2),
       N('Alpha_coeficient_of_apportionment', e.invoiceTotal ? Number((it.price / e.invoiceTotal).toFixed(14)) : undefined),   // full precision, as ASYCUDA writes it
       moneyA('Item_Invoice', it.price, e),
-      moneyA('item_external_freight', undefined, e, k.externalFreight || 0),
-      moneyA('item_internal_freight', undefined, e, k.internalFreight || 0),
-      moneyA('item_insurance', undefined, e, k.insurance || 0),
-      moneyA('item_other_cost', undefined, e, k.otherCost || 0),
-      moneyA('item_deduction', undefined, e, k.deduction || 0),
+      moneyA('item_external_freight', undefined, e, k.externalFreight || 0, curOf(e.costs, 'externalFreight')),
+      moneyA('item_internal_freight', undefined, e, k.internalFreight || 0, curOf(e.costs, 'internalFreight')),
+      moneyA('item_insurance', undefined, e, k.insurance || 0, curOf(e.costs, 'insurance')),
+      moneyA('item_other_cost', undefined, e, k.otherCost || 0, curOf(e.costs, 'otherCost')),
+      moneyA('item_deduction', undefined, e, k.deduction || 0, curOf(e.costs, 'deduction')),
       G('Market_valuer', [N('Rate'), S('Currency_code'), N('Currency_amount'), S('Basis_description'), N('Basis_amount')]),
     ]),
   ]);
@@ -307,8 +305,9 @@ function buildSadXml(entry, layout) {
     const body = [...generalA(e), ...e.items.map((it) => itemA(e, it)), { tag: 'Vehicle_List', empty: true }];
     return { xml: `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n${renderA({ tag: 'ASYCUDA', children: body })}\n`, assessment: assessed, layout: 'asycuda' };
   }
+  const rk = (k) => (c.rate && c.rate[k]) || e.exchangeRate;
   e._valueDetails = ['externalFreight', 'internalFreight', 'insurance', 'otherCost']
-    .reduce((s, k) => s + (c[k] || 0), 0) * e.exchangeRate - (c.deduction || 0) * e.exchangeRate;
+    .reduce((s, k) => s + (c[k] || 0) * rk(k), 0) - (c.deduction || 0) * rk('deduction');
   const items = e.items.map((it, i) => item(e, it, i + 1));
   const body = [...general(e), ...(LAYOUT.ITEMS_WRAPPER ? [el(LAYOUT.ITEMS_WRAPPER, items)] : items)].filter(Boolean);
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n${render({ tag: LAYOUT.ROOT, children: body })}\n`;

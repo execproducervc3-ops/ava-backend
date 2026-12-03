@@ -605,7 +605,8 @@ function renderReview() {
       + field(d.overrides, 'insurance', 'Insurance set by broker (if none shown)', 'overrides.insurance', 'number');
   } else $('#chg').innerHTML = [field(c, 'external_freight', 'Freight to St Vincent', 'invoice.charges.external_freight', 'number'), field(c, 'internal_freight', 'Inland freight (abroad)', 'invoice.charges.internal_freight', 'number'),
     field(c, 'insurance', 'Insurance', 'invoice.charges.insurance', 'number'), field(c, 'other', c.other_label || 'Other costs', 'invoice.charges.other', 'number'),
-    field(d.overrides, 'insurance', 'Insurance set by broker (if none shown)', 'overrides.insurance', 'number')].join('');
+    field(d.overrides, 'insurance', 'Insurance set by broker (if none shown)', 'overrides.insurance', 'number'),
+    field(d.costCurrency || {}, 'external_freight', 'Freight currency (if not the invoice\'s, e.g. USD)', 'costCurrency.external_freight')].join('');
   renderLines();
   $('#permits').innerHTML = (d.permits || []).length ? '<h3 style="font-size:14px;margin:16px 0 6px">Permits</h3>' + d.permits.map(p => `<div class="msg ok"><b>${p.type || 'Permit'} ${p.number || ''}</b> · ${p.authority || ''} · valid ${p.issued || '?'} to ${p.expires || '?'}${(p.requires || []).length ? '<br>Requires: ' + p.requires.join('; ') : ''}</div>`).join('') : '';
   $('#review').querySelectorAll('[data-p]').forEach(el => el.onchange = () => { set(el.dataset.p, el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value); refresh(); });
@@ -829,8 +830,10 @@ function sadWire() {
 }
 function renderSadVal() {
   const p = S.prep || {}, d = S.draft, c = (d.invoice || {}).charges || {}, f2 = x => x == null || isNaN(x) ? '' : Number(x).toFixed(2), a = p.assessment;
-  $('#sadForm').innerHTML = `<div id="sadVal" style="grid-column:1/-1"><b>Valuation note (general)</b><table style="width:100%;margin-top:6px"><tr><th style="text-align:left">Amount</th><th>Invoice currency</th><th>Exchange rate</th><th>EC$</th></tr>
-    ${[['Invoice value', (d.invoice.lines || []).reduce((s2, x) => s2 + (Number(x.amount) || 0), 0)], ['External freight', c.external_freight], ['Internal freight', c.internal_freight], ['Insurance', (d.overrides || {}).insurance ?? c.insurance], ['Other costs', c.other], ['Deductions', c.discount]].map(([n, v]) => `<tr><td>${n}</td><td style="text-align:right">${f2(v || 0)}</td><td style="text-align:right">${f2(d.exchangeRate)}</td><td style="text-align:right">${f2((v || 0) * (Number(d.exchangeRate) || 0))}</td></tr>`).join('')}
+  $('#sadForm').innerHTML = `<div id="sadVal" style="grid-column:1/-1"><b>Valuation note (general)</b><table style="width:100%;margin-top:6px"><tr><th style="text-align:left">Amount</th><th>In its currency</th><th>Exchange rate</th><th>EC$</th></tr>
+    ${(() => { const K = p.costs || {}, cu = K.currency || {}, ra = K.rate || {}, ic = (d.invoice.currency || '').toUpperCase();
+      return [['Invoice value', (d.invoice.lines || []).reduce((s2, x) => s2 + (Number(x.amount) || 0), 0), ic, Number(d.exchangeRate) || 0], ['External freight', K.externalFreight, cu.externalFreight, ra.externalFreight], ['Internal freight', K.internalFreight, cu.internalFreight, ra.internalFreight], ['Insurance', K.insurance, cu.insurance, ra.insurance], ['Other costs', K.otherCost, cu.otherCost, ra.otherCost], ['Deductions', K.deduction, cu.deduction, ra.deduction]]
+        .map(([n, v, cc, rr]) => `<tr><td>${n}</td><td style="text-align:right">${f2(v || 0)} ${esc2(v ? (cc === 'XCD' ? 'EC$' : cc || ic) : '')}</td><td style="text-align:right">${v ? f2(rr) : ''}</td><td style="text-align:right">${f2((v || 0) * (rr || 0))}</td></tr>`).join(''); })()}
     <tr><td><b>CIF value</b></td><td></td><td></td><td style="text-align:right"><b>${a ? f2(a.items.reduce((s2, x) => s2 + x.assessment.customsValue, 0)) : ''}</b></td></tr></table>
     <p class="muted">Edit the charges under "Invoice and broker" on the entry page; Green Lane spreads them over the items by value, as ASYCUDA does.</p></div>`;
   $('#sadTabs').innerHTML = [['sad', 'S.A.D.'], ['val', 'Val. Note'], ['att', 'Att. Doc.']].map(([k, n]) => `<button data-st="${k}" class="${SADTAB === k ? 'on' : ''}">${n}</button>`).join('');
@@ -892,7 +895,7 @@ $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $(
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
 // Valuation worksheet in the layout brokers keep: general valuation note, then each item with its value and taxes
 function worksheetHtml(d, p) {
-  const a = p.assessment, c = p.costs || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {}, R = Number(d.exchangeRate) || 1, cur = inv.currency || '';
+  const a = p.assessment, c = (p.costs || {}).inInvoice || p.costs || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {}, R = Number(d.exchangeRate) || 1, cur = inv.currency || '';
   const f2 = x => (Number(x) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), e = esc2;
   const hs = it => `${it.hs.slice(0, 4)}.${it.hs.slice(4, 6)}.${it.hs.slice(6, 8)}.${it.hsPrecision || '000'}`;
   const cost = a.items.reduce((s2, it) => s2 + it.price, 0), oc = (c.internalFreight || 0) + (c.otherCost || 0) - (c.deduction || 0), fob = cost + oc, cf = fob + (c.externalFreight || 0), cif = cf + (c.insurance || 0);

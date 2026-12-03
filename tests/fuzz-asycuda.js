@@ -112,7 +112,7 @@ for (let k = 0; k < N; k++) {
     const due = r2(a.items.reduce((s, it) => s + it.assessment.total, 0)); if (Math.abs(due - a.totalDue) > 0.02) fail('items do not add to total due', k, `${due} vs ${a.totalDue}`);
     const ins = r2(a.items.reduce((s, it) => s + it.assessment.costsXCD.insurance, 0));
     if (insPaid) { stat.insPaid++; if (Math.abs(ins - r2(insPaid * rate)) > 0.01 * a.items.length + 0.01) fail('insurance paid not used', k, `${ins} vs ${r2(insPaid * rate)}`); }
-    else { const want = Math.floor(r2(lines.reduce((s, l) => s + l.amount, 0) + freight) + 1e-9) / 100; if (Math.abs(ins - r2(want * rate)) > 0.01 * a.items.length + 0.01) fail('insurance not 1% of C&F cut to the cent', k, `${ins} vs ${r2(want * rate)}`); }
+    else { const want = Math.floor(r2(r2(lines.reduce((s, l) => s + l.amount, 0) + freight) * rate) + 1e-9) / 100; if (Math.abs(ins - want) > 0.01 * a.items.length + 0.01) /* ASYCUDA records it in EC$ */ fail('insurance not 1% of the C&F value in EC$ cut to the cent', k, `${ins} vs ${want}`); }
 
     // --- per-line procedures: relief only on that line, only on the taxes its code relieves; payable + relieved = full
     if (chance(0.35)) {

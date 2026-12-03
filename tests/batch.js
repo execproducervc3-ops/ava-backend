@@ -34,7 +34,7 @@ const settle = d => { let p = gl.prepare(d); for (const c of p.checks) if (c.lev
   const d = sample(), p = settle(d);
   const vals = gl.foldParts(d).invoice.lines.map(l => l.amount), sheet = [47.15, 131.06, 100.57, 355.37, 728.57, 323.06];
   ok('item values match the broker worksheet', vals.every((v, i) => Math.abs(v - sheet[i]) < 0.005), vals.join(' '));
-  ok('waybill freight used, invoice extras not counted twice', p.costs.externalFreight === 1220 && Math.abs(p.costs.insurance - 29.05) < 0.005, JSON.stringify(p.costs));
+  ok('waybill freight used, invoice extras not counted twice', p.costs.externalFreight === 1220 && Math.abs(p.costs.inInvoice.insurance - 29.05) < 0.02 && p.costs.currency.insurance === 'XCD', JSON.stringify(p.costs));
   ok('C&F as the worksheet (2,905.78)', Math.abs(vals.reduce((s, v) => s + v, 0) + 1220 - 2905.78) < 0.01);
   ok('no stops on the sample', p.ready && p.stops === 0, p.checks.filter(c => c.level === 'stop').map(c => c.msg).join(' | '));
   ok('one IV05 per invoice in the XML', /FAK 12200[\s\S]*DOCK644/.test(p.xml) && (p.xml.match(/<Attached_document_code>IV05</g) || []).length === 2);
