@@ -58,6 +58,16 @@ const L = (desc, amount, origin) => ({ description: desc, quantity: 1, unit: 'EA
   ok('a concession this importer used before is pointed out', r.items.some(x => x.kind === 'concession' && /4000 211/.test(x.title) && x.apply.go === 'procedure'));
   const r0 = await call('savings', { draft: base([L('Claw hammer', 216, 'CN')], [{ code: '82052000000' }], { d: { procedure: { cpc: '4000', add: '211' } } }) });
   ok('not pointed out when the entry already has a procedure', !r0.items.some(x => x.kind === 'concession'));
+  // a line that names several kinds of goods
+  d = base([L('Kitchen pots, knives and plastic containers', 300, 'CN')], [{ code: '73239310000', alternative: '82119290000', alt_reason: 'Knives' }]);
+  s = gl.savings(d); o = s.items.find(x => x.kind === 'mixed');
+  ok('several kinds of goods on one line: split suggested, with the parts named', o && o.apply.split === 0 && o.apply.parts.length === 3 && /price of each kind/.test(o.needs));
+  ok('...and not "move the whole line to the knives line"', !s.items.some(x => x.kind === 'alternative'));
+  ok('...and its "up to" figure is not counted in the total', s.total === 0 && o.save > 0);
+  ok('"assorted" goods: split suggested', gl.savings(base([L('Assorted hardware', 300, 'CN')], [{ code: '82052000000' }])).items.some(x => x.kind === 'mixed'));
+  ok('a retail set: no split (a set goes under one line)', !gl.savings(base([L('5-piece knife set', 300, 'CN')], [{ code: '82119100000' }])).items.some(x => x.kind === 'mixed'));
+  ok('one kind of goods: no split', !gl.savings(base([L('Claw hammer', 300, 'CN')], [{ code: '82052000000' }])).items.some(x => x.kind === 'mixed'));
+  ok('a line already split: not suggested again', !gl.savings(base([{ ...L('knives and forks', 70, 'CN'), split_from: 'Kitchen pots, knives and forks' }], [{ code: '82119100000' }])).items.some(x => x.kind === 'mixed'));
   ok('an unfinished entry gives no savings, without error', gl.savings(base([L('x', 1, 'TT')], [])).items.length === 0);
   console.log(out.join('\n')); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

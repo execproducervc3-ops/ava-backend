@@ -772,7 +772,22 @@ function savings(d) {
         detail: `${l.description}: ${it.alternative} (${A.desc}, ${A.duty}% duty) instead of ${it.code} (${T.desc}, ${T.duty}%). Why both may fit: ${it.alt_reason || 'the classification found it a reasonable reading of the tariff'}. Use it only if the goods truly fit its description: the reason is kept with the entry.`,
         apply: { set: [[`items.${i}.code`, it.alternative], [`items.${i}.source`, 'broker'], [`items.${i}.reason`, `Lower-duty line chosen by the broker. ${it.alt_reason || ''}`.trim()]] }, accept: `Use ${it.alternative}: the goods fit it`, needsReason: true }); }
   });
-  // valuation: an invoice total below its lines and charges usually means a discount that isn't in the value yet
+  // a line that names several kinds of goods ("assorted…", "pots, knives and containers") under one tariff line: if they aren't a
+  // retail set, each kind is classified on its own, and any at a lower rate pay less. Only where the line carries duty.
+  const RETAIL_SET = /\b(gift set|set in (a )?(box|case|tin)|presentation (box|case|set)|\d+\s*-?\s*(pc|pcs|piece)s?\s+set|retail set|starter set)\b/i;
+  const MIXED = /\b(assorted|various|mixed|miscellaneous|misc|lot of|bundle|combo|kit)\b/i;
+  L.forEach((l, i) => {
+    const it = (d.items || [])[i] || {}, T = line(it.code), desc = String(l.description || ''); if (!T || !(T.duty > 0) || RETAIL_SET.test(desc) || l.split_from) return;
+    const parts = desc.split(/\s*(?:,|;|\+|&|\band\b|\bw\/|\bwith\b|\bplus\b)\s*/i).map(x => x.trim()).filter(x => /[a-z]{3,}/i.test(x));
+    const listed = parts.length >= 2 && new Set(parts.map(x => x.toLowerCase().replace(/[^a-z]/g, '').slice(0, 5))).size >= 2;
+    if (!listed && !MIXED.test(desc)) return;
+    const A = it.alternative && line(it.alternative); let sv = null;
+    if (A && A.duty < T.duty && it.alternative.slice(0, 4) !== it.code.slice(0, 4)) { const d2 = clone(); d2.items[i] = { ...d2.items[i], code: it.alternative }; sv = saved(d2); }
+    out.push({ id: 'mixed' + i, kind: 'mixed', line: i, save: sv && sv > 0 ? sv : null, upTo: true, notInTotal: true, title: `Line ${i + 1} may be several kinds of goods`,
+      detail: `"${desc.slice(0, 90)}" is entered as one line under ${it.code} (${T.duty}% duty). If these goods aren't a set packed and sold together, each kind is classified on its own, and any at a lower rate pay less.${A && sv > 0 ? ` For example ${it.alternative} (${A.desc}) is ${A.duty}%.` : ''} Ask the supplier or the packing list for the price of each kind, then split the line.`,
+      needs: 'the price of each kind of goods', apply: { split: i, parts: listed ? parts.slice(0, 6) : [] }, accept: 'Split this line' });
+  });
+
   const inv = d.invoice || {}, ch = inv.charges || {}, sum = L.reduce((s, l) => s + (num(l.amount) || 0), 0) + ['external_freight', 'internal_freight', 'insurance', 'other'].reduce((s, k) => s + (num(ch[k]) || 0), 0) - Math.abs(num(ch.discount) || 0);
   if (!(inv.parts || []).length && num(inv.total) > 0 && sum - num(inv.total) > 0.05) { const gap = r2(sum - num(inv.total)), d2 = clone(); d2.invoice.charges = { ...(d2.invoice.charges || {}), discount: r2(Math.abs(num(ch.discount) || 0) + gap) }; const sv = saved(d2);
     if (sv > 0) out.push({ id: 'discount', kind: 'discount', save: sv, title: `Invoice total is ${cur} ${gap.toFixed(2)} less than its lines and charges`, detail: `The invoice total (${cur} ${num(inv.total).toFixed(2)}) is below its lines and charges (${cur} ${r2(sum).toFixed(2)}). If that difference is a discount the importer actually got, it comes off the customs value.`, apply: { set: [['invoice.charges.discount', r2(Math.abs(num(ch.discount) || 0) + gap)]] }, accept: 'It is a discount: deduct it' }); }
@@ -782,8 +797,10 @@ function savings(d) {
     if (most > 0.5) out.push({ id: 'insurance', kind: 'insurance', save: most, upTo: true, title: `Insurance is estimated at 1% (${cur} ${ins.toFixed(2)})`, detail: `No insurance is declared, so Customs' 1% of the C&F value is charged. If the forwarder or shipper paid a premium, declare that figure instead (with its proof). Saves up to the amount shown, if far less was paid.`, apply: { fix: { path: 'overrides.insurance', label: `Insurance actually paid (${cur})` } }, accept: 'Enter the premium paid' }); }
   // a concession this importer has used before, where this entry has none
   if (d._remembered && d._remembered.code && !(d.procedure || {}).cpc) out.push({ id: 'concession', kind: 'concession', save: null, title: `${(inv.buyer || {}).name || 'This importer'} used procedure ${d._remembered.code} before`, detail: `A previous entry for this importer went under ${d._remembered.code}${d._remembered.ref ? ` (approval ${d._remembered.ref})` : ''}. If the approval covers these goods, it relieves duty on this entry too.`, apply: { go: 'procedure' }, accept: 'Go to procedure' });
-  const items = out.filter(x => !done.has(x.id)).sort((a, b) => (b.save || 0) - (a.save || 0));
-  return { items, total: r2(items.reduce((s, x) => s + (x.save || 0), 0)), totalDue: due, claimed: (d.savings || []).filter(x => x.status === 'claimed'), ready: true };
+  // where a line looks like several kinds of goods, moving the whole line to another heading isn't the answer: splitting it is
+  const mixedLines = new Set(out.filter(x => x.kind === 'mixed').map(x => x.line));
+  const items = out.filter(x => !done.has(x.id) && !(x.kind === 'alternative' && mixedLines.has(x.line) && String(((d.items || [])[x.line] || {}).alternative || '').slice(0, 4) !== String(((d.items || [])[x.line] || {}).code || '').slice(0, 4))).sort((a, b) => (b.save || 0) - (a.save || 0));
+  return { items, total: r2(items.filter(x => !x.notInTotal).reduce((s, x) => s + (x.save || 0), 0)), totalDue: due, claimed: (d.savings || []).filter(x => x.status === 'claimed'), ready: true };
 }
 // What was sent to ASYCUDA, kept so a Customs query can be answered: the figures per item, and the file itself.
 function snapshotOf(d, p) {

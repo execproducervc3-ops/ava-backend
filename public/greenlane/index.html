@@ -773,6 +773,7 @@ async function renderSavings() {
   box.querySelectorAll('[data-svok]').forEach(b => b.onclick = () => { const x = SAVE.items[+b.dataset.svok], a = x.apply;
     if (x.needsReason) { const why = (box.querySelector(`[data-svwhy="${b.dataset.svok}"]`) || {}).value; if (!why || why.trim().length < 8) { alert('Say briefly why the goods fit this line: it is kept with the entry in case Customs asks.'); return; } x.reason = why.trim(); }
     if (a.fix) { const v = Number((box.querySelector(`[data-svfix="${b.dataset.svok}"]`) || {}).value); if (!(v > 0)) { alert('Enter the premium actually paid.'); return; } set(a.fix.path, v); }
+    if (a.split !== undefined) { splitForm(b.closest('.msg'), x); return; }
     if (a.go) { const el = $('#proc'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (a.ack) (S.draft.acks = S.draft.acks || {})[a.ack] = true;
     for (const [p, v] of a.set || []) set(p, v);
@@ -783,6 +784,38 @@ async function renderSavings() {
   const u = document.getElementById('svUndo'); if (u) u.onclick = ev => { ev.preventDefault(); const c = (S.draft.savings || []).filter(x => x.status === 'claimed').pop(); if (!c) return;
     alert(`To undo "${c.title}", change it back where it was made (the tariff line, the certificate tick in the checks, or the charges). It is taken off the claimed list now.`);
     S.draft.savings = S.draft.savings.filter(x => x !== c); refresh(); };
+}
+// split one invoice line into several (each kind of goods with its own price); the tariff lines are then suggested for each part
+function splitForm(card, x) {
+  const i = x.apply.split, l = S.draft.invoice.lines[i], cur = S.draft.invoice.currency || '';
+  const names = x.apply.parts && x.apply.parts.length ? x.apply.parts : ['', ''];
+  card.innerHTML = `<b>Split line ${i + 1}: ${esc2(l.description)}</b> (${cur} ${Number(l.amount).toFixed(2)})
+    <div class="muted" style="margin:4px 0 8px">One row per kind of goods, with its price from the supplier or the packing list. The prices must add up to ${cur} ${Number(l.amount).toFixed(2)}.</div>
+    <div id="spRows">${names.map(n => spRow(n)).join('')}</div>
+    <div class="row" style="margin-top:6px;gap:8px"><button class="btn sec sm" id="spAdd">Add a row</button><span id="spSum" class="muted"></span><span class="sp"></span><button class="btn sm" id="spGo">Split the line</button><button class="btn sec sm" id="spX">Cancel</button></div>`;
+  const sum = () => { const v = [...card.querySelectorAll('[data-spa]')].reduce((s2, e) => s2 + (Number(e.value) || 0), 0), left = Math.round((Number(l.amount) - v) * 100) / 100; card.querySelector('#spSum').textContent = left ? `${cur} ${left.toFixed(2)} still to share out` : 'Adds up'; return left; };
+  card.oninput = sum; sum();
+  card.querySelector('#spAdd').onclick = () => { card.querySelector('#spRows').insertAdjacentHTML('beforeend', spRow('')); sum(); };
+  card.querySelector('#spX').onclick = () => renderSavings();
+  card.querySelector('#spGo').onclick = () => {
+    const rows = [...card.querySelectorAll('.spr')].map(r => ({ description: r.querySelector('[data-spd]').value.trim(), amount: Number(r.querySelector('[data-spa]').value) || 0, quantity: Number(r.querySelector('[data-spq]').value) || null })).filter(r => r.description || r.amount);
+    if (rows.length < 2 || rows.some(r => !r.description || !(r.amount > 0))) return alert('Give each kind of goods a description and its price (at least two rows).');
+    if (Math.abs(sum()) > 0.01) return alert(`The prices must add up to ${cur} ${Number(l.amount).toFixed(2)}.`);
+    splitLine(i, rows); S.draft.savings = [...(S.draft.savings || []).filter(y => y.id !== x.id), { id: x.id, kind: 'mixed', line: i, title: x.title, save: null, basis: `Line split into ${rows.map(r => `${r.description} (${cur} ${r.amount.toFixed(2)})`).join(', ')}`, status: 'claimed', at: new Date().toISOString() }];
+    renderCls(); refresh(); $('#classify').scrollIntoView({ behavior: 'smooth' });
+    $('#clsState').textContent = (`Line ${i + 1} split into ${rows.length}: press "Suggest tariff lines" for the new lines.`); };
+}
+const spRow = n => `<div class="row spr" style="gap:6px;margin-top:4px"><input data-spd placeholder="Kind of goods" value="${esc2(n)}" style="flex:2;min-width:180px"><input data-spq type="number" step="any" placeholder="Quantity" style="max-width:110px"><input data-spa type="number" step="any" placeholder="Price" style="max-width:130px"></div>`;
+function splitLine(i, rows) {
+  const d = S.draft, L0 = d.invoice.lines, l = L0[i], n = rows.length, tot = Number(l.amount) || 1;
+  const newL = rows.map(r => ({ ...l, description: r.description, amount: r.amount, quantity: r.quantity || l.quantity, unit_price: r.quantity ? Math.round(r.amount / r.quantity * 100) / 100 : null,
+    net_kg: l.net_kg != null ? Math.round(l.net_kg * r.amount / tot * 1000) / 1000 : l.net_kg, split_from: l.description }));
+  L0.splice(i, 1, ...newL);
+  if ((d.items || []).length) d.items.splice(i, 1, ...rows.map(() => ({ code: null, confidence: 0, reason: 'Split from one line: press "Suggest tariff lines"', source: 'suggested' })));
+  // checks and choices tied to line numbers after this one move down with their lines
+  const sh = k => { const m = String(k).match(/^([A-Za-z_]+)(\d+)$/); return m && +m[2] > i ? m[1] + (+m[2] + n - 1) : m && +m[2] === i ? null : k; };
+  d.acks = Object.fromEntries(Object.entries(d.acks || {}).map(([k, v]) => [sh(k), v]).filter(([k]) => k));
+  (d.savings || []).forEach(x => { if (x.line > i) x.line += n - 1; });
 }
 // ---------- sent to ASYCUDA, and Customs queries
 // Every download keeps a copy of what was declared. When Customs rejects or queries an entry that ASYCUDA accepted, the broker records
