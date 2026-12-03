@@ -473,7 +473,7 @@ $('#pwCancel').onclick = () => { $('#pwBox').classList.add('hide'); show('new');
 $('#tPw').onclick = () => pwForm(false);
 $('#tOut').onclick = async () => {
   const q = offQueue(), n = Object.keys(q.entries).length;
-  if (n && !confirm(`${n} entr${n === 1 ? 'y was' : 'ies were'} saved while offline and ${n === 1 ? "hasn't" : "haven't"} synced yet. Signing out deletes ${n === 1 ? 'it' : 'them'} from this computer. Sign out anyway?`)) return;
+  if (n && !await ask(`${n} entr${n === 1 ? 'y was' : 'ies were'} saved while offline and ${n === 1 ? "hasn't" : "haven't"} synced yet. Signing out deletes ${n === 1 ? 'it' : 'them'} from this computer. Sign out anyway?`)) return;
   if (n) { await offSync(); }
   for (const k of ['lic', 'cache', 'queue', 'seen']) offLS.del(k);
   try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
@@ -528,7 +528,7 @@ $('#zoom').onclick = () => $('#zoom').style.display = 'none';
 $('#resetEntry').onclick = async () => {
   const h = S.batch && B && B.id === S.batch.id ? B.houses.find(x => x.key === S.batch.key) : null;
   if (!S.draft && !S.photos.length && !S.id) { $('#readState').textContent = 'Nothing to reset yet.'; return; }
-  if (!confirm(`Reset this entry?\n\nIts documents and everything read from them (invoice, lines, tariff codes, checks you confirmed) are cleared, in Green Lane too.${h ? `\nThe waybill ${h.bol_reference} stays in the batch and goes back to "Needs invoice".` : ''}\nThis can't be undone.`)) return;
+  if (!await ask(`Reset this entry?\n\nIts documents and everything read from them (invoice, lines, tariff codes, checks you confirmed) are cleared, in Green Lane too.${h ? `\nThe waybill ${h.bol_reference} stays in the batch and goes back to "Needs invoice".` : ''}\nThis can't be undone.`, 'Reset entry')) return;
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
   const id = S.id, batch = S.batch;
   try {
@@ -542,7 +542,7 @@ $('#resetEntry').onclick = async () => {
   $('#readState').textContent = h ? `Reset. Add ${h.consignee || 'the customer'}'s invoice, then Read documents.` : 'Reset. Add the documents, then Read documents.';
   batchBar(); if (h) drawBatch();
 };
-$('#reset').onclick = () => { if (!confirm('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
+$('#reset').onclick = async () => { if (!await ask('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
 
 // what was read, as an entry's draft (prefill: the waybill's manifest details, for an entry in a batch)
 const READ_NOISE = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
@@ -563,15 +563,22 @@ function withOthers(d, key) {
   if (!d || !B || !key || !B.houses.some(h => h.key === key)) return d;
   return { ...d, _others: B.houses.filter(h => h.key !== key).map(h => ({ bol: h.bol_reference, consignee: h.consignee || '', code: h.consignee_code || '', account: h.account || '' })) };
 }
+// Green Lane's own OK / Cancel box, in place of the browser's confirm(): a browser can switch those off for a page
+// ("prevent this page from creating more dialogs"), and then the button seems to do nothing. First line is the title.
+function ask(text, yes = 'OK', no = 'Cancel') {
+  const [title, ...rest] = String(text).split('\n');
+  return askChoice(title, rest.filter(x => x.trim()).map(x => `<p>${esc2(x)}</p>`).join(''), yes, no, { plain: true });
+}
 // A choice the broker has to make before going on (two buttons, no browser OK/Cancel)
-function askChoice(title, html, goLabel, stopLabel) {
+function askChoice(title, html, goLabel, stopLabel, opt = {}) {
   return new Promise(res => {
     const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
-    box.innerHTML = `<div class="card" style="max-width:560px;margin:0;box-shadow:0 10px 40px rgba(0,0,0,.25)"><h2 style="color:var(--red)">${esc2(title)}</h2><div>${html}</div>
+    box.innerHTML = `<div class="card" style="max-width:560px;margin:0;box-shadow:0 10px 40px rgba(0,0,0,.25)"><h2 style="${opt.plain ? '' : 'color:var(--red)'}">${esc2(title)}</h2><div>${html}</div>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="chStop">${esc2(stopLabel)}</button><button class="btn" id="chGo">${esc2(goLabel)}</button></div></div>`;
     document.body.appendChild(box);
     const done = v => { box.remove(); res(v); };
     box.querySelector('#chGo').onclick = () => done(true); box.querySelector('#chStop').onclick = () => done(false);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') done(false); }); setTimeout(() => box.querySelector('#chGo').focus(), 0);
   });
 }
 $('#read').onclick = async () => {
@@ -836,9 +843,9 @@ function refresh() { clearTimeout(refT); refT = setTimeout(doPrep, 350); }
 // Edits go into the same draft as the rest of the page; Green Lane's checks and duty follow at once.
 let SADI = 0, SADTAB = 'sad';
 const sadOpen = () => !$('#sad').classList.contains('hide');
-function sadStart(blank) {
+async function sadStart(blank) {
   if (blank || !S.draft) {
-    if (S.draft && !confirm('Start a new entry, typed in box by box? Unsaved changes to this one are lost.')) return;
+    if (S.draft && !await ask('Start a new entry, typed in box by box? Unsaved changes to this one are lost.')) return;
     S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
     S.draft = draftFromReads([{ invoice: { number: '', currency: 'USD', incoterm: 'FOB', seller: { name: '', country: '' }, buyer: { name: '' }, charges: {}, lines: [{ description: '', quantity: 1, unit: 'EA', amount: 0, origin: '' }] }, transport: { kind: 'awb' } }]).draft;
     S.draft.items = [{ code: '', source: 'broker', confidence: 1 }]; S.draft._typed = true;
@@ -850,7 +857,7 @@ $('#sadOpen').onclick = () => sadStart(false);
 $('#sadNew').onclick = () => sadStart(true);
 $('#sadClose').onclick = () => { $('#sad').classList.add('hide'); document.body.style.overflow = ''; if (S.draft && S.draft.invoice) renderReview(); };
 $('#sadAdd').onclick = () => { const L = S.draft.invoice.lines; L.push({ description: '', quantity: 1, unit: 'EA', amount: 0, origin: (L[0] || {}).origin || '' }); S.draft.items = S.draft.items || []; S.draft.items[L.length - 1] = { code: '', source: 'broker', confidence: 1 }; SADI = L.length - 1; renderSad(); refresh(); };
-$('#sadDel').onclick = () => { const L = S.draft.invoice.lines; if (L.length < 2) return; if (!confirm(`Remove item ${SADI + 1}?`)) return; L.splice(SADI, 1); (S.draft.items || []).splice(SADI, 1); SADI = Math.max(0, SADI - 1); renderSad(); refresh(); };
+$('#sadDel').onclick = async () => { const L = S.draft.invoice.lines; if (L.length < 2) return; if (!await ask(`Remove item ${SADI + 1}?`)) return; L.splice(SADI, 1); (S.draft.items || []).splice(SADI, 1); SADI = Math.max(0, SADI - 1); renderSad(); refresh(); };
 function sadGet(path) { let o = S.draft; for (const k of path.split('.')) { if (o == null) return ''; o = o[k]; } return o ?? ''; }
 function renderSad() {
   if (!sadOpen() || !S.draft) return;
@@ -1027,7 +1034,7 @@ async function trialXml() {
     if (lay !== 'unctad') api('markSent', { id: S.id, draft: S.draft }).then(() => renderCustoms(true)).catch(() => {});
   } catch (e) { if (!TRIAL_MSG) alert(e.message); }
 }
-$('#dlXml').onclick = () => { if (S.prep.trialLocked) return trialXml(); if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
+$('#dlXml').onclick = async () => { if (S.prep.trialLocked) return trialXml(); if (S.prep.stops && !await ask(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 // printable pages: the broker's company and name at the top, laid out for paper (Print or save as PDF)
@@ -1177,7 +1184,7 @@ async function drawFolder() {
   if (h) { const ok = await folderDir(false); $('#folderTxt').innerHTML = `Filing a copy of every saved entry in <b>${esc2(h.name)}</b>, by importer and month.${ok ? '' : ' The browser will ask to allow it again the next time an entry is saved.'}`; }
 }
 $('#folderPick').onclick = async () => { try { const h = await window.showDirectoryPicker({ id: 'greenlane', mode: 'readwrite' }); FOLDER = h; await IDB.set('folder', h); drawFolder(); } catch (e) {} };
-$('#folderStop').onclick = async () => { if (!confirm('Stop filing copies in this folder? The files already there stay.')) return; FOLDER = null; await IDB.set('folder', null); drawFolder(); };
+$('#folderStop').onclick = async () => { if (!await ask('Stop filing copies in this folder? The files already there stay.')) return; FOLDER = null; await IDB.set('folder', null); drawFolder(); };
 $('#dlAll').onclick = async () => { if (S.draft && !S.prep) await doPrep(); const ef = entryFiles(); if (!ef) return; const a = document.createElement('a'); a.href = URL.createObjectURL(zip(ef.files.map(f => ({ ...f, name: `${ef.path.join('/')}/${f.name}` })))); a.download = `${entryBase(S.draft)}.zip`; a.click(); };
 
 // ---- opening files
@@ -1205,7 +1212,7 @@ async function openFiles(list) {
     const o = entries[0];
     // a Green Lane file of an entry this company still has: open the saved one, or the file as a copy
     if (o.id) { const cur = await api('get', null, '&id=' + o.id).catch(() => null);
-      if (cur && !cur.error && cur.draft) { if (confirm(`This entry is also saved in Green Lane, last saved ${localTime(cur.updated)}.\nThis file was saved ${localTime(o.savedAt) || 'at an unknown time'}${o.savedAt && cur.updated && new Date(o.savedAt) < new Date(cur.updated) ? ', so the one in Green Lane is newer' : o.savedAt && cur.updated && new Date(o.savedAt) > new Date(cur.updated) ? ', so this file is newer' : ''}.\n\nOK: open the one saved in Green Lane.\nCancel: open this file as a separate copy (Green Lane's stays as it is).`)) { openInEditor({ ...o, id: cur.id, draft: cur.draft, batch: cur.batch, documents: o.documents, notes: [['ok', 'Opened the entry saved in Green Lane']] }); }
+      if (cur && !cur.error && cur.draft) { if (await ask(`This entry is also saved in Green Lane, last saved ${localTime(cur.updated)}.\nThis file was saved ${localTime(o.savedAt) || 'at an unknown time'}${o.savedAt && cur.updated && new Date(o.savedAt) < new Date(cur.updated) ? ', so the one in Green Lane is newer' : o.savedAt && cur.updated && new Date(o.savedAt) > new Date(cur.updated) ? ', so this file is newer' : ''}.`, 'Open the one in Green Lane', 'Open this file as a copy')) { openInEditor({ ...o, id: cur.id, draft: cur.draft, batch: cur.batch, documents: o.documents, notes: [['ok', 'Opened the entry saved in Green Lane']] }); }
         else openInEditor({ ...o, id: null, batch: undefined, notes: [...(o.notes || []), ['check', 'Opened as a separate copy: Save entry keeps it as a new entry']] }); }
       else openInEditor({ ...o, id: null }); }
     else openInEditor(o);
@@ -1357,7 +1364,7 @@ async function renderCustoms(force) {
   const fig = document.getElementById('cuFig'); if (fig) fig.onclick = async () => { try { const r = await api('compareSent', { id: S.id, draft: S.draft }); showOverlay('Corrected figures for ASYCUDA', correctedHtml(r), `corrected-figures-${(S.draft.transport.number || S.draft.invoice.number || 'entry').replace(/\W+/g, '-')}.html`); } catch (e) { msg(e.message); } };
   const xm = document.getElementById('cuXml'); if (xm) xm.onclick = () => { if (!S.prep || !S.prep.ready) return msg('The entry has stops to resolve first.'); $('#dlXml').onclick(); };
   const done = how => async () => { if (!S.prep || !S.prep.ready || S.prep.stops) return msg('Resolve the stops first, so the corrected entry is on record.');
-    if (!confirm(how === 'amended' ? 'Mark this Customs query resolved: amended in ASYCUDA?' : 'Mark this Customs query resolved: the declaration was cancelled and the amended file lodged?')) return;
+    if (!await ask(how === 'amended' ? 'Mark this Customs query resolved: amended in ASYCUDA?' : 'Mark this Customs query resolved: the declaration was cancelled and the amended file lodged?')) return;
     try { await $('#save').onclick(); await api('customsResolve', { id: S.id, how }); setRow(how); await renderCustoms(true); } catch (e) { msg(e.message); } };
   const am = document.getElementById('cuAm'); if (am) am.onclick = done('amended');
   const re = document.getElementById('cuRe'); if (re) re.onclick = done('relodged');
@@ -1401,7 +1408,7 @@ let CUR = null;
 async function loadMem() {
   try { const r = await api('memList', {}); $('#memCount').textContent = r.rows.length + ' remembered';
     $('#memRows').innerHTML = r.rows.map((m, k) => `<tr><td>${m.description || ''}</td><td><span class="code">${m.code}</span><div class="muted">${m.desc || ''}</div></td><td>${m.source === 'customs' ? 'Customs' : 'Broker'}</td><td class="muted">${(m.answers || []).map(a => a.a).join('; ')}${m.note ? ' ' + m.note : ''}</td><td>${String(m.at || '').slice(0, 10)}</td><td><button class="btn sec sm" data-forget="${k}">Forget</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Nothing remembered yet.</td></tr>';
-    $('#memRows').querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => { const m = r.rows[+b.dataset.forget]; if (!confirm(`Forget ${m.code} for "${m.description}"?`)) return; b.disabled = true; await api('forget', { key: m.key }); loadMem(); });
+    $('#memRows').querySelectorAll('[data-forget]').forEach(b => b.onclick = async () => { const m = r.rows[+b.dataset.forget]; if (!await ask(`Forget ${m.code} for "${m.description}"?`)) return; b.disabled = true; await api('forget', { key: m.key }); loadMem(); });
   } catch (e) { $('#memRows').innerHTML = `<tr><td colspan="6">${e.message}</td></tr>`; }
 }
 $('#memRefresh').onclick = loadMem;
@@ -1416,7 +1423,7 @@ async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); dra
   if (s) $('#stats').textContent = `${s.entries} entries · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
   $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td>${e.waybill || ''}${e.batch ? `<div class="muted">${e.batch}</div>` : ''}</td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-estat="${e.id}" title="After lodging: status, lane, tariff lines Customs changed">Status</button> <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
   $('#rows').querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => { const row = r.entries.find(x => x.id === b.dataset.edel);
-    if (!confirm(`Delete the entry for ${row.importer || 'this importer'}${row.invoice ? ', invoice ' + row.invoice : ''}? This can't be undone.`)) return;
+    if (!await ask(`Delete the entry for ${row.importer || 'this importer'}${row.invoice ? ', invoice ' + row.invoice : ''}? This can't be undone.`, 'Delete')) return;
     try { await api('deleteEntry', { id: row.id }); b.closest('tr').remove(); if (S.id === row.id) S.id = null; } catch (e) { alert(e.message); } });
   // Open: straight into the entry; Status: the after-lodging panel (status, lane, Customs changes)
   $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { const e = await api('get', null, '&id=' + b.dataset.open); if (!e || !e.draft) return alert('Entry not found');
@@ -1488,7 +1495,7 @@ function drawBatch() {
   $('#bAll').checked = vis.length > 0 && vis.every(h => h.sel);
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
   $('#bHouses').querySelectorAll('[data-bok]').forEach(b => b.onclick = () => { B.houses[+b.dataset.bok].doubt = ''; drawBatch(); });
-  $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = () => { const h = B.houses[+b.dataset.bdel]; if (!confirm(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
+  $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => { const h = B.houses[+b.dataset.bdel]; if (!await ask(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
   $('#bHouses').querySelectorAll('[data-bsel]').forEach(b => b.onchange = () => { B.houses[+b.dataset.bsel].sel = b.checked; drawBatch(); });
   if (TRIAL) trialBar();
 }
@@ -1498,7 +1505,7 @@ $('#bAll').onchange = () => { if (!B) return; const terms = String($('#bFind').v
   B.houses.forEach(h => { if (!terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t))) h.sel = $('#bAll').checked; }); drawBatch(); };
 $('#bFind').oninput = () => drawBatch();
 $('#bFindX').onclick = () => { $('#bFind').value = ''; drawBatch(); };
-$('#bNew').onclick = () => { if (B && B.houses.length && !confirm('Start a new batch? Save this one first if you want to keep it.')) return; newBatch(); BPHOTOS = []; $('#bState').textContent = ''; drawBatch(); };
+$('#bNew').onclick = async () => { if (B && B.houses.length && !await ask(`Start a new batch?\n${B.id ? `The open batch${B.name ? ' (' + B.name + ')' : ''} stays under Saved batches.` : 'The open batch has not been saved: press Save batch first if you want to keep it.'}`, 'Start a new batch')) return; B = null; BPHOTOS = []; DROPS = []; $('#bReadMsgs').innerHTML = ''; $('#bDrops').innerHTML = ''; $('#bFind').value = ''; drawBatch(); $('#bState').textContent = 'New batch: load its manifest (XML, PDF, photos or spreadsheet) above.'; window.scrollTo(0, 0); };
 $('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () => $('#bPhotoFiles').click();
 $('#bXmlFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
 $('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
@@ -1513,7 +1520,7 @@ async function manifestParts(files) {
   for (const f of files) {
     if (f.mediaType === 'application/pdf') {
       const L = await pdfLib(), src = await L.PDFDocument.load(b64ToBytes(f.data), { ignoreEncryption: true }), n = src.getPageCount();
-      if (n > 100 && !confirm(`${f.name} has ${n} pages. Read all of them?`)) continue;
+      if (n > 100 && !await ask(`${f.name} has ${n} pages. Read all of them?`)) continue;
       for (let i = 0; i < n; i++) { const one = await L.PDFDocument.create(); const [pg] = await one.copyPages(src, [i]); one.addPage(pg);
         parts.push({ name: n > 1 ? `${f.name} p.${i + 1}` : f.name, mediaType: 'application/pdf', data: bytesToB64(await one.save()), page: i + 1, of: n }); }
     } else parts.push({ name: f.name, mediaType: f.mediaType, data: f.data });
@@ -1561,7 +1568,7 @@ async function loadBatches() {
   try { const r = await api('batchList', {});
     $('#bRows').innerHTML = r.batches.map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No batches yet.</td></tr>';
     $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } drawBatch(); });
-    $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { if (!confirm('Delete this batch? The entries made from it are kept under Entries.')) return; await api('batchDelete', { id: x.dataset.bdrop }); if (B && B.id === x.dataset.bdrop) B = null; drawBatch(); loadBatches(); });
+    $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { if (!await ask('Delete this batch? The entries made from it are kept under Entries.')) return; await api('batchDelete', { id: x.dataset.bdrop }); if (B && B.id === x.dataset.bdrop) B = null; drawBatch(); loadBatches(); });
   } catch (e) { $('#bRows').innerHTML = `<tr><td colspan="7">${esc2(e.message)}</td></tr>`; }
 }
 $('#bRefresh').onclick = loadBatches;
