@@ -35,7 +35,7 @@ const E = box.GreenLaneEngine;
   samples.push({ consigneeCode: 'C0001007', invoice: { number: 'A / B', currency: 'USD', incoterm: 'FOB', seller: { name: 'S', country: 'US' }, buyer: { name: 'B' }, charges: {}, parts: [{ number: 'A', charges: { internal_freight: 97.45 } }, { number: 'B', charges: { other: 34 } }],
     lines: [Lx('Bread', 1, 24.43, 'US', 321, 0), Lx('Cheese', 1, 52.11, 'DE', 200, 0), Lx('Bananas', 218, 654, 'CN', 240.54, 1), Lx('Beer 24 x 330ml', 10, 300, 'TT', 80, 1)] },
     transport: { kind: 'awb', number: 'BQN2503', from: 'Aguadilla', pieces: 5, gross_kg: 2000, freight: 1220 }, manifest: { manifest_ref: '2026 38', bol_reference: 'BQN2503', packages: 5, gross_kg: 2000, location_code: 'ARGYLE AIR CARGO SHED', bol_nature: '23' },
-    exchangeRate: 2.717, acks: {}, overrides: {}, items: ['19059090000', '04069000000', '08039011000', '22030010200'].map(code => ({ code })) });
+    exchangeRate: 2.717, acks: {}, overrides: {}, items: ['19059090000', '04069000900', '08039011000', '22030010200'].map(code => ({ code })) });
   const s2 = JSON.parse(JSON.stringify(samples[0])); Object.assign(s2.items[1], { cpc: '4300', nationalProcedure: 'A03', ref: 'R1' }); s2.procedure = {}; samples.push(s2);
   const s3 = JSON.parse(JSON.stringify(samples[0])); delete s3.invoice.parts; s3.invoice.lines.forEach(l => delete l.part); s3.invoice.charges = { external_freight: 50 }; s3.transport.freight = null; s3.invoice.currency = 'TTD'; s3.exchangeRate = 0.4313; samples.push(s3);
   for (const [i, d] of samples.entries()) {

@@ -26,7 +26,7 @@ const sample = () => ({ invoice: { number: 'FAK 12200 / DOCK644', currency: 'USD
   manifest: { manifest_ref: '2026 38', bol_reference: 'BQN2503', packages: 5, package_code: 'CT', gross_kg: 2000, location_code: 'ARGYLE AIR CARGO SHED', consignee_code: 'C0001007', bol_nature: '23', marks: 'COREAS TRADING INC SVG' },
   permits: [{ number: 'TEST-P1', type: 'Import permit', goods: [] }], documents: [{ type: 'certificate' }],
   exchangeRate: 2.717, acks: {}, overrides: {},
-  items: ['19059090000', '19059090000', '04069000000', '08081000000', '08039011000', '08045020000'].map(code => ({ code, source: 'broker', confidence: 1 })) });
+  items: ['19059090000', '19059090000', '04069000900', '08081000000', '08039011000', '08045020000'].map(code => ({ code, source: 'broker', confidence: 1 })) });
 const settle = d => { let p = gl.prepare(d); for (const c of p.checks) if (c.level === 'check' && c.ack) d.acks[c.id] = true; return gl.prepare(d); };
 
 (async () => {

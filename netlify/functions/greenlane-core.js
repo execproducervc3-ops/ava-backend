@@ -39,6 +39,15 @@ function exciseOf(code, rate, aw) {
   if (SPECIFIC_EXCISE.test(code) || (/^2402/.test(code) && rate < 1)) return { kind: 'per', rate, unit: /^22/.test(code) ? 'LTR' : null };
   return { kind: 'pct', rate };
 }
+// Lines that have more specific lines under them in the tariff (e.g. 2001.90.00.000 "Other:" beside 2001.90.10 and 2001.90.90):
+// only the specific lines can be declared, so the general one is never offered and is stopped if entered.
+let PARENTS = null;
+function parentsOf() {
+  if (PARENTS) return PARENTS; PARENTS = new Map(); const all = [...new Set([...Object.keys(tariff()), ...Object.keys(awLines())])];
+  for (const c of all) { const kids = [...(c.slice(6) === '00000' ? all.filter(x => x !== c && x.startsWith(c.slice(0, 6)) && x.slice(6, 8) !== '00') : []), ...(c.slice(8) === '000' ? all.filter(x => x !== c && x.startsWith(c.slice(0, 8)) && x.slice(8) !== '000') : [])];
+    if (kids.length) PARENTS.set(c, kids.sort()); }
+  return PARENTS;
+}
 function line(code) {
   const t = tariff()[code], aw = awLines()[code];
   if (!t && !aw) return null;
@@ -47,13 +56,18 @@ function line(code) {
   const ex = exciseOf(code, aw && aw.excise ? aw.excise.rate : b.excise, aw);
   const differs = seen && t && ((b.import_duty ?? 0) !== aw.duty || (b.vat ?? 16) !== aw.vat);
   return { code, desc: (aw && aw.desc) || b.desc || h.subheading || '', hs: [h.heading, h.subheading].filter(Boolean).join(' › '), duty, excise: ex ? ex.rate : null, exciseKind: ex ? ex.kind : null, exciseUnit: ex ? ex.unit : null,
-    surcharge: b.surcharge, csc: seen && aw.csc != null ? aw.csc : (b.csc ?? 6), vat, epa: b.epa, dbl: aw && aw.dbl ? aw.dbl.rate : (BOTTLE_LINE.test(code + ' ' + (b.desc || '')) ? 0.5 : null),
+    surcharge: b.surcharge, csc: seen && aw.csc != null ? aw.csc : (b.csc ?? 6), vat,
+    // an EPA rate above the general rate is a misread in the published tariff: never used
+    epa: b.epa != null && b.epa < duty ? b.epa : null,
+    // a duty rate no tariff line can have (e.g. 3000%) is a misread too: the broker gives ASYCUDA's rate
+    suspect: duty > 100 ? `the tariff data gives ${duty}% duty, which can't be right` : undefined,
+    subLines: parentsOf().get(code), dbl: aw && aw.dbl ? aw.dbl.rate : (BOTTLE_LINE.test(code + ' ' + (b.desc || '')) ? 0.5 : null),
     units: (aw && aw.units) || ['NMB'], fromAsycuda: !!seen, notInPdf: !t, pdfDuty: differs ? (b.import_duty ?? 0) : undefined, pdfVat: differs ? (b.vat ?? 16) : undefined };
 }
 // Bottle deposit levy (Environmental Levy Act Cap. 427: beer, stout, malt, ale, aerated drinks, juices, water in non-returnable
 // bottles or cans), EC$0.50 a container as ASYCUDA charges it: tariff lines that say bottles or cans, and beer (2203).
 const BOTTLE_LINE = /^2203|^22\d{9} .*bottles or cans/i;
-function linesUnder(hs6) { return [...new Set([...Object.keys(tariff()), ...Object.keys(awLines())])].filter(k => k.startsWith(hs6)).sort().map(line); }
+function linesUnder(hs6) { return [...new Set([...Object.keys(tariff()), ...Object.keys(awLines())])].filter(k => k.startsWith(hs6) && !parentsOf().has(k)).sort().map(line); }
 
 // ------------------------------------------------------------------ store (Netlify Blobs)
 // Strong consistency first; where Netlify can't serve it ("uncachedEdgeURL"), the normal store (catches up within a minute).
@@ -426,6 +440,11 @@ function checks(d) {
   const pk = pkgCode(t.packaging); if (t.packaging && pk === 'PK' && !/package|pkg|pcs/i.test(t.packaging)) add('check', `Package kind "${t.packaging}" isn't a standard name: entered as PK (package) — pick the right code`, { fix: { path: 'transport.packaging', label: 'Package kind or code, e.g. PX, CT, BX', text: true } });
   (d.items || []).forEach((it, i) => { if (it.cpc && !validCpc(it.cpc, it.nationalProcedure || '000')) add('stop', `Line ${i + 1}: procedure ${it.cpc} ${it.nationalProcedure || '000'} isn't on Customs' procedure code list`, { go: 'line' + i }); });
   procedureChecks(d, add);
+  (d.items || []).forEach((it, i) => { const T = line(it.code); if (!T) return;
+    if (T.subLines) add('stop', `Line ${i + 1}: ${it.code} has more specific lines under it in the tariff (${T.subLines.slice(0, 4).join(', ')}${T.subLines.length > 4 ? '…' : ''}): choose the one that fits`, { go: 'line' + i });
+    if (T.suspect && !(num(it.rate) !== null && num(it.rate) >= 0)) add('stop', `Line ${i + 1}: ${it.code}: ${T.suspect}. Enter the duty rate ASYCUDA shows for this line`, { fix: { path: `items.${i}.rate`, label: 'Duty rate in ASYCUDA (%)' }, go: 'line' + i });
+    else if (T.suspect) add('ok', `Line ${i + 1}: duty rate ${num(it.rate)}% as given by the broker from ASYCUDA (the tariff data's ${T.duty}% is a misread)`);
+  });
   // origin preferences: CARICOM goods enter duty-free (with a CARICOM invoice / certificate of origin); EU goods may take the EPA rate (with EUR.1 or origin declaration)
   lines.forEach((l, i) => {
     const it = (d.items || [])[i] || {}, T = line(it.code), o = String(l.origin || '').toUpperCase(); if (!T || !T.duty) return;
@@ -550,7 +569,7 @@ function toEntry(d, costs) {
           return { supUnits: list[0], supUnitsList: list,
             exciseSpecific: T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres !== null ? { rate: T.excise, qty: p.litres, unit: 'LTR' } : undefined,
             bottleLevy: T.dbl && p.containers !== null ? { rate: T.dbl, qty: p.containers } : undefined }; })(),
-        dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.duty || 0)) / 100,
+        dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.suspect && num(it.rate) !== null && num(it.rate) >= 0 ? num(it.rate) : (T.duty || 0))) / 100,
         preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 'CARICOM' : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
         exciseRate: T.exciseKind === 'pct' && T.excise ? T.excise / 100 : undefined,
       };

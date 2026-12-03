@@ -35,7 +35,7 @@ function tariffSearch(text) {
   const words = s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)).map(w => w.replace(/(ies|es|s)$/, ''));
   for (const code of Object.keys(T)) {
     const h = gl.hsDesc(code); const d = `${T[code].desc || ''} ${h.subheading} ${h.heading}`.toLowerCase();
-    if ((digits.length >= 4 && !words.length && code.startsWith(digits)) || (words.length && words.every(w => d.includes(w)))) res.push(gl.line(code));
+    if ((digits.length >= 4 && !words.length && code.startsWith(digits)) || (words.length && words.every(w => d.includes(w)))) { const L = gl.line(code); if (!L.subLines) res.push(L); }   // general lines with sub-lines under them aren't declarable
     if (res.length >= 60) break;
   }
   return res;
