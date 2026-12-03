@@ -525,9 +525,17 @@ $('#read').onclick = async () => {
     const got = draftFromReads(reads, S.prefill, true); S.draft = got.draft; S.uncertain = got.uncertain;
     $('#readState').textContent = `Read ${S.photos.length} photo(s).`;
     renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); refresh();
+    autoSuggest();
   } catch (e) { $('#readState').textContent = 'Problem: ' + e.message; }
   $('#read').disabled = false;
 };
+// tariff lines are suggested by themselves for entries made from documents (single, or a batch entry when opened);
+// not for entries typed in the ASYCUDA layout. The button stays, for suggesting again after an edit.
+function autoSuggest() {
+  const d = S.draft; if (!d || d._typed || !$('#doCls') || $('#doCls').disabled) return;
+  const L = (d.invoice || {}).lines || []; if (!L.length || !L.some(l => String(l.description || '').trim())) return;
+  if (L.some((l, i) => !((d.items || [])[i] || {}).code)) $('#doCls').click();
+}
 
 // ---------- review form
 const isUnc = f => S.uncertain.some(u => String(u.field || '').toLowerCase().includes(f.toLowerCase()));
@@ -722,7 +730,7 @@ function sadStart(blank) {
     if (S.draft && !confirm('Start a new entry, typed in box by box? Unsaved changes to this one are lost.')) return;
     S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
     S.draft = draftFromReads([{ invoice: { number: '', currency: 'USD', incoterm: 'FOB', seller: { name: '', country: '' }, buyer: { name: '' }, charges: {}, lines: [{ description: '', quantity: 1, unit: 'EA', amount: 0, origin: '' }] }, transport: { kind: 'awb' } }]).draft;
-    S.draft.items = [{ code: '', source: 'broker', confidence: 1 }];
+    S.draft.items = [{ code: '', source: 'broker', confidence: 1 }]; S.draft._typed = true;
     renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide');
   }
   SADI = 0; SADTAB = 'sad'; $('#sad').classList.remove('hide'); document.body.style.overflow = 'hidden'; renderSad(); refresh();
@@ -1228,6 +1236,7 @@ async function startHouse(h) {
   show('new'); batchBar();
   if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; S.uncertain = e.draft._uncertain || []; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); } }
   else $('#readState').textContent = `Add ${h.consignee || 'the customer'}'s invoice (all pages; several invoices are fine), then Read documents. The manifest details for ${h.bol_reference} are filled in for you.`;
+  if (h.entryId && S.draft) autoSuggest();
 }
 function batchBar() {
   const el = $('#batchBar'); if (!S.batch) { el.classList.add('hide'); el.innerHTML = ''; return; }

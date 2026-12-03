@@ -337,7 +337,9 @@ function checks(d) {
   if (inv.date && inv.date > today) add('check', `Invoice dated ${inv.date}, which is in the future`, { fix: { path: 'invoice.date', label: 'Invoice date (YYYY-MM-DD)', text: true } });
   // discounts: a negative line or a discount charge is deducted from the value
   if (d._negLines) add('check', `The invoice has a discount or credit line (${d._negLines.toFixed(2)}): it is taken off the value as a deduction, not entered as an item. Customs accepts a discount only if it is genuine and shown on the invoice`, { ack: 'Discount is on the invoice' });
-  if (!t.number) add('check', 'No air waybill or bill of lading read');
+  // without the waybill, three stops below are usually only waiting for it
+  const noBill = !t.number && !(d.manifest || {}).bol_reference;
+  if (!t.number) add('check', noBill ? 'No air waybill or bill of lading read yet. Add its photo (or the ASYCUDA waybill) and Green Lane fills the freight, place of loading, packages and consignee code from it' : 'No air waybill or bill of lading read');
   else {
     if (t.invoice_ref && inv.number && !same(t.invoice_ref, inv.number)) add('stop', `${t.kind === 'bl' ? 'B/L' : 'AWB'} quotes invoice ${t.invoice_ref}, not ${inv.number}`);
     if (t.consignee && inv.buyer && inv.buyer.name && !nameMatch(t.consignee, inv.buyer.name)) add('check', `Consignee differs: invoice "${inv.buyer.name}" / transport "${t.consignee}"`);
@@ -373,9 +375,9 @@ function checks(d) {
     add('ok', `${d._parts.info.length} invoices on this waybill: ` + d._parts.info.map(p => `${p.number} (${p.lines} line${p.lines === 1 ? '' : 's'}${p.extra ? `, its own charges ${p.extra.toFixed(2)} kept on its goods` : ''})`).join('; ') + '. Waybill freight and insurance are shared over all items by value');
   }
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
-  if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)', { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
+  if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)' + (!t.number && !(d.manifest || {}).consignee_code ? '. It\'s printed on the ASYCUDA waybill, if you have it' : ''), { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
   { const lp = loadingPlace(d);
-    if (!lp) add('stop', `Place of loading (box 27) not found${t.from ? ` for "${t.from}"` : ''} — ASYCUDA requires the port or airport code the goods left from`, { fix: { path: 'manifest.departure_code', label: 'Place of loading code, e.g. USMIA, TTPOS', text: true } });
+    if (!lp) add('stop', `Place of loading (box 27) not found${t.from ? ` for "${t.from}"` : ''}${!t.number ? ' (it comes from the waybill)' : ''} — ASYCUDA requires the port or airport code the goods left from`, { fix: { path: 'manifest.departure_code', label: 'Place of loading code, e.g. USMIA, TTPOS', text: true } });
     else if (!lp.known) add('check', `Place of loading ${lp.code} isn't a UN/LOCODE Green Lane knows — check it`, { id: 'loadplace', fix: { path: 'manifest.departure_code', label: 'Place of loading code', text: true, value: lp.code }, ack: 'Code is right' });
     else add('ok', `Place of loading ${lp.code} (${lp.name})${lp.from !== 'entered' ? ` from "${lp.from}"` : ''}`); }
   // costs by Incoterm
@@ -399,7 +401,7 @@ function checks(d) {
       // the waybill figure is often door-to-door: inland freight on the invoice may already be inside it
       if (costs.internalFreight) add('check', `The invoice shows inland freight ${costs.internalFreight.toFixed(2)} and the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} shows freight ${num(t.freight).toFixed(2)}. If the waybill figure is door-to-door, the inland freight is already in it — enter 0 below; if they are separate charges, keep both`, { id: 'inlandTwice', fix: { path: 'invoice.charges.internal_freight', label: 'Inland freight to add (0 if inside the waybill freight)' }, ack: 'Separate charges — keep both' });
     }
-    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
+    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill photo, or enter it' : ''}`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
   // 0 entered means none was paid: Customs then charges the 1% below
