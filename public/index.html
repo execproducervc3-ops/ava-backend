@@ -109,6 +109,18 @@ if(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacInt
   .hero-searchbar input{flex:1;border:none;outline:none;background:transparent;font-family:'Inter',sans-serif;font-size:15px;color:var(--ink);}
   .hero-searchbar input::placeholder{color:var(--soft);}
   .hero-buttons{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;}
+  .gl-banner{width:100%;max-width:584px;margin:20px auto 0;box-sizing:border-box;display:flex;align-items:center;gap:16px;background:#0b6b4c;border-radius:16px;padding:16px 18px;color:#fff;text-decoration:none;box-shadow:0 4px 14px rgba(11,107,76,.22);transition:transform .15s,box-shadow .15s;font-family:'Inter',sans-serif;text-align:left;}
+  .gl-banner:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(11,107,76,.3);color:#fff;}
+  .gl-banner:focus-visible{outline:3px solid #f6c343;outline-offset:3px;}
+  .gl-ico{width:58px;height:58px;flex:0 0 auto;border-radius:14px;background:rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;}
+  .gl-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+  .gl-title{display:flex;align-items:center;gap:8px;font-size:17px;letter-spacing:-.2px;}
+  .gl-dot{width:9px;height:9px;border-radius:50%;background:#7be3b0;}
+  .gl-new{font-size:10px;font-weight:800;letter-spacing:.06em;background:#f6c343;color:#3b2c00;border-radius:999px;padding:2px 7px;}
+  .gl-line{font-size:14px;line-height:1.4;color:#e7f4ee;}
+  .gl-cta{flex:0 0 auto;background:#fff;color:#0b6b4c;font-weight:700;font-size:14px;border-radius:10px;padding:11px 14px;white-space:nowrap;}
+  .gl-short{display:none;}
+  @media (max-width:560px){.gl-banner{gap:12px;padding:14px;border-radius:14px}.gl-ico{display:none}.gl-long{display:none}.gl-short{display:inline}.gl-line.gl-short{display:block;font-size:13px}.gl-title{font-size:15px}.gl-cta{font-size:13px;padding:9px 11px}}
   .gbtn{
     font-family:'Inter',sans-serif;font-size:13.5px;padding:9px 18px;border-radius:5px;
     background:#2D6E8E;border:1px solid transparent;color:#fff;cursor:pointer;
@@ -446,6 +458,16 @@ if(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacInt
       <a class="gbtn" id="heroNeedBtn" href="/jobs/" style="text-decoration:none;display:inline-block;">Jobs</a>
     </div>
   </div>
+
+  <a class="gl-banner" href="/greenlane/demo/" target="_blank" rel="noopener" aria-label="Green Lane: customs entries for ASYCUDA, done right. Try the demo (opens in a new tab)">
+    <span class="gl-ico" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z" fill="none" stroke="#7be3b0" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 13l2.5 2.5 4.5-5" fill="none" stroke="#f6c343" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <span class="gl-text">
+      <span class="gl-title"><span class="gl-dot"></span><b>Green Lane</b><span class="gl-new">NEW</span></span>
+      <span class="gl-line gl-long">Customs entries for ASYCUDA, done right. Watch one built from a sample invoice in under a minute.</span>
+      <span class="gl-line gl-short">Customs entries, done right. See the demo.</span>
+    </span>
+    <span class="gl-cta"><span class="gl-long">Try the demo</span><span class="gl-short">Try it</span></span>
+  </a>
 
   <div id="sponsorSlot"></div>
 </div>

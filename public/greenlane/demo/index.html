@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Green Lane demo: a customs entry built from a sample invoice</title>
+<meta name="description" content="See Green Lane build an ASYCUDA customs entry for St Vincent and the Grenadines from a sample invoice and bill of lading: tariff lines, checks, duty and taxes, and the ASYCUDA file.">
+<meta property="og:title" content="Green Lane: customs entries, done right">
+<meta property="og:description" content="Watch a full ASYCUDA entry built from a sample invoice in under a minute.">
+<meta property="og:image" content="https://askvincy.com/greenlane/email/video-thumb.jpg">
+<link rel="icon" href="/greenlane/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+:root{--g:#0b6b4c;--g2:#0f8a62;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--bg:#f5f8f6;--amb:#a15c00;--ambl:#fff4e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--g)}a:hover{color:var(--g2)}
+button{font:inherit;cursor:pointer}
+header{background:var(--g);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:12px 20px}
+header .dot{width:12px;height:12px;border-radius:50%;background:#7be3b0;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+header b{font-size:19px;letter-spacing:-.3px}
+header .tag{font-size:14px;opacity:.85}
+header nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.hbtn{color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:9px 14px;text-decoration:none;font-weight:600;font-size:14px;background:transparent}
+.hbtn:hover{color:#fff;background:rgba(255,255,255,.1)}
+.hbtn.solid{background:#fff;color:var(--g);border-color:#fff}
+.hbtn.solid:hover{color:var(--g);background:#eef7f2}
+.back{display:block;max-width:1100px;margin:0 auto;padding:10px 20px 0;font-size:14px;text-decoration:none}
+.demo{background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3a00;text-align:center;font-size:14px;padding:9px 16px}
+main{max-width:1100px;margin:0 auto;padding:20px 20px 60px}
+.steps{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.steps button{border-radius:999px;padding:9px 16px;font-size:14px;font-weight:600;min-height:40px;background:#fff;color:var(--mut);border:1px solid var(--line)}
+.steps button.done{background:var(--gl);color:var(--g);border-color:#cfe9dd}
+.steps button.on{background:var(--g);color:#fff;border-color:var(--g)}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:26px}
+.row{display:flex;flex-wrap:wrap;gap:22px;align-items:stretch}
+.row>*{flex:1 1 380px;min-width:0}
+h1{margin:0 0 12px;font-size:34px;line-height:1.15;letter-spacing:-.8px}
+h2{margin:0;font-size:23px;letter-spacing:-.3px}
+.mut{color:var(--mut)}
+.small{font-size:13px}
+.doc{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.doc .k{font-weight:800;font-size:11px;border-radius:6px;padding:6px 7px}
+.go{background:var(--g);color:#fff;border:0;border-radius:10px;padding:13px 20px;font-size:15px;font-weight:700;min-height:48px}
+.go:hover{background:var(--g2)}
+.go:disabled{opacity:.7;cursor:default}
+.ghost{background:#fff;border:1px solid var(--g);color:var(--g);border-radius:10px;padding:12px 18px;font-weight:700;font-size:15px;text-decoration:none;display:inline-block}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:14px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px}
+td,th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:14px;vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.code{font-family:ui-monospace,Menlo,monospace;font-weight:700}
+.note{border-radius:12px;padding:13px 16px;margin-bottom:10px}
+.note.ok{background:var(--gl)}.note.ok b{color:var(--g)}
+.note.chk{background:var(--ambl);border:1px solid #f0d08a;display:flex;flex-wrap:wrap;gap:10px;align-items:center}.note.chk b{color:var(--amb)}
+.note.chk span{flex:1 1 320px}
+.note.chk button{background:#fff;border:1px solid var(--amb);color:var(--amb);border-radius:8px;padding:10px 14px;font-weight:700;font-size:14px}
+.total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;background:var(--ink);color:#fff;border-radius:12px;padding:18px 22px}
+.total b{font-size:28px;letter-spacing:-.5px}
+pre{margin:0;background:#0f1a16;color:#cfe9dd;border-radius:12px;padding:16px;font:12.5px/1.6 ui-monospace,Menlo,monospace;overflow-x:auto}
+.next{display:flex;justify-content:flex-end;margin-top:20px}
+.video{background:var(--ink);border-radius:16px;overflow:hidden;display:flex;align-items:center}
+.video video{width:100%;display:block;aspect-ratio:16/9;background:#000}
+.buy{border:2px solid var(--g);display:flex;flex-direction:column;gap:14px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.reading{display:none;align-items:center;gap:10px;margin-top:14px;font-size:14px;color:var(--mut)}
+.reading i{width:16px;height:16px;border-radius:50%;border:2px solid #cfe9dd;border-top-color:var(--g);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+[hidden]{display:none!important}
+footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
+@media (max-width:600px){h1{font-size:27px}.card{padding:20px}header .tag{display:none}}
+</style>
+</head>
+<body>
+<header>
+<span class="dot"></span><b>Green Lane</b><span class="tag">customs entries, done right</span>
+<nav>
+<a class="hbtn" href="#video" data-to="0">Watch the 2-minute video</a>
+<a class="hbtn solid" href="#account" data-to="4">Get an account</a>
+</nav>
+</header>
+<a class="back" href="/">← Back to AVA</a>
+<div class="demo"><b>Demo</b> · Green Lane's own sample invoice and bill of lading. The goods and companies are made up, and nothing here is for lodging.</div>
+<main>
+<div class="steps" id="steps">
+<button type="button" data-to="0">1 · Documents</button>
+<button type="button" data-to="1">2 · Tariff lines</button>
+<button type="button" data-to="2">3 · Checks</button>
+<button type="button" data-to="3">4 · Duty and taxes</button>
+<button type="button" data-to="4">5 · ASYCUDA file</button>
+</div>
+
+<section data-step="0">
+<div class="row">
+<div class="card">
+<h1>See a full customs entry built in under a minute</h1>
+<p class="mut" style="margin:0 0 20px;font-size:16px">Follow one shipment from documents to an ASYCUDA file. Green Lane reads the invoice and bill of lading, picks the tariff lines from the full SVG tariff, checks the work and works out every tax.</p>
+<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:22px">
+<div class="doc"><span class="k" style="background:#fdecea;color:#b42318">PDF</span><div><b style="font-size:14px">Invoice INV 20417</b><div class="small mut">Harbor Building Supply Co. → Island Home Supplies Ltd · US$3,464.00 FOB</div></div></div>
+<div class="doc"><span class="k" style="background:var(--gl);color:var(--g)">JPG</span><div><b style="font-size:14px">Bill of lading TSCU 556201</b><div class="small mut">Miami → Kingstown · 6 pallets · freight US$860.00</div></div></div>
+</div>
+<button type="button" class="go" id="read">Read the sample documents</button>
+<div class="reading" id="reading"><i></i><span id="readMsg">Reading the invoice…</span></div>
+<p class="small mut" style="margin:14px 0 0">Want to use your own invoice? That's a real entry: <a href="#account" data-to="4">get an account</a>.</p>
+</div>
+<div class="video" id="video"><video src="/greenlane/email/green-lane-pitch.mp4" poster="/greenlane/email/video-thumb.jpg" controls playsinline preload="metadata"></video></div>
+</div>
+</section>
+
+<section data-step="1" hidden>
+<div class="card">
+<div class="head"><h2>Goods and tariff lines</h2><span class="small mut">4 lines read from INV 20417 · tariff lines from the full SVG tariff</span></div>
+<div class="tw"><table>
+<tr><th>Goods</th><th>Qty</th><th class="n">Amount</th><th>Tariff line</th><th class="n">Duty</th></tr>
+<tr><td>Porcelain floor tiles 60x60 cm</td><td>120 m²</td><td class="n">US$1,740.00</td><td><span class="code">6907 21 00 000</span><div class="small mut">Ceramic tiles, water absorption ≤ 0.5%</div></td><td class="n">10%</td></tr>
+<tr><td>Interior latex paint, 1 gal</td><td>40</td><td class="n">US$910.00</td><td><span class="code">3209 10 10 000</span><div class="small mut">Paints</div></td><td class="n">15%</td></tr>
+<tr><td>LED bulbs A19 9W, pack of 4</td><td>60 packs</td><td class="n">US$504.00</td><td><span class="code">8539 52 00 000</span><div class="small mut">LED lamps</div></td><td class="n">5%</td></tr>
+<tr><td>Steel kitchen trays</td><td>50</td><td class="n">US$310.00</td><td><span class="code">7323 93 90 000</span><div class="small mut">Table and kitchen ware, stainless steel: other</div></td><td class="n">5%</td></tr>
+</table></div>
+<p class="small mut" style="margin:14px 0 0">Every line can be changed, and Green Lane suggests alternatives with what each would cost.</p>
+<div class="next"><button type="button" class="go" data-to="2">Next: the checks</button></div>
+</div>
+</section>
+
+<section data-step="2" hidden>
+<div class="card">
+<h2 style="margin-bottom:16px">Checked before Customs sees it</h2>
+<div class="note chk" id="wChk"><span><b>Check</b> · Gross weight: manifest 2,401 kg / bill of lading 2,310 kg</span><button type="button" id="wBtn">Use the manifest weight</button></div>
+<div class="note ok" id="wOk" hidden><b>OK</b> · Gross weight: the manifest's 2,401 kg is declared</div>
+<div class="note ok"><b>OK</b> · Waybill TSCU 556201 on manifest 2026 112 matches · packages match (6)</div>
+<div class="note ok"><b>OK</b> · FOB: freight 860.00 taken from the bill of lading · place of loading USMIA (Miami)</div>
+<div class="note ok"><b>OK</b> · Insurance EC$117.47: 1% of the C&amp;F value, worked out the way brokers do</div>
+<div class="note ok"><b>OK</b> · Scans to attach in ASYCUDA's Attach tab: IV05 INV 20417, BL10 TSCU 556201</div>
+<p class="small mut" style="margin:6px 0 0">On real entries Green Lane also checks CARICOM certificates, permits, concessions line by line, and weights that don't fit the goods.</p>
+<div class="next"><button type="button" class="go" data-to="3">Next: duty and taxes</button></div>
+</div>
+</section>
+
+<section data-step="3" hidden>
+<div class="card">
+<div class="head"><h2>Duty and taxes, to the cent</h2><span class="small mut">EC$ · rate EC$2.7169 to US$1 · cash at the Customs cashier</span></div>
+<div class="tw"><table>
+<tr><th>Line</th><th class="n">Customs value</th><th class="n">Duty</th><th class="n">CSC 6%</th><th class="n">VAT</th><th class="n">Total</th></tr>
+<tr><td>Floor tiles</td><td class="n">5,960.08</td><td class="n">596.01</td><td class="n">357.60</td><td class="n">1,106.19</td><td class="n"><b>2,059.80</b></td></tr>
+<tr><td>Paint</td><td class="n">3,117.05</td><td class="n">467.56</td><td class="n">187.02</td><td class="n">603.46</td><td class="n"><b>1,258.04</b></td></tr>
+<tr><td>LED bulbs</td><td class="n">1,726.37</td><td class="n">86.32</td><td class="n">103.58</td><td class="n">0.00</td><td class="n"><b>189.90</b></td></tr>
+<tr><td>Kitchen trays</td><td class="n">1,061.85</td><td class="n">53.09</td><td class="n">63.71</td><td class="n">188.58</td><td class="n"><b>305.38</b></td></tr>
+</table></div>
+<div class="total"><span>Total due · customs value EC$11,865.35 (freight and insurance shared by value)</span><b>EC$3,813.12</b></div>
+<div class="next"><button type="button" class="go" data-to="4">Next: the ASYCUDA file</button></div>
+</div>
+</section>
+
+<section data-step="4" hidden>
+<div class="row">
+<div class="card">
+<h2 style="margin-bottom:8px">Ready for ASYCUDA</h2>
+<p class="mut" style="margin:0 0 16px">On a real entry you download the XML to load into ASYCUDA, with the valuation worksheet and classification notes. Here's the sample one.</p>
+<pre>&lt;Customs_clearance_office_code&gt;VCKTN&lt;/Customs_clearance_office_code&gt;
+&lt;Type_of_declaration&gt;IM&lt;/Type_of_declaration&gt;
+&lt;Declaration_gen_procedure_code&gt;4&lt;/Declaration_gen_procedure_code&gt;
+&lt;Commodity_code&gt;69072100&lt;/Commodity_code&gt;
+&lt;Precision_1&gt;000&lt;/Precision_1&gt;
+&lt;Extended_customs_procedure&gt;4000&lt;/Extended_customs_procedure&gt;
+&lt;Total_CIF_itm&gt;5960.08&lt;/Total_CIF_itm&gt;
+<span style="color:#f6c343">… SAMPLE: not for lodging</span></pre>
+<a class="ghost" style="margin-top:16px" href="/greenlane/demo/green-lane-sample-entry.xml" download>Download the sample file</a>
+</div>
+<div class="card buy" id="account">
+<h2>Do this with your own invoices</h2>
+<p class="mut" style="margin:0">Green Lane accounts are set up personally, so you get the right plan for how many entries you do.</p>
+<div class="opt"><div><b>Single entries</b><div class="small mut">For brokers and importers: IM4, air or sea</div></div></div>
+<div class="opt" style="background:var(--gl)"><div><b>Enterprise</b><div class="small mut">For freight forwarders: batches from one manifest, team logins, works offline</div></div></div>
+<a class="go" style="text-align:center;text-decoration:none;display:block" href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20account&amp;body=Hi%2C%20I%20tried%20the%20Green%20Lane%20demo%20and%20I%27d%20like%20to%20talk%20about%20an%20account.%0ACompany%3A%20%0AAbout%20how%20many%20entries%20a%20month%3A%20%0APhone%3A%20">Talk to us about an account</a>
+<p class="small mut" style="margin:0">Brokers and forwarders can also ask for a free trial.</p>
+</div>
+</div>
+</section>
+</main>
+<footer>Green Lane prepares entries for a declarant to check and lodge in ASYCUDA. Its figures are not a Customs assessment. · <a href="/">askvincy.com</a></footer>
+<script>
+(() => {
+  const secs = [...document.querySelectorAll('section[data-step]')], tabs = [...document.querySelectorAll('#steps button')];
+  let at = 0;
+  function go(n, scroll) {
+    at = n;
+    secs.forEach((s, i) => s.hidden = i !== n);
+    tabs.forEach((t, i) => { t.classList.toggle('on', i === n); t.classList.toggle('done', i < n); });
+    if (scroll !== false) document.getElementById('steps').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-to]'); if (!b) return;
+    e.preventDefault(); go(+b.dataset.to);
+    if (b.getAttribute('href') === '#video') setTimeout(() => document.getElementById('video').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    if (b.getAttribute('href') === '#account') setTimeout(() => document.getElementById('account').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  });
+  const read = document.getElementById('read'), r = document.getElementById('reading'), m = document.getElementById('readMsg');
+  read.onclick = () => {
+    read.disabled = true; r.style.display = 'flex';
+    const said = ['Reading the invoice…', 'Reading the bill of lading…', 'Choosing tariff lines…'];
+    said.forEach((s, i) => setTimeout(() => m.textContent = s, i * 700));
+    setTimeout(() => { read.disabled = false; r.style.display = 'none'; m.textContent = said[0]; go(1); }, 2200);
+  };
+  document.getElementById('wBtn').onclick = () => { document.getElementById('wChk').hidden = true; document.getElementById('wOk').hidden = false; };
+  go(location.hash === '#account' ? 4 : 0, false);
+})();
+</script>
+</body>
+</html>
