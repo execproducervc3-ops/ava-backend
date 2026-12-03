@@ -59,7 +59,14 @@ function assessItem(entry, item) {
   const csc = r2(value * cscRate);
   taxes.push({ type: 'CSC', base: value, rate: r2(cscRate * 100), amount: csc });
 
-  const vatBase = r2(value + icd + csc + excise);
+  // motor vehicles: the vehicle surcharge (age, size and value factors), which is in the VAT base too
+  let vsur = 0;
+  if (item.vehicle) {
+    const s = require('./greenlane-vehicle').surcharge(item.vehicle.code, item.vehicle.age, value);
+    if (s) { vsur = s.amount; taxes.push({ type: 'VSUR', base: value, rate: null, amount: vsur, factors: s }); }
+  }
+
+  const vatBase = r2(value + icd + csc + excise + vsur);
   const vatRate = item.vatExempt ? 0 : (item.vatRate ?? RATES.VAT);
   const vat = r2(vatBase * vatRate);
   taxes.push({ type: 'VAT', base: vatBase, rate: r2(vatRate * 100), amount: vat });

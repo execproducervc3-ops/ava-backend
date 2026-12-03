@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { checkAuth } = require('./pal-core');
 const { assessEntry, assessItem, r2 } = require('./greenlane-calc');
+const VEH = require('./greenlane-vehicle');
 const { buildSadXml } = require('./greenlane-sad');
 const { weightCheck } = require('./greenlane-weight');
 
@@ -143,7 +144,7 @@ const READ_SHAPE = `{
  "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|approval|certificate|other","title":"..."}],
  "approvals":[{"kind":"cabinet_waiver|hotels_aid_order|fiscal_incentives_order|returning_national|diplomatic|ministry_approval|government_contract|statutory_body|other","reference":"","date":"","expires":"","issued_by":"","beneficiary":"","percent":null,"taxes":["import duty|excise|CSC|VAT|vehicle surcharge|all taxes"],"goods":"what the approval covers, as written","quantity_limit":"","conditions":["..."],"procedure_code":"if a customs procedure code (e.g. 4300 T01) is printed"}],
  "invoice":{"number":"","date":"","currency":"USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
-   "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null}],
+   "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null,"year":"for a motor vehicle only: year of manufacture, else null","engine_cc":"motor vehicle only: engine size in cc (2.0L = 2000), else null","fuel":"motor vehicle only: gasoline|diesel|hybrid|electric, else null"}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null,"references":["shipping references printed on the invoice: waybill, tracking, mailbox or account numbers, as printed"]},
  "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
  "manifest":{"manifest_ref":"year and number as printed, e.g. 2026 38","office":"","voyage_or_flight":"","arrival_date":"","bol_reference":"","master_bol":"master/consolidation B-L if printed","line_number":null,"bol_nature":"","consignee":"","consignee_code":"importer code printed with the consignee, e.g. C0001007","exporter":"","packages":null,"package_code":"","gross_kg":null,"marks":"","description":"","location_code":"","departure_code":"place of loading code if printed","departure":"place/port of loading as printed, e.g. Aguadilla","destination_code":"","freight":null,"freight_currency":"","freight_terms":"PP|CC|null"},
@@ -425,7 +426,19 @@ function checks(d) {
     }
     for (const u of (T && T.units) || []) if (MEASURED[u] && measure(l, u) === null) add('check', `Line ${i + 1}: ${it.code} is declared in ${MEASURED[u].name} as well — enter them from the invoice; if the supplier didn't show them, an estimate is what brokers use`, { fix: { path: `invoice.lines.${i}.${MEASURED[u].field}`, label: MEASURED[u].label }, go: 'line' + i, ack: 'Leave it for ASYCUDA' });
     if (T && T.exciseKind === 'per' && T.exciseUnit !== 'LTR') add('check', `Line ${i + 1}: excise on ${it.code} is a specific rate (${T.excise} per unit) — not in the estimate; ASYCUDA adds it from the quantity`, { go: 'line' + i, ack: 'Noted' });
-    if (T && T.exciseKind === 'pct' && /^87/.test(it.code)) add('check', `Line ${i + 1}: vehicle excise depends on engine size, age and fuel — check the rate against Customs' vehicle calculator`, { go: 'line' + i, ack: 'Checked' });
+    // motor vehicles: year of manufacture (the surcharge depends on it), the 12-year limit, and the size the tariff line implies
+    const VH = VEH.vehicle(it.code);
+    if (VH) {
+      const year = num(l.year), age = VEH.ageOf(year, d.entryDate), fixY = { fix: { path: `invoice.lines.${i}.year`, label: 'Year of manufacture', value: year }, go: 'line' + i };
+      if (year === null) add('stop', `Line ${i + 1}: ${it.code} is a motor vehicle. Enter its year of manufacture: the vehicle surcharge depends on its age`, fixY);
+      else if (age < 0 || year < 1950) add('stop', `Line ${i + 1}: ${year} isn't a possible year of manufacture`, fixY);
+      else if (age > VEH.maxAge()) add('stop', `Line ${i + 1}: a ${year} vehicle is ${age} years old. Motor vehicles over ${VEH.maxAge()} years old may not be imported into St Vincent`, fixY);
+      else add('ok', `Line ${i + 1}: ${VH.label}, ${year} (${age} year${age === 1 ? '' : 's'} old): ${VH.duty}% duty, ${VH.excise || 0}% excise and the vehicle surcharge, as Customs' vehicle calculator works them out`);
+      const cc = num(l.engine_cc);
+      if (cc !== null && VH.cc && (cc < VH.cc[0] || cc > VH.cc[1])) add('stop', `Line ${i + 1}: a ${cc}cc engine doesn't fit ${it.code} (${VH.label}). Choose the line for its engine size`, { go: 'line' + i, ack: 'The tariff line is right' });
+      if (VH.fuel && l.fuel && !new RegExp(VH.fuel.replace('-', '.?'), 'i').test(l.fuel)) add('check', `Line ${i + 1}: the invoice says ${l.fuel}, but ${it.code} is for ${VH.fuel} vehicles`, { go: 'line' + i, ack: 'The tariff line is right' });
+      add('check', `Line ${i + 1}: in ASYCUDA, enter the vehicle's details (chassis/VIN, engine number, make, model, year, colour) as the declaration asks, and attach the valuation-approved bill of sight. ASYCUDA works out its own surcharge from them`, { id: 'veh' + i, ack: 'Will be entered' });
+    }
     // weight against the goods: a value per kg or weight per piece far from what such goods come to suggests the wrong tariff line, or a wrong quantity, weight or value
     if (T) { const kg = num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null);
       const w = weightCheck({ code: it.code, desc: (() => { const h = String(hsDesc(it.code).heading || T.desc || '').replace(/\s+/g, ' ').replace(/;.*$/, '').trim(); return h.length > 50 ? h.slice(0, 48).replace(/\s\S*$/, '') + '…' : h; })(), amount: num(l.invoice_amount ?? l.amount), kg, qty: num(l.quantity), unit: l.unit, rate: num(d.exchangeRate) });
@@ -555,7 +568,10 @@ function toEntry(d, costs) {
     costs, billOfLading: (d.manifest || {}).bol_reference || t.number, manifestRef: (d.manifest || {}).manifest_ref || undefined,
     items: (inv.lines || []).map((l, i) => {
       const it = (d.items || [])[i] || {}; const T = line(it.code) || {};
+      // a motor vehicle: the rates Customs' vehicle calculator applies, and its age for the surcharge
+      const VH = VEH.vehicle(it.code), pref = (d.acks || {})['pref' + i];
       return {
+        ...(VH ? { vehicle: { code: it.code, age: VEH.ageOf(l.year, d.entryDate) } } : {}),
         documents: i === 0 ? attachedDocs(d) : undefined,
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
@@ -569,6 +585,7 @@ function toEntry(d, costs) {
         dutyRate: ((d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 0 : (T.epa ?? T.duty)) : (T.suspect && num(it.rate) !== null && num(it.rate) >= 0 ? num(it.rate) : (T.duty || 0))) / 100,
         preference: (d.acks || {})['pref' + i] ? (CARICOM.has(String(l.origin || '').toUpperCase()) ? 'CARICOM' : 'EPA') : undefined, cscRate: (T.csc ?? 6) / 100, vatRate: (T.vat ?? 16) / 100,
         exciseRate: T.exciseKind === 'pct' && T.excise ? T.excise / 100 : undefined,
+        ...(VH ? { ...(pref ? {} : { dutyRate: VH.duty / 100 }), exciseRate: VH.excise ? VH.excise / 100 : undefined, cscRate: VH.csc / 100 } : {}),
       };
     }),
   };
