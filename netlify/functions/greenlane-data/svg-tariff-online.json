@@ -345,7 +345,7 @@
   },
   "31059000000": {
    "desc": "Other fertilisers",
-   "import_duty": null,
+   "import_duty": 0,
    "excise": null,
    "csc": 6,
    "vat": 16,
@@ -411,7 +411,7 @@
    "import_duty": 20,
    "excise": null,
    "csc": 6,
-   "vat": null,
+   "vat": 0,
    "epa": null,
    "surcharge": null
   },
@@ -429,7 +429,7 @@
    "import_duty": 20,
    "excise": null,
    "csc": 6,
-   "vat": null,
+   "vat": 0,
    "epa": null,
    "surcharge": null
   },
@@ -491,5 +491,6 @@
  "removed": [
   "21069090100",
   "21069090900"
- ]
+ ],
+ "_checked": "The 83 lines that differ from the PDF were also run through Customs' general duty calculator (customs.gov.vc/general-calculator) on 3 Dec 2026: every rate agreed with the online tariff; the calculator filled the 3 blanks (phosphate-free other detergents VAT 0, other fertilisers duty 0)."
 }
