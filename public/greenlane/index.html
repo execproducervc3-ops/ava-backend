@@ -760,7 +760,7 @@ function setRow(status) { if (S.batch && B && B.id === S.batch.id) { const h = B
 async function renderCustoms(force) {
   const box = document.getElementById('custBox'); if (!box) return;
   if (!S.id) { box.innerHTML = ''; return; }
-  if (force || CUST.id !== S.id) { try { CUST = { id: S.id, data: await api('customsInfo', { id: S.id }) }; } catch (e) { CUST = { id: S.id, data: null }; } }
+  if (force || CUST.id !== S.id) { const skip = CUST.id === S.id ? CUST.skip : undefined; try { CUST = { id: S.id, data: await api('customsInfo', { id: S.id }), skip }; } catch (e) { CUST = { id: S.id, data: null, skip }; } }
   const d = CUST.data; if (!d) { box.innerHTML = ''; return; }
   const c = d.customs, sent = d.sent || [], last = sent[sent.length - 1];
   if (c && c.status === 'query') box.innerHTML = `<div class="msg stop">✕ <b>Customs query</b> ${when(c.at)}: ${esc2(c.reason)}${c.ref ? ` · ref ${esc2(c.ref)}` : ''}
@@ -770,6 +770,15 @@ async function renderCustoms(force) {
   else if (sent.length) box.innerHTML = `<div class="msg ok">✓ Sent to ASYCUDA ${when(last.at)}${sent.length > 1 ? ` (${sent.length} times)` : ''}${c && c.status === 'resolved' ? ` · Customs query resolved ${when(c.resolvedAt)}: ${c.how === 'amended' ? 'amended in ASYCUDA' : 'cancelled and re-lodged'}` : ''}
     <div class="row" style="margin-top:8px;gap:8px"><input id="cuWhy" placeholder="Customs rejected or queried it? Say why, e.g. phone cases are 4202.32" style="flex:1;min-width:240px"><input id="cuRef" placeholder="Customs reference (optional)" style="max-width:200px"><button class="btn sec sm" id="cuQ">Record Customs query</button></div><div id="cuMsg" class="muted"></div></div>`;
   else { box.innerHTML = ''; return; }
+  // tariff lines changed since the declaration Customs queried: offer to remember each as Customs' decision for next time
+  const L = (S.draft.invoice || {}).lines || [], fmt = c => String(c || '').replace(/^(\d{4})(\d{2})(\d{2})(\d{3})$/, '$1.$2.$3.$4');
+  const changed = (d.queried || []).map((q, i) => ({ i, q, it: (S.draft.items || [])[i], l: L[i] }))
+    .filter(x => x.it && x.it.code && x.l && x.q.code && x.it.code !== x.q.code && String(x.l.description || '').slice(0, 80) === x.q.desc && x.it.source !== 'customs' && !(CUST.skip || {})[`${x.i}:${x.it.code}`]);
+  if (changed.length) box.firstElementChild.insertAdjacentHTML('beforeend', `<div style="margin-top:10px;padding:10px;background:#fff;border-radius:8px;color:#102a20"><b>Is this Customs' decision?</b> Save it, and the same goods get this tariff line next time (shown as "Customs decision", for the broker to confirm).
+    ${changed.map(x => `<div class="row" style="margin-top:6px;gap:8px"><span>Line ${x.i + 1} · ${esc2(x.l.description)}: <s>${fmt(x.q.code)}</s> <b>${fmt(x.it.code)}</b></span><span class="sp"></span><button class="btn sm" data-cdyes="${x.i}">Save as Customs' decision</button><button class="btn sec sm" data-cdno="${x.i}">Not Customs' decision</button></div>`).join('')}</div>`);
+  box.querySelectorAll('[data-cdyes]').forEach(b => b.onclick = async () => { const i = +b.dataset.cdyes, it = S.draft.items[i];
+    try { await api('decide', { description: L[i].description, code: it.code, source: 'customs', note: d.customs && d.customs.reason ? `Customs query: ${d.customs.reason}` : '' }); it.source = 'customs'; it.confidence = 1; renderCls(); refresh(); } catch (e) { msg(e.message); } });
+  box.querySelectorAll('[data-cdno]').forEach(b => b.onclick = () => { const i = +b.dataset.cdno; (CUST.skip = CUST.skip || {})[`${i}:${S.draft.items[i].code}`] = true; renderCustoms(); });
   const msg = t => { const m = document.getElementById('cuMsg'); if (m) m.textContent = t; };
   const q = document.getElementById('cuQ'); if (q) q.onclick = async () => { const why = $('#cuWhy').value.trim(); if (!why) return msg('Say what Customs queried first.');
     try { await api('customsQuery', { id: S.id, reason: why, ref: $('#cuRef').value.trim() }); setRow('query'); await renderCustoms(true); } catch (e) { msg(e.message); } };

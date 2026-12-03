@@ -166,7 +166,10 @@ exports.handler = async (event) => {
     if (['markSent', 'customsInfo', 'customsQuery', 'customsResolve', 'compareSent'].includes(action)) {
       const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''), e = id && await os.get('entries/' + id);
       if (!e) return out(404, { error: 'Save the entry first' });
-      const now = new Date().toISOString(), info = () => ({ customs: e.customs || null, sent: (e.sent || []).map(x => ({ at: x.at, totalDue: x.totalDue, amended: !!x.amended })) });
+      const now = new Date().toISOString();
+      // the tariff lines of the declaration Customs queried: the page offers to remember any line the broker then changed as Customs' decision
+      const queried = () => { const qAt = (e.customs || {}).at, S0 = e.sent || [], w = qAt ? [...S0].reverse().find(x => x.at <= qAt) : null; return w ? w.items.map(it => ({ n: it.n, desc: it.desc, code: it.code })) : null; };
+      const info = () => ({ customs: e.customs || null, queried: queried(), sent: (e.sent || []).map(x => ({ at: x.at, totalDue: x.totalDue, amended: !!x.amended })) });
       if (action === 'customsInfo') return out(200, info());
       if (action === 'markSent') {
         const p = gl.prepare(body.draft || e.draft); if (!p.ready) return out(400, { error: 'The entry is not complete' });

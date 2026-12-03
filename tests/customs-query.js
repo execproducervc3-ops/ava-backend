@@ -32,6 +32,7 @@ const draft = () => { const d = { invoice: { number: 'AMZ-114', date: '2026-11-2
   // Customs rejects it
   ok('a query needs a reason', (await call('customsQuery', { id: e.id, reason: ' ' })).status === 400);
   i = await call('customsQuery', { id: e.id, reason: 'Phone cases are 4202.32, not 3926.90', ref: 'Q-77' });
+  ok('the queried declaration\'s tariff lines are offered for comparison', i.queried && i.queried[0].code === '39269090900' && i.queried[0].desc === 'Phone cases');
   ok('the query is recorded with its reason and reference', i.customs.status === 'query' && /4202/.test(i.customs.reason) && i.customs.ref === 'Q-77');
   let g = await call('batchGet', null, { id: b.id });
   ok('the batch row shows "Customs query"', g.houses[0].status === 'query');
