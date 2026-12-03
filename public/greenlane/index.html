@@ -576,6 +576,8 @@ $('#read').onclick = async () => {
       const K = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase(), invOf = r => (r && r.invoice) || {};
       let drop = rs.map((r, i) => (a.invoice && K(invOf(r).number) === K(a.invoice)) || (!a.invoice && a.buyer && K((invOf(r).buyer || {}).name) === K(a.buyer)) ? i : -1).filter(i => i >= 0);
       if (!drop.length) drop = rs.map((r, i) => i).filter(i => i >= before.n);   // can't tell which: the documents just added
+      // later pages of that invoice (no number or name of their own) go with it
+      for (const i of drop.slice()) for (let j = i + 1; j < rs.length && !drop.includes(j); j++) { const v = invOf(rs[j]); if (v.number || (v.buyer || {}).name || !(v.lines || []).length) break; drop.push(j); }
       S.photos = S.photos.filter((p, i) => !drop.includes(i)); rs = rs.filter((r, i) => !drop.includes(i)); removed += drop.length;
       before.n = Math.min(before.n, S.photos.length); drawThumbs();
       if (!S.photos.length) break;
