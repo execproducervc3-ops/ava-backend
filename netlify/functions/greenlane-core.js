@@ -79,7 +79,7 @@ function line(code) {
     // a duty rate no tariff line can have (e.g. 3000%) is a misread too: the broker gives ASYCUDA's rate
     suspect: duty > 100 ? `the tariff data gives ${duty}% duty, which can't be right` : undefined,
     subLines: parentsOf().get(code), dbl: aw && aw.dbl ? aw.dbl.rate : (BOTTLE_LINE.test(code + ' ' + (b.desc || '')) ? 0.5 : null),
-    online: b.online, order: b.order, caricomRates: b.caricom, caricomOnly: b.caricomOnly, thirdCountry: b.thirdCountry, caricomLine: b.caricomLine, thirdCountryLine: b.thirdCountryLine,
+    online: b.online, order: b.order, caricomRates: (aw && aw.caricom) || b.caricom, caricomOnly: b.caricomOnly, thirdCountry: b.thirdCountry, caricomLine: b.caricomLine, thirdCountryLine: b.thirdCountryLine,
     units: (aw && aw.units) || ['NMB'], fromAsycuda: !!seen, notInPdf: !t, pdfDuty: differs ? (b.import_duty ?? 0) : undefined, pdfVat: differs ? (b.vat ?? 16) : undefined };
 }
 // Bottle deposit levy (Environmental Levy Act Cap. 427: beer, stout, malt, ale, aerated drinks, juices, water in non-returnable
@@ -972,4 +972,4 @@ function snapshotOf(d, p) {
     xml: p.xml || null };
 }
 function currencies() { try { return dataFile('currencies.json').codes || {}; } catch (e) { return {}; } }
-module.exports = { currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, readManifest, sheetChunks, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { caricomGroup, caricomRate, currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, readManifest, sheetChunks, classifyA, classifyB, checks, prepare, note, r2 };

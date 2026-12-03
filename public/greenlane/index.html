@@ -89,7 +89,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
     <div class="row"><button class="btn sec" id="phone">Use my phone's camera</button><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
     <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv,.xml,text/xml" multiple class="hide">
-    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="sadNew" title="Type an entry in box by box, laid out like ASYCUDA's declaration">Type it in (ASYCUDA layout)</button><button class="btn sec sm" id="reset">Start a new entry</button></div>
+    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="openEntry" title="Open an entry file again: a Green Lane file, or an IM 4 entry file (XML) Green Lane or ASYCUDA made. Choose several to open them all">Open entry file</button><input type="file" id="openFiles" accept=".greenlane,.xml,application/xml,text/xml,application/json" multiple class="hide"><button class="btn sec sm" id="sadNew" title="Type an entry in box by box, laid out like ASYCUDA's declaration">Type it in (ASYCUDA layout)</button><button class="btn sec sm" id="reset">Start a new entry</button></div>
     <div id="pairBox" style="display:none;margin-top:12px;gap:16px;align-items:center;flex-wrap:wrap;border:1px dashed var(--g);border-radius:12px;padding:12px">
       <img id="pairQr" alt="QR code" width="170" height="170" style="border-radius:8px">
       <div style="flex:1;min-width:220px"><b>Scan with your phone's camera</b><p class="muted" style="margin:4px 0">Photos you take on the phone appear here automatically. The link works for 45 minutes and only for this entry.</p>
@@ -97,6 +97,7 @@ td input{padding:5px 6px}.r{text-align:right}
       <button class="btn sec sm" id="pairClose">Close</button>
     </div>
     <div class="thumbs" id="thumbs"></div>
+    <div id="openOut"></div>
   </div>
 
   <div class="card hide" id="review">
@@ -132,8 +133,8 @@ td input{padding:5px 6px}.r{text-align:right}
       <button class="btn sec" id="sadOpen" title="See and edit the entry box by box, laid out like ASYCUDA's declaration">ASYCUDA layout</button>
       <button class="btn sec" id="dlSheet" disabled>Valuation worksheet</button>
       <button class="btn sec" id="dlNote" disabled>Classification notes</button>
-      <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button>
-      <span class="sp"></span><button class="btn sec" id="save">Save entry</button><span id="saveState" class="muted"></span>
+      <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button><button class="btn sec" id="printQuote" disabled>Print quote</button>
+      <span class="sp"></span><button class="btn sec" id="dlAll" title="The entry file, the Green Lane file, the documents and the valuation worksheet, in one zip">Download all files</button><button class="btn sec" id="save">Save entry</button><span id="saveState" class="muted"></span>
     </div>
     <p class="muted">The broker opens the file in ASYCUDA World (Detailed Declaration → Import XML File), reviews it and submits it under their own account.</p>
   </div>
@@ -156,7 +157,7 @@ td input{padding:5px 6px}.r{text-align:right}
       <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sec sm" id="bInv">Choose invoice files</button><input type="file" id="bInvFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"><span id="bDropState" class="muted"></span></div></div>
     <div id="bDrops"></div>
     <div class="row" style="margin-top:10px"><button class="btn sec sm" id="bAdd">Add a waybill by hand</button><span class="sp"></span><span id="bSum" class="muted"></span>
-      <button class="btn sec" id="bSave">Save batch</button><button class="btn" id="bZip">Download ready entries (zip)</button></div>
+      <button class="btn sec" id="bFile" title="The whole batch, every entry and its documents, as one Green Lane file you keep">Save batch file</button><button class="btn sec" id="bSave">Save batch</button><button class="btn" id="bZip">Download ready entries (zip)</button></div>
     <p class="muted" id="bMsg"></p>
   </div>
   <div class="card"><div class="row"><h2 style="margin:0">Saved batches</h2><span class="sp"></span><button class="btn sec sm" id="bRefresh">Refresh</button></div>
@@ -164,8 +165,14 @@ td input{padding:5px 6px}.r{text-align:right}
 </section>
 
 <section id="list" class="hide">
-  <div class="card"><div class="row"><h2 style="margin:0">Entries</h2><span class="sp"></span><span id="stats" class="muted"></span><button class="btn sec sm" id="refresh">Refresh</button></div>
-  <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Importer</th><th>Supplier / invoice</th><th class="r">Duty</th><th>Status</th><th>Lane</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+  <div class="card" id="folderCard"><div class="row"><h2 style="margin:0">Your Green Lane folder</h2><span class="sp"></span><button class="btn sec sm" id="folderPick">Choose folder</button><button class="btn sec sm hide" id="folderStop">Stop filing</button></div>
+    <p class="muted" id="folderTxt" style="margin:6px 0 0">Keep a copy of every entry on this computer: each time an entry is saved, Green Lane files its entry file, its Green Lane file, the documents and the valuation worksheet in a folder you choose, by importer and month. Entries are still saved in Green Lane as well.</p></div>
+  <div class="card"><div class="row"><h2 style="margin:0">Entries</h2><span class="sp"></span><span id="stats" class="muted"></span><button class="btn sec sm" id="openEntry2" title="Open entry files: Green Lane files, or IM 4 entry files (XML)">Open entry files</button><button class="btn sec sm" id="refresh">Refresh</button></div>
+  <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><input id="eQ" placeholder="Search importer, supplier, invoice, waybill, batch or date (2026-11-03)" style="flex:1;min-width:260px">
+    <select id="eMonth" title="Month the entry was started"><option value="">All months</option></select>
+    <select id="eStatus"><option value="">Any status</option><option value="draft">Draft</option><option value="ready">Ready</option><option value="sent">Sent</option><option value="query">Customs query</option></select></div>
+  <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Importer</th><th>Supplier / invoice</th><th>Waybill</th><th class="r">Duty</th><th>Status</th><th>Lane</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="row" style="margin-top:8px"><span id="ePageTxt" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="ePrev">‹ Newer</button><button class="btn sec sm" id="eNext">Older ›</button></div></div>
   <div class="card"><div class="row"><h2 style="margin:0">Remembered tariff lines</h2><span class="sp"></span><span id="memCount" class="muted"></span><button class="btn sec sm" id="memRefresh">Refresh</button></div>
     <p class="muted" style="margin:6px 0">Lines a broker confirmed or Customs decided. They're reused when the same description comes up again. Forget one to have it suggested fresh next time.</p>
     <div style="overflow:auto"><table><thead><tr><th>Description</th><th>SVG line</th><th>By</th><th>Facts</th><th>Date</th><th></th></tr></thead><tbody id="memRows"></tbody></table></div></div>
@@ -188,6 +195,7 @@ td input{padding:5px 6px}.r{text-align:right}
 <div id="zoom"><img alt=""></div>
 
 <script src="/greenlane/manifest-merge.js"></script>
+<script src="/greenlane/open-entry.js"></script>
 <script>
 const API = '/.netlify/functions/greenlane', BG = '/.netlify/functions/greenlane-work-background';
 const $ = s => document.querySelector(s);
@@ -281,8 +289,8 @@ async function offlineApi(action, body, q) {
   if (action === 'save') { const e = { ...(body.entry || {}) }; e.id = e.id || ('off' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)); e.updated = at;
     Q.entries[e.id] = { entry: e, at }; offLS.set('queue', Q); offBadge(lic); return { ok: true, id: e.id, offline: true }; }
   if (action === 'logExport') { Q.events.push({ action: 'export', at, detail: body }); offLS.set('queue', Q); return { ok: true, offline: true }; }
-  if (action === 'list') { const c = offGot('list') || { entries: [] }; const mine = Object.values(Q.entries).map(({ entry: e }) => { const inv = (e.draft && e.draft.invoice) || {}; return { id: e.id, updated: e.updated, status: 'saved offline', importer: inv.buyer && inv.buyer.name, supplier: inv.seller && inv.seller.name, invoice: inv.number, total: e.totalDue || null }; });
-    return { entries: [...mine, ...c.entries.filter(e => !Q.entries[e.id])] }; }
+  if (action === 'list') { const c = offGot('list' + q) || offGot('list&q=&month=&status=&page=0&size=50') || { entries: [] }; const mine = Object.values(Q.entries).map(({ entry: e }) => { const inv = (e.draft && e.draft.invoice) || {}; return { id: e.id, updated: e.updated, status: 'saved offline', importer: inv.buyer && inv.buyer.name, supplier: inv.seller && inv.seller.name, invoice: inv.number, total: e.totalDue || null }; });
+    const rows = [...mine, ...c.entries.filter(e => !Q.entries[e.id])]; return { ...c, entries: rows, total: (c.total || 0) + mine.length, all: (c.all || 0) + mine.length, page: 0, size: rows.length || 50, months: c.months || [] }; }
   if (action === 'get') { if (Q.entries[qs.id]) return Q.entries[qs.id].entry; const c = offGot('get' + q); if (c) return c;
     throw new Error("No internet connection, and that entry wasn't opened on this computer while online."); }
   const c = offGot(action + q); if (c !== undefined) return c;
@@ -900,7 +908,7 @@ async function doPrep() {
         <div class="muted">Duty ${(a.totals.ICD || 0).toFixed(2)} · CSC ${(a.totals.CSC || 0).toFixed(2)} · VAT ${(a.totals.VAT || 0).toFixed(2)}${a.totals.EXT ? ' · Excise ' + a.totals.EXT.toFixed(2) : ''}${a.totals.DBL ? ' · Bottle deposit levy ' + a.totals.DBL.toFixed(2) : ''}${a.totals.VSUR !== undefined ? ' · Vehicle surcharge ' + a.totals.VSUR.toFixed(2) : ''}${a.totals.TVL ? ' · TV licence ' + a.totals.TVL.toFixed(2) : ''}. ASYCUDA's assessment is the official figure.</div>`;
       if (S.draft.items.length) renderClsAlts();
     } else $('#assess').innerHTML = '<p class="muted">Duty appears once every line has an SVG tariff line and the exchange rate is set.</p>';
-    for (const b of ['dlXml', 'dlSheet', 'dlNote', 'copyQuote']) $('#' + b).disabled = !p.ready;
+    for (const b of ['dlXml', 'dlSheet', 'dlNote', 'copyQuote', 'printQuote']) $('#' + b).disabled = !p.ready;
     $('#dlXml').title = p.stops ? 'There are stops to resolve first' : '';
   } catch (e) { $('#checks').innerHTML = `<div class="msg stop">${e.message}</div>`; }
 }
@@ -921,7 +929,28 @@ async function trialXml() {
 $('#dlXml').onclick = () => { if (S.prep.trialLocked) return trialXml(); if (S.prep.stops && !confirm(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
-$('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text); download(`classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.txt`, parts.join('\n\n' + '-'.repeat(60) + '\n\n'), 'text/plain'); };
+// printable pages: the broker's company and name at the top, laid out for paper (Print or save as PDF)
+function printPage(title, body, sub) {
+  const who = WHO || {}, today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc2(title)}</title><style>
+    body{font:12.5px/1.45 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;margin:28px}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0b6b4c;padding-bottom:8px;margin-bottom:14px}
+    .co{font-size:16px;font-weight:700}.mut{color:#555}h1{font-size:17px;margin:0 0 4px}table{border-collapse:collapse;width:100%;margin:8px 0}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left;vertical-align:top}th{font-size:11px;color:#444}
+    .r{text-align:right}.tot td{font-weight:700;border-top:2px solid #111}pre{white-space:pre-wrap;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:0}.note{border:1px solid #ddd;border-radius:6px;padding:10px;margin:10px 0;page-break-inside:avoid}
+    .foot{margin-top:18px;color:#555;font-size:11px}@media print{body{margin:12mm}}</style></head><body>
+    <div class="top"><div><div class="co">${esc2(who.orgName || 'Customs broker')}</div><div class="mut">${esc2(who.name && who.name !== 'owner' ? 'Prepared by ' + who.name : '')}</div></div><div class="mut" style="text-align:right">${today}</div></div>
+    <h1>${esc2(title)}</h1>${sub ? `<div class="mut" style="margin-bottom:10px">${sub}</div>` : ''}${body}<div class="foot">Prepared with Green Lane.</div></body></html>`;
+}
+const entrySub = () => { const inv = S.draft.invoice || {}, t = S.draft.transport || {}; return esc2([((inv.buyer || {}).name) && 'Importer: ' + inv.buyer.name, inv.number && 'Invoice ' + inv.number + ((inv.seller || {}).name ? ' from ' + inv.seller.name : ''), t.number && 'Waybill ' + t.number].filter(Boolean).join(' · ')); };
+$('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text);
+  showOverlay('Classification notes', printPage('Classification notes', parts.map(t => `<div class="note"><pre>${esc2(t)}</pre></div>`).join(''), entrySub()), `classification-notes-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}.html`); };
+$('#printQuote').onclick = () => { const a = S.prep.assessment, inv = S.draft.invoice, f2 = x => (Number(x) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rows = a.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc2(inv.lines[i].description || '')}</td><td>${esc2(it.hs + (it.hsPrecision || ''))}</td><td class="r">${f2(it.assessment.customsValue)}</td><td class="r">${f2(it.assessment.total)}</td></tr>`).join('');
+  const body = `<table><thead><tr><th>#</th><th>Goods</th><th>Tariff line</th><th class="r">Customs value EC$</th><th class="r">Duty and taxes EC$</th></tr></thead><tbody>${rows}
+    ${a.totalRelieved ? `<tr><td></td><td colspan="3">Relieved under procedure ${esc2(S.draft.procedure.cpc + ' ' + S.draft.procedure.add)}${S.draft.procedure.ref ? ' (approval ' + esc2(S.draft.procedure.ref) + ')' : ''}</td><td class="r">−${f2(a.totalRelieved)}</td></tr>` : ''}
+    <tr class="tot"><td></td><td colspan="3">Estimated total due</td><td class="r">EC$ ${f2(a.totalDue)}</td></tr></tbody></table>
+    <p class="mut">Import duty ${f2(a.totals.ICD)} · Customs service charge ${f2(a.totals.CSC)} · VAT ${f2(a.totals.VAT)}${a.totals.EXT ? ' · Excise ' + f2(a.totals.EXT) : ''}${a.totals.DBL ? ' · Bottle levy ' + f2(a.totals.DBL) : ''}${a.totals.VSUR ? ' · Vehicle surcharge ' + f2(a.totals.VSUR) : ''}${a.totals.TVL ? ' · TV licence ' + f2(a.totals.TVL) : ''}</p>
+    <p>This is an estimate. Customs' assessment is final.</p>`;
+  showOverlay('Customs estimate', printPage('Customs estimate', body, entrySub()), `customs-estimate-${(inv.number || 'draft').replace(/\W+/g, '-')}.html`); };
 // Valuation worksheet in the layout brokers keep: general valuation note, then each item with its value and taxes
 function worksheetHtml(d, p) {
   const a = p.assessment, c = (p.costs || {}).inInvoice || p.costs || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {}, R = Number(d.exchangeRate) || 1, cur = inv.currency || '';
@@ -978,7 +1007,147 @@ $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.dra
 $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
   const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
-  $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
+  $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; fileToFolder(); } catch (e) { $('#saveState').textContent = e.message; } };
+
+
+// ---------- Green Lane files, opening entry files again, and the broker's own folder
+// A Green Lane file (.greenlane) holds an entry exactly as it was left (unfinished or not, documents included);
+// a batch file holds a whole batch. Open entry takes those, or an IM 4 entry file (XML) Green Lane or ASYCUDA made.
+const GLFILE = 'greenlane-entry', GLBATCH = 'greenlane-batch';
+const fsafe = (v, d) => String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '').slice(0, 60) || d;
+const b64bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+const entryBase = d => fsafe([(d.invoice || {}).number, (d.transport || {}).number || (d.manifest || {}).bol_reference].filter(Boolean).join(' - '), 'Entry ' + new Date().toISOString().slice(0, 10));
+function glEntryFile() {
+  return { format: GLFILE, version: 1, savedAt: new Date().toISOString(), company: WHO && WHO.orgName || undefined,
+    entry: { id: S.id || undefined, draft: S.draft, batch: S.batch || undefined, totalDue: S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null },
+    documents: S.photos.map(({ name, mediaType, data }) => ({ name, mediaType, data })) };
+}
+// every file that belongs to this entry: where it goes (importer, month) and what it's called
+function entryFiles() {
+  const d = S.draft; if (!d) return null;
+  d.fileMonth = d.fileMonth || new Date().toISOString().slice(0, 7);
+  const client = fsafe(((d.invoice || {}).buyer || {}).name || (S.batch && S.batch.consignee), 'No importer yet'), base = entryBase(d), out = [];
+  out.push({ name: `${base}.greenlane`, text: JSON.stringify(glEntryFile()) });
+  if (S.prep && S.prep.ready && !S.prep.stops && S.prep.xml && !S.prep.trialLocked) out.push({ name: `${base} - entry.xml`, text: S.prep.xml });
+  if (S.prep && S.prep.assessment) try { out.push({ name: `${base} - valuation worksheet.html`, text: worksheetHtml(d, S.prep) }); } catch (e) {}
+  S.photos.forEach((ph, i) => { if (ph.data) out.push({ name: `${base} - document ${i + 1}${ph.name ? ' (' + fsafe(ph.name.replace(/\.[^.]+$/, ''), '') + ')' : ''}.${(ph.mediaType || '').includes('pdf') ? 'pdf' : (ph.mediaType || '').includes('png') ? 'png' : /sheet|excel/.test(ph.mediaType || '') ? 'xlsx' : /csv/.test(ph.mediaType || '') ? 'csv' : 'jpg'}`, bytes: b64bytes(ph.data), doc: true }); });
+  return { path: [client, d.fileMonth], files: out };
+}
+// the folder handle is kept in this browser; the browser asks again for permission now and then
+const IDB = { db: null, open() { return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('greenlane', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async get(k) { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } },
+  async set(k, v) { try { const d = await this.open(); return await new Promise(res => { const t = d.transaction('kv', 'readwrite'); v === null ? t.objectStore('kv').delete(k) : t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = () => res(false); }); } catch (e) { return false; } } };
+const FOLDER_OK = typeof window.showDirectoryPicker === 'function';
+let FOLDER = null;
+async function folderDir(ask) {
+  if (!FOLDER_OK) return null;
+  FOLDER = FOLDER || await IDB.get('folder'); if (!FOLDER) return null;
+  let p = await FOLDER.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');
+  if (p === 'prompt' && ask) p = await FOLDER.requestPermission({ mode: 'readwrite' }).catch(() => 'denied');
+  return p === 'granted' ? FOLDER : null;
+}
+async function writeFiles(dir, path, files) {
+  let d = dir; for (const part of path) d = await d.getDirectoryHandle(part, { create: true });
+  for (const f of files) {
+    const data = f.bytes || new TextEncoder().encode(f.text);
+    if (f.doc) { try { const old = await (await d.getFileHandle(f.name)).getFile(); if (old.size === data.length) continue; } catch (e) {} }   // documents don't change: write once
+    const w = await (await d.getFileHandle(f.name, { create: true })).createWritable(); await w.write(data); await w.close();
+  }
+}
+async function fileToFolder() {
+  if (!FOLDER_OK || !(FOLDER || await IDB.get('folder'))) return;
+  if (S.draft && !S.prep) await doPrep();
+  const ef = entryFiles(); if (!ef) return;
+  const dir = await folderDir(true);
+  if (!dir) { $('#saveState').innerHTML += ' · <a href="#" id="refile">allow the Green Lane folder again</a> to keep its copy'; const a = $('#refile'); if (a) a.onclick = e => { e.preventDefault(); fileToFolder(); }; return; }
+  try { await writeFiles(dir, ef.path, ef.files); $('#saveState').textContent = `${$('#saveState').textContent.split(' ·')[0]} · filed in ${dir.name} › ${ef.path.join(' › ')}`; }
+  catch (e) { $('#saveState').textContent += ` · couldn't file a copy (${e.message})`; }
+}
+async function drawFolder() {
+  if (!FOLDER_OK) { $('#folderTxt').textContent = "This browser can't save into a folder on the computer (Chrome and Edge on a desktop or laptop can). Use Download all files on an entry to keep its files."; $('#folderPick').classList.add('hide'); return; }
+  const h = FOLDER || await IDB.get('folder');
+  $('#folderStop').classList.toggle('hide', !h); $('#folderPick').textContent = h ? 'Change folder' : 'Choose folder';
+  if (h) { const ok = await folderDir(false); $('#folderTxt').innerHTML = `Filing a copy of every saved entry in <b>${esc2(h.name)}</b>, by importer and month.${ok ? '' : ' The browser will ask to allow it again the next time an entry is saved.'}`; }
+}
+$('#folderPick').onclick = async () => { try { const h = await window.showDirectoryPicker({ id: 'greenlane', mode: 'readwrite' }); FOLDER = h; await IDB.set('folder', h); drawFolder(); } catch (e) {} };
+$('#folderStop').onclick = async () => { if (!confirm('Stop filing copies in this folder? The files already there stay.')) return; FOLDER = null; await IDB.set('folder', null); drawFolder(); };
+$('#dlAll').onclick = async () => { if (S.draft && !S.prep) await doPrep(); const ef = entryFiles(); if (!ef) return; const a = document.createElement('a'); a.href = URL.createObjectURL(zip(ef.files.map(f => ({ ...f, name: `${ef.path.join('/')}/${f.name}` })))); a.download = `${entryBase(S.draft)}.zip`; a.click(); };
+
+// ---- opening files
+function openInEditor(o) {
+  S = { id: o.id || null, photos: (o.documents || []).map(x => ({ ...x, url: (x.mediaType || '').startsWith('image/') ? `data:${x.mediaType};base64,${x.data}` : null })), draft: o.draft, uncertain: [], prep: null, manifestBols: [], batch: o.batch || undefined };
+  drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh();
+  $('#openOut').innerHTML = (o.notes || []).map(([c, t]) => `<div class="msg ${c}">${esc2(t)}</div>`).join('') + (o.file ? `<p class="muted">Opened ${esc2(o.file)}${o.id ? '' : '. Save entry keeps it in Green Lane'}.</p>` : '');
+  if (S.batch) { $('#batchBar').classList.add('hide'); }
+}
+async function readOpenFile(f) {
+  const text = await f.text();
+  if (/^\s*\{/.test(text)) { let j; try { j = JSON.parse(text); } catch (e) { return { file: f.name, error: "This isn't a Green Lane file Green Lane can read." }; }
+    if (j.format === GLFILE && j.entry && j.entry.draft) return { file: f.name, kind: 'entry', id: j.entry.id, draft: j.entry.draft, batch: j.entry.batch, totalDue: j.entry.totalDue, documents: j.documents || [], notes: [['ok', `Green Lane file saved ${String(j.savedAt || '').slice(0, 16).replace('T', ' ')}${j.company ? ' by ' + j.company : ''}`]] };
+    if (j.format === GLBATCH && j.batch) return { file: f.name, kind: 'batch', data: j };
+    return { file: f.name, error: "This isn't a Green Lane file." }; }
+  const r = OpenEntry.open(text, f.name);
+  return r.error ? { file: f.name, error: r.error } : { file: f.name, kind: 'entry', draft: r.draft, notes: r.notes, documents: [] };
+}
+async function openFiles(list) {
+  const got = []; for (const f of list) got.push(await readOpenFile(f));
+  const entries = got.filter(g => g.kind === 'entry'), batches = got.filter(g => g.kind === 'batch'), bad = got.filter(g => g.error);
+  for (const b of batches) await restoreBatch(b.data, b.file);
+  if (batches.length && !entries.length) { if (bad.length) alert(bad.map(b => `${b.file}: ${b.error}`).join('\n')); return; }
+  if (entries.length === 1 && !batches.length) {
+    const o = entries[0];
+    // a Green Lane file of an entry this company still has: open the saved one, or the file as a copy
+    if (o.id) { const cur = await api('get', null, '&id=' + o.id).catch(() => null);
+      if (cur && !cur.error && cur.draft) { if (confirm(`This entry is also saved in Green Lane (last saved ${String(cur.updated || '').slice(0, 16).replace('T', ' ')}).\n\nOK opens the saved one. Cancel opens the file as a separate copy.`)) { openInEditor({ ...o, id: cur.id, draft: cur.draft, batch: cur.batch, documents: o.documents, notes: [['ok', 'Opened the entry saved in Green Lane']] }); }
+        else openInEditor({ ...o, id: null, batch: undefined, notes: [...(o.notes || []), ['check', 'Opened as a separate copy: Save entry keeps it as a new entry']] }); }
+      else openInEditor({ ...o, id: null }); }
+    else openInEditor(o);
+    if (bad.length) $('#openOut').innerHTML += bad.map(b => `<div class="msg stop">${esc2(b.file)}: ${esc2(b.error)}</div>`).join('');
+    return;
+  }
+  // several: each is saved as its own entry, and listed here to open one by one
+  show('new'); const out = $('#openOut'); out.innerHTML = `<p class="muted"><span class="spin"></span> Opening ${entries.length} entries…</p>`;
+  const rows = [];
+  for (const o of entries) {
+    try { const p = await api('prepare', { draft: o.draft }); const tot = p.assessment ? p.assessment.totalDue : null;
+      const r = await api('save', { entry: { draft: o.draft, totalDue: tot, status: 'draft' } });
+      rows.push({ o, id: r.id, tot, stops: p.checks ? p.checks.filter(c => c.level === 'stop').length : null }); }
+    catch (e) { rows.push({ o, error: e.message }); }
+  }
+  out.innerHTML = `<h3 style="font-size:14px;margin:10px 0 6px">Opened ${rows.filter(r => r.id).length} of ${got.length} file${got.length === 1 ? '' : 's'}: each is saved under Entries</h3>
+    <div style="overflow:auto"><table><thead><tr><th>File</th><th>Importer</th><th>Invoice</th><th class="r">Duty</th><th>Checks</th><th></th></tr></thead><tbody>
+    ${rows.map((r, k) => `<tr><td>${esc2(r.o.file)}</td><td>${esc2(((r.o.draft.invoice || {}).buyer || {}).name || '')}</td><td>${esc2((r.o.draft.invoice || {}).number || '')}</td><td class="r">${r.tot != null ? 'EC$' + r.tot.toFixed(2) : ''}</td>
+      <td>${r.error ? `<span class="msg stop" style="padding:2px 8px">${esc2(r.error)}</span>` : r.stops ? `<span class="msg stop" style="padding:2px 8px">${r.stops} stop${r.stops === 1 ? '' : 's'}</span>` : '<span class="msg ok" style="padding:2px 8px">Ready</span>'}</td>
+      <td>${r.id ? `<button class="btn sec sm" data-oo="${k}">Open</button>` : ''}</td></tr>`).join('')}
+    ${bad.map(b => `<tr><td>${esc2(b.file)}</td><td colspan="5"><span class="msg stop" style="padding:2px 8px">${esc2(b.error)}</span></td></tr>`).join('')}</tbody></table></div>`;
+  out.querySelectorAll('[data-oo]').forEach(b => b.onclick = async () => { const r = rows[+b.dataset.oo], e = await api('get', null, '&id=' + r.id); const keep = out.innerHTML;
+    openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); $('#openOut').innerHTML = keep + $('#openOut').innerHTML; wireOpenRows(rows); });
+  function wireOpenRows(rs) { $('#openOut').querySelectorAll('[data-oo]').forEach(b => b.onclick = async () => { const r = rs[+b.dataset.oo], e = await api('get', null, '&id=' + r.id); openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); }); }
+}
+$('#openEntry').onclick = $('#openEntry2').onclick = () => $('#openFiles').click();
+$('#openFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openFiles(fs).catch(err => alert(err.message)); };
+
+// ---- a whole batch as one Green Lane file
+$('#bFile').onclick = async () => {
+  if (!B || !B.houses.length) return;
+  $('#bMsg').innerHTML = '<span class="spin"></span> Putting the batch file together…';
+  const entries = {}; for (const h of B.houses) if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId).catch(() => null); if (e && e.draft) entries[h.entryId] = { draft: e.draft, totalDue: e.totalDue ?? null, status: e.status || 'draft', batchStatus: e.batchStatus || h.status }; }
+  const j = { format: GLBATCH, version: 1, savedAt: new Date().toISOString(), company: WHO && WHO.orgName || undefined, batch: { ...B, id: undefined, houses: B.houses.map(({ sel, ...h }) => h) }, entries };
+  const name = `${fsafe(B.name || B.manifestRef, 'Batch')}.greenlane`, text = JSON.stringify(j);
+  download(name, text, 'application/json');
+  const dir = await folderDir(true); if (dir) try { await writeFiles(dir, ['Batches'], [{ name, text }]); } catch (e) {}
+  $('#bMsg').textContent = `Batch file saved: ${Object.keys(entries).length} entr${Object.keys(entries).length === 1 ? 'y' : 'ies'}${dir ? ` (a copy is in ${dir.name} › Batches)` : ''}.`;
+};
+async function restoreBatch(j, file) {
+  show('batch');
+  B = { ...j.batch, id: null, houses: (j.batch.houses || []).map(h => ({ ...h, entryId: undefined })) };
+  await saveBatchQuiet(); if (!B.id) { alert(`${file}: the batch couldn't be saved`); return; }
+  const src = j.batch.houses || [];
+  for (let k = 0; k < B.houses.length; k++) { const h = B.houses[k], e = src[k] && src[k].entryId && (j.entries || {})[src[k].entryId]; if (!e) continue;
+    await api('save', { entry: { draft: e.draft, totalDue: e.totalDue, status: e.status || 'draft', batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: e.batchStatus || 'draft' } }).catch(() => {}); }
+  B = await api('batchGet', null, '&id=' + B.id); drawBatch(); loadBatches();
+  $('#bMsg').textContent = `Opened ${file}: ${B.houses.length} waybill${B.houses.length === 1 ? '' : 's'}, ${B.houses.filter(h => h.entryId).length} with entries. Saved as a new batch.`;
+}
 
 // ---------- Savings check: the legal savings this entry may be entitled to, each with what it would save.
 // Nothing is applied until the broker accepts it; what was claimed, and on what basis, stays on the entry.
@@ -1129,16 +1298,26 @@ async function loadMem() {
   } catch (e) { $('#memRows').innerHTML = `<tr><td colspan="6">${e.message}</td></tr>`; }
 }
 $('#memRefresh').onclick = loadMem;
-async function loadList() { loadMem();
-  const [r, s] = await Promise.all([api('list'), api('stats').catch(() => null)]);
+const EL = { page: 0, t: null };
+async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); drawFolder(); }
+  const qs = `&q=${encodeURIComponent($('#eQ').value.trim())}&month=${$('#eMonth').value}&status=${$('#eStatus').value}&page=${EL.page}&size=50`;
+  const [r, s] = await Promise.all([api('list', null, qs), keepPage ? null : api('stats').catch(() => null)]);
+  const mv = $('#eMonth').value; $('#eMonth').innerHTML = '<option value="">All months</option>' + (r.months || []).map(m => `<option value="${m.month}">${new Date(m.month + '-15').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} (${m.n})</option>`).join(''); $('#eMonth').value = mv;
+  const from = r.total ? r.page * r.size + 1 : 0, to = Math.min(r.total, (r.page + 1) * r.size);
+  $('#ePageTxt').textContent = r.total ? `${from}–${to} of ${r.total}${r.total !== r.all ? ` found (${r.all} entries in all)` : ''}` : (r.all ? 'Nothing found' : 'No entries yet');
+  $('#ePrev').disabled = r.page === 0; $('#eNext').disabled = to >= r.total;
   if (s) $('#stats').textContent = `${s.entries} entries · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
-  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sec sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
+  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td>${e.waybill || ''}${e.batch ? `<div class="muted">${e.batch}</div>` : ''}</td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sec sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
   $('#rows').querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => { const row = r.entries.find(x => x.id === b.dataset.edel);
     if (!confirm(`Delete the entry for ${row.importer || 'this importer'}${row.invoice ? ', invoice ' + row.invoice : ''}? This can't be undone.`)) return;
     try { await api('deleteEntry', { id: row.id }); b.closest('tr').remove(); if (S.id === row.id) S.id = null; } catch (e) { alert(e.message); } });
   $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { CUR = await api('get', null, '&id=' + b.dataset.open); $('#after').classList.remove('hide'); $('#afterWho').textContent = `${(CUR.draft.invoice.buyer || {}).name || ''} · invoice ${CUR.draft.invoice.number || ''}`; $('#aStatus').value = CUR.status || 'draft'; $('#aLane').value = CUR.lane || ''; $('#aMsg').textContent = ''; });
 }
-$('#refresh').onclick = loadList;
+$('#refresh').onclick = () => loadList();
+$('#eQ').oninput = () => { clearTimeout(EL.t); EL.t = setTimeout(() => loadList(), 300); };
+$('#eMonth').onchange = $('#eStatus').onchange = () => loadList();
+$('#ePrev').onclick = () => { EL.page = Math.max(0, EL.page - 1); loadList(true); };
+$('#eNext').onclick = () => { EL.page++; loadList(true); };
 $('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStatus').value, lane: $('#aLane').value || null };
   if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
   try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
@@ -1449,7 +1628,7 @@ const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n+
 function zip(files) {
   const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
   const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
-  for (const f of files) { const name = enc.encode(f.name), data = enc.encode(f.text), crc = CRC(data);
+  for (const f of files) { const name = enc.encode(f.name), data = f.bytes || enc.encode(f.text), crc = CRC(data);
     const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
     parts.push(new Uint8Array(head), name, data);
     dir.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
