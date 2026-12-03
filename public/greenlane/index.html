@@ -1258,8 +1258,10 @@ async function restoreBatch(j, file) {
   await saveBatchQuiet(); if (!B.id) { alert(`${file}: the batch couldn't be saved`); return; }
   const src = j.batch.houses || [];
   for (let k = 0; k < B.houses.length; k++) { const h = B.houses[k], e = src[k] && src[k].entryId && (j.entries || {})[src[k].entryId]; if (!e) continue;
-    await api('save', { entry: { draft: e.draft, totalDue: e.totalDue, status: e.status || 'draft', batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: e.batchStatus || 'draft' } }).catch(() => {}); }
-  B = await api('batchGet', null, '&id=' + B.id); drawBatch(); loadBatches();
+    const r = await api('save', { entry: { draft: e.draft, totalDue: e.totalDue, status: e.status || 'draft', batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: e.batchStatus || 'draft' } }).catch(() => null);
+    if (r && r.id) Object.assign(h, { entryId: r.id, status: e.batchStatus || 'draft', totalDue: e.totalDue ?? null, invoice: (e.draft.invoice || {}).number || null }); }
+  // the batch is built here from what was just saved: reading it straight back can miss it for a moment, and then nothing showed
+  await saveBatchQuiet(); drawBatch(); loadBatches();
   $('#bMsg').textContent = `Opened ${file}: ${B.houses.length} waybill${B.houses.length === 1 ? '' : 's'}, ${B.houses.filter(h => h.entryId).length} with entries. Saved as a new batch.`;
 }
 
@@ -1462,6 +1464,7 @@ function addHouses(list) {
 }
 const BP = { size: (() => { try { const v = localStorage.getItem('gl.bPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), page: 0, of: null, q: '' };
 function drawBatch() {
+  if (B && !Array.isArray(B.houses)) B = B.error ? null : { ...B, houses: [] };   // never draw from an error reply
   $('#bCur').classList.toggle('hide', !B);
   $('#bThumbs').innerHTML = BPHOTOS.map(p => p.url ? `<img src="${p.url}" title="${esc2(p.name)}">` : `<div class="cls" style="width:110px;height:110px;font-size:12px">${esc2(p.name)}</div>`).join('');
   $('#bRead').disabled = !BPHOTOS.length;
