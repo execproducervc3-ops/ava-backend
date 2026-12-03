@@ -209,7 +209,7 @@ async function api(action, body, q = '') {
 // company's offline licence allows (set in the Monitor; renewed whenever it's online). The tariff, duty, checks,
 // worksheet and entry files work from the engine kept here; reading new documents waits for the connection.
 // Work saved offline is synced, with its activity, as soon as the connection is back.
-const OFF = { online: null }, OFF_CACHE = ['list', 'get', 'batchList', 'batchGet', 'memList', 'locations', 'stats', 'codes'];
+const OFF = { online: null }, OFF_CACHE = ['list', 'get', 'batchList', 'batchGet', 'memList', 'locations', 'stats', 'codes', 'rates'];
 const NEEDS_NET = { read: 'Reading documents', classifyA: 'Suggesting tariff lines', classifyB: 'Suggesting tariff lines', decide: 'Remembering a tariff line', procRemember: 'Remembering a procedure', batchSave: 'Saving a batch', batchXml: 'Downloading a batch', batchDelete: 'Deleting a batch', deleteEntry: 'Deleting an entry', lane: 'Recording the Customs lane', forget: 'Forgetting a remembered line', password: 'Changing your password', pairStart: 'Pairing a phone', pairPoll: 'Pairing a phone', signout: 'Signing out on the server' };
 const offLS = { get(k) { try { return JSON.parse(localStorage.getItem('gl.off.' + k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('gl.off.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }, del(k) { try { localStorage.removeItem('gl.off.' + k); } catch (e) {} } };
 function offPut(key, val) {
@@ -427,7 +427,7 @@ async function login() {
       if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
       else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
-    const j = await api('login'); WHO = j.who; trialBar(j.trial || null);
+    const j = await api('login'); WHO = j.who; trialBar(j.trial || null); loadRates();
     if (PW) sessionStorage.setItem('glpw', PW);
     $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
@@ -845,8 +845,22 @@ function renderSadAtt(docs) {
   sadMsgs(); sadWire();
 }
 addEventListener('resize', () => { if (sadOpen()) $('#sadNarrow').classList.toggle('hide', innerWidth >= 900); });
+// Exchange rates this company last used, per currency: a missing rate starts from the last one (marked, so the checks can say how old it is)
+let RATES_MEM = {};
+async function loadRates() { try { RATES_MEM = (await api('rates')).rates || {}; } catch (e) {} }
+function fillRates(d) {
+  const cur = String(((d.invoice || {}).currency) || '').toUpperCase(), take = (c, apply) => { const m = RATES_MEM[c]; if (!m) return; apply(m.rate); (d.rateFrom = d.rateFrom || {})[c] = { rate: m.rate, at: m.at }; };
+  // empty, or still the US$ rate after the currency was changed (a typed-in entry starts in US$): use this currency's last rate
+  const er = Number(d.exchangeRate), stale = !(er > 0) || (er >= 2.69 && er <= 2.73) || Object.keys(d.rateFrom || {}).some(k => k !== cur && Number(d.rateFrom[k].rate) === er);
+  if (cur && cur !== 'XCD' && cur !== 'USD' && stale) take(cur, r => { d.exchangeRate = r; });
+  if (cur === 'XCD' && er !== 1) d.exchangeRate = 1;
+  for (const c of Object.values(d.costCurrency || {}).concat([((d.transport || {}).freight_currency || ''), ((d.manifest || {}).freight_currency || '')])) {
+    const C = String(c || '').toUpperCase(); if (/^[A-Z]{3}$/.test(C) && C !== cur && C !== 'XCD' && C !== 'USD' && !(Number((d.rates || {})[C]) > 0)) take(C, r => { d.rates = d.rates || {}; d.rates[C] = r; });
+  }
+}
 async function doPrep() {
   if (!S.draft) return;
+  fillRates(S.draft);
   try {
     S.prep = await api('prepare', { draft: S.draft }); if (sadOpen()) renderSad();
     const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
@@ -947,7 +961,7 @@ $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.dra
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
 $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
-  const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id;
+  const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
   $('#saveState').textContent = S.batch ? 'Saved to the batch' : 'Saved'; } catch (e) { $('#saveState').textContent = e.message; } };
 

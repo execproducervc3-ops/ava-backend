@@ -19,6 +19,7 @@ async function saveEntry(os, st, who, e) {
   if (e.customs && e.customs.status === 'query') e.batchStatus = 'query';   // stays flagged on the batch until resolved
   else if (e.customs && e.customs.status === 'resolved' && ['ready', 'downloaded'].includes(e.batchStatus)) e.batchStatus = e.customs.how;   // and shows how it was resolved
   await os.set('entries/' + e.id, e);
+  await rememberRates(os, who, e.draft).catch(() => {});
   await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null, ...(e.offlineSavedAt ? { offline: true } : {}) });
   if (e.batch && e.batch.id && e.batch.key) {
     const b = await os.get('batches/' + e.batch.id);
@@ -37,6 +38,18 @@ async function prepareFull(st, body) {
   const learn = gl.locationToLearn(draft);
   if (learn) { locs[learn] = { first: Date.now(), from: (draft.transport || {}).number || null }; await st.set('codes/locations', locs); draft.knownLocations.push(learn); }
   return L.localAction('prepare', { draft });
+}
+
+// Exchange rates each company has used, per currency, with when: the next entry in that currency starts from them
+async function rememberRates(os, who, d) {
+  if (!d) return;
+  const inv = d.invoice || {}, cur = String(inv.currency || '').toUpperCase(), seen = {};
+  if (/^[A-Z]{3}$/.test(cur) && cur !== 'XCD' && Number(d.exchangeRate) > 0) seen[cur] = Number(d.exchangeRate);
+  for (const [c, r] of Object.entries(d.rates || {})) if (/^[A-Z]{3}$/.test(c) && c !== 'XCD' && Number(r) > 0) seen[c] = Number(r);
+  if (!Object.keys(seen).length) return;
+  const R = (await os.get('rates')) || {}, now = new Date().toISOString(); let changed = false;
+  for (const [c, r] of Object.entries(seen)) if (!R[c] || R[c].rate !== r || now.slice(0, 10) > String(R[c].at).slice(0, 10)) { R[c] = { rate: r, at: now, by: who.email }; changed = true; }
+  if (changed) await os.set('rates', R);
 }
 
 async function setBatchRow(os, e, status) {
@@ -105,6 +118,7 @@ exports.handler = async (event) => {
     }
     // Trial companies: what's used and what's left; after the trial ends, entries can still be looked at
     if (action === 'trial') return out(200, { trial: await T.status(st, who) });
+    if (action === 'rates') return out(200, { rates: (await os.get('rates')) || {} });
     if (T.isTrial(who) && T.ended(who) && T.ENDED_BLOCKS.includes(action)) return out(403, T.endedMsg(who));
     if (action === 'logExport') { const b = JSON.parse(event.body || '{}'); await A.log(st, who, 'export', { invoice: String(b.invoice || '').slice(0, 40), lines: Number(b.lines) || 0, totalDue: Number(b.totalDue) || null, layout: b.layout || null }); return out(200, { ok: true }); }
     if (action === 'pairStart') {

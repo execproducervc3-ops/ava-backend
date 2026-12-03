@@ -324,6 +324,13 @@ function checks(d) {
     else if (cur === 'USD' && (R < 2.69 || R > 2.73)) add('check', `US$ rate ${R} is unusual (EC$ is pegged at about 2.70; Customs uses ${'2.7169'}–2.7170)`, { fix: { path: 'exchangeRate', label: 'Rate to EC$' } });
     else if (cur && cur !== 'USD' && cur !== 'XCD' && R >= 2.69 && R <= 2.73) add('check', `Invoice is in ${cur} but the rate ${R} looks like the US$ rate — use Customs' ${cur} rate`, { fix: { path: 'exchangeRate', label: `${cur} rate to EC$` } });
   }
+  // a rate filled in from the last one this company used: fine while it's recent, worth a look once it's a couple of weeks old
+  for (const [c, m] of Object.entries(d.rateFrom || {})) {
+    const days = Math.floor((Date.now() - Date.parse(m.at)) / 864e5), now = c === cur ? num(d.exchangeRate) : num((d.rates || {})[c]);
+    if (now !== num(m.rate)) continue;   // the broker has changed it since
+    if (days >= 14) add('check', `${c} rate ${m.rate} is the one last used, on ${String(m.at).slice(0, 10)} (${days} days ago). Check it against Customs' current ${c} rate`, { id: 'rate' + c, fix: { path: c === cur ? 'exchangeRate' : 'rates.' + c, label: c + ' rate to EC$', value: m.rate }, ack: 'Rate is current' });
+    else add('ok', `${c} rate ${m.rate} filled in from the last ${c} entry (${days === 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago'})`);
+  }
   // invoice date
   const today = new Date().toISOString().slice(0, 10);
   if (inv.date && inv.date > today) add('check', `Invoice dated ${inv.date}, which is in the future`, { fix: { path: 'invoice.date', label: 'Invoice date (YYYY-MM-DD)', text: true } });
