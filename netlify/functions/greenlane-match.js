@@ -51,13 +51,13 @@ const isWaybillOnly = r => !!r && !isInvoice(r) && !!((r.manifest && r.manifest.
 // every number on a page that could be the waybill or the customer's code
 function refsOf(r) {
   const i = inv(r), t = r.transport || {}, m = r.manifest || {};
-  return [t.number, t.invoice_ref, m.bol_reference, m.master_bol, m.consignee_code, i.number, ...(i.references || []), (i.buyer || {}).account, (i.buyer || {}).address, i.packages]
+  return [t.number, t.invoice_ref, m.bol_reference, m.master_bol, m.consignee_code, i.number, ...(i.references || []), (i.buyer || {}).account, (i.buyer || {}).address, (i.ship_to || {}).name, (i.ship_to || {}).address, i.packages]
     .filter(has).flatMap(v => [v, ...String(v).split(/[\s,;/]+/)]).map(key).filter(x => x.length >= 4);
 }
 // every name on a page that could be the customer's
 function namesOf(r) {
   const i = inv(r), t = r.transport || {}, m = r.manifest || {};
-  return [(i.buyer || {}).name, (i.buyer || {}).address, t.consignee, m.consignee, ...(r.permits || []).map(p => p.importer), ...(r.approvals || []).map(a => a.beneficiary)].filter(has);
+  return [(i.buyer || {}).name, (i.buyer || {}).address, (i.ship_to || {}).name, t.consignee, m.consignee, ...(r.permits || []).map(p => p.importer), ...(r.approvals || []).map(a => a.beneficiary)].filter(has);
 }
 
 // Pages into documents: pages with the same invoice number are one invoice; a page with no number and no
@@ -102,6 +102,9 @@ function scoreHouse(g, h) {
   if (hk && [...refs].some(x => x === hk || (hk.length >= 6 && x.length >= 6 && (x.endsWith(hk) || hk.endsWith(x))))) { s += 100; why.push('waybill number on the document'); }
   const code = key(h.consignee_code);
   if (code && code.length >= 4 && refs.has(code)) { s += 60; why.push('customer code'); }
+  // the customer's account / suite number with the forwarder: whoever bought the goods, it's on the ship-to
+  const acct = key(h.account), dg = acct.replace(/\D/g, '');
+  if (acct.length >= 3 && (refs.has(acct) || (dg.length >= 4 && dg !== acct && refs.has(dg)))) { s += 90; why.push('account number'); }
   const nm = Math.max(0, ...names.map(n => nameScore(n, h.consignee)));
   if (nm >= 0.5) { s += Math.round(50 * nm); why.push(nm >= 0.95 ? 'customer name' : 'customer name (close)'); }
   const sellers = g.reads.map(r => (inv(r).seller || {}).name).filter(has);
@@ -130,7 +133,7 @@ function matchDrop(reads, houses) {
     const sc = houses.map(h => scoreHouse(g, h)).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
     const [a, b] = sc, gap = a ? a.score - (b ? b.score : 0) : 0;
     // sure: the waybill number or customer code points to one waybill only, or the name fits one waybill clearly better than the rest
-    const strong = a && (a.why.includes('waybill number on the document') || a.why.includes('customer code'));
+    const strong = a && (a.why.includes('waybill number on the document') || a.why.includes('customer code') || a.why.includes('account number'));
     const sure = !!a && ((strong && gap >= 40) || (a.score >= 45 && gap >= 15 && (strong || a.why.includes('customer name'))));
     return { pages: g.pages, kind: g.kind, label: label(g), house: sure ? a.key : null, how: a ? a.why.join(', ') : '', sure,
       candidates: sc.slice(0, 4).map(x => ({ key: x.key, score: x.score, why: x.why.join(', ') })) };

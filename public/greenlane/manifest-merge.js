@@ -17,7 +17,7 @@
 
   function toHouse(r, header) {
     return {
-      line_number: num(r.n), bol_reference: str(r.b), master_bol: str(r.m) || undefined, consignee: str(r.c), consignee_code: str(r.cc) || undefined,
+      line_number: num(r.n), bol_reference: str(r.b), master_bol: str(r.m) || undefined, consignee: str(r.c), consignee_code: str(r.cc) || undefined, account: str(r.acct) || undefined,
       packages: num(r.p), package_code: str(r.pc), gross_kg: num(r.kg), freight: num(r.f), freight_currency: str(r.fc).toUpperCase() || undefined,
       description: str(r.d), departure: str(r.from) || header.departure || undefined, location_code: str(r.loc) || undefined,
       manifest_ref: header.manifest_ref || undefined, voyage_or_flight: header.voyage_or_flight || undefined, office: header.office || undefined,

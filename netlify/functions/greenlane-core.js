@@ -161,7 +161,7 @@ const READ_SYSTEM = `You read shipping documents photographed by a customs broke
 const READ_SHAPE = `{
  "documents":[{"photo":1,"type":"invoice|awb|bl|asycuda_waybill|permit|approval|certificate|other","title":"..."}],
  "approvals":[{"kind":"cabinet_waiver|hotels_aid_order|fiscal_incentives_order|returning_national|diplomatic|ministry_approval|government_contract|statutory_body|other","reference":"","date":"","expires":"","issued_by":"","beneficiary":"","percent":null,"taxes":["import duty|excise|CSC|VAT|vehicle surcharge|all taxes"],"goods":"what the approval covers, as written","quantity_limit":"","conditions":["..."],"procedure_code":"if a customs procedure code (e.g. 4300 T01) is printed"}],
- "invoice":{"number":"","date":"","currency":"ISO 4217 code, e.g. USD, TTD, BBD, DKK","currency_printed":"the currency exactly as printed on the invoice: symbol or code, e.g. $, US$, TT$, USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":""},
+ "invoice":{"number":"","date":"","currency":"ISO 4217 code, e.g. USD, TTD, BBD, DKK","currency_printed":"the currency exactly as printed on the invoice: symbol or code, e.g. $, US$, TT$, USD","incoterm":"FOB|CFR|CIF|EXW|CPT|...","incoterm_place":"","seller":{"name":"","address":"","country":""},"buyer":{"name":"","address":"","account":"the customer's account, suite or box number with a forwarder, if printed (e.g. SPX 1234, Suite 1234)"},"ship_to":{"name":"","address":""},
    "lines":[{"description":"","hs_on_invoice":null,"origin":"","quantity":0,"unit":"","unit_price":0,"amount":0,"net_kg":null,"year":"for a motor vehicle only: year of manufacture, else null","engine_cc":"motor vehicle only: engine size in cc (2.0L = 2000), else null","fuel":"motor vehicle only: gasoline|diesel|hybrid|electric, else null"}],
    "subtotal":0,"charge_lines":[{"label":"each charge or discount printed below the goods, as written","amount":0}],"charges":{"external_freight":null,"internal_freight":null,"insurance":null,"other":null,"other_label":null,"discount":null},"total":0,"packages":"","gross_kg":null,"references":["shipping references printed on the invoice: waybill, tracking, mailbox or account numbers, as printed"]},
  "transport":{"kind":"awb|bl|null","number":"","date":"","carrier":"","shipper":"","consignee":"","from":"airport or port of departure as printed (code or name)","to":"","flight_or_vessel":"","pieces":null,"packaging":"","gross_kg":null,"freight":null,"freight_currency":"currency of the freight figure as printed, ISO code, e.g. USD","insurance":null,"freight_terms":"PREPAID|COLLECT|null","invoice_ref":null,"container":null},
@@ -179,7 +179,7 @@ In "u" list the keys of values printed on THIS page that are hard to read (blurr
 "totals": only if this page prints totals for the whole manifest (number of waybills or B/Ls, total packages, total gross weight); otherwise null.
 Reply with JSON only, no notes.`;
 const MANIFEST_SHAPE = `{"header":{"manifest_ref":"","voyage_or_flight":"","office":"","departure":""},"totals":{"waybills":null,"packages":null,"gross_kg":null},"first_continues":false,"last_continues":false,
-"rows":[{"n":"manifest line number","b":"house waybill / B-L number","m":"master waybill if shown","c":"consignee name","cc":"consignee code / TIN if shown","p":0,"pc":"package type code or word","kg":0,"f":"freight amount if shown","fc":"freight currency","d":"goods, short","from":"place of loading","loc":"location of goods code","u":[]}]}`;
+"rows":[{"n":"manifest line number","b":"house waybill / B-L number","m":"master waybill if shown","c":"consignee name","cc":"consignee code / TIN if shown","acct":"the customer's account, suite or box number with the forwarder, if shown","p":0,"pc":"package type code or word","kg":0,"f":"freight amount if shown","fc":"freight currency","d":"goods, short","from":"place of loading","loc":"location of goods code","u":[]}]}`;
 const SHEET_ROWS = 60;   // spreadsheet rows read per call
 function sheetChunks(im) {
   const XLSX = require('xlsx');
@@ -428,10 +428,12 @@ function checks(d) {
   { const who = String((d.manifest || {}).consignee || t.consignee || '').trim(), K = v => String(v ?? '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     const parts = (inv.parts || []).length > 1 ? inv.parts : [{ ...inv, buyer: inv.invoice_buyer && inv.invoice_buyer.name ? inv.invoice_buyer : inv.buyer }];
     const bol = String((d.manifest || {}).bol_reference || t.number || ''), code = K(consigneeCodeOf(d)), others = (d._others || []).filter(o => K(o.bol) !== K(bol));
+    const acctHit = (a, refs) => { const k = K(a), dg = k.replace(/\D/g, ''); return k.length >= 3 && (refs.includes(k) || (dg.length >= 4 && dg !== k && refs.includes(dg))); };
+    const myAcct = String((d.manifest || {}).account || '');
     parts.forEach((p, k) => {
       const b = p.buyer || {}, label = parts.length > 1 ? `Invoice ${p.number || k + 1}` : `The invoice${p.number ? ' ' + p.number : ''}`;
-      const refs = [b.account, b.address, (p.ship_to || {}).name, (p.ship_to || {}).address, ...(p.references || []), p.number].filter(Boolean).flatMap(v => String(v).split(/[\s,;/]+/)).map(K).filter(x => x.length >= 4);
-      const mine = (K(bol).length >= 4 && refs.includes(K(bol))) || (code.length >= 4 && refs.includes(code));
+      const refs = [b.account, b.address, (p.ship_to || {}).name, (p.ship_to || {}).address, ...(p.references || []), p.number, (inv.ship_to || {}).name, (inv.ship_to || {}).address].filter(Boolean).flatMap(v => String(v).split(/[\s,;/]+/)).map(K).filter(x => x.length >= 4);
+      const mine = (K(bol).length >= 4 && refs.includes(K(bol))) || (code.length >= 4 && refs.includes(code)) || (myAcct && acctHit(myAcct, refs));
       const about = { invoice: p.number || null, buyer: b.name || null, customer: who || null, waybill: bol || null, n: k + 1, of: parts.length };
       const stopFor = (why, key) => add('stop', `${label} ${why}. Check it belongs to this shipment before going on`, { id: 'invwho-' + K(p.number).slice(0, 20) + '-' + K(b.name).slice(0, 20) + '-' + K(bol || who).slice(0, 20) + '-' + key, ack: 'It belongs to this shipment', go: 'docs', about });
       // 1. the same invoice is already on another entry
@@ -439,8 +441,8 @@ function checks(d) {
       if (dupe) return stopFor(`is already on the entry for ${dupe.importer || 'another customer'}${dupe.waybill ? ` (waybill ${dupe.waybill})` : ''}`, 'dup');
       if (mine) return;
       // 2. another waybill on this manifest: its number or customer code on the invoice, or made out to that customer
-      const byRef = others.find(o => (K(o.bol).length >= 4 && refs.includes(K(o.bol))) || (K(o.code).length >= 4 && refs.includes(K(o.code))));
-      if (byRef) return stopFor(`shows ${refs.includes(K(byRef.bol)) ? 'waybill ' + byRef.bol : 'the customer code of ' + (byRef.consignee || byRef.bol)}, which is ${byRef.consignee ? byRef.consignee + "'s" : 'another'} waybill on this manifest${who ? `, not ${who}'s` : ''}`, 'ref');
+      const byRef = others.find(o => (K(o.bol).length >= 4 && refs.includes(K(o.bol))) || (K(o.code).length >= 4 && refs.includes(K(o.code))) || (o.account && acctHit(o.account, refs)));
+      if (byRef) return stopFor(`shows ${refs.includes(K(byRef.bol)) ? 'waybill ' + byRef.bol : byRef.account && acctHit(byRef.account, refs) ? 'account ' + byRef.account + ' of ' + (byRef.consignee || byRef.bol) : 'the customer code of ' + (byRef.consignee || byRef.bol)}, which is ${byRef.consignee ? byRef.consignee + "'s" : 'another'} waybill on this manifest${who ? `, not ${who}'s` : ''}`, 'ref');
       if (b.name) {
         const here = who ? MATCH.nameScore(b.name, who) : 0;
         const there = others.map(o => ({ o, sc: o.consignee ? MATCH.nameScore(b.name, o.consignee) : 0 })).sort((x, y) => y.sc - x.sc)[0];

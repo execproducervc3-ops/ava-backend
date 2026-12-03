@@ -543,7 +543,7 @@ function draftFromReads(reads, prefill, useManifestList) {
 // the other waybills on this entry's batch: an invoice that points to one of them is asked about (sent with prepare, not saved)
 function withOthers(d, key) {
   if (!d || !B || !key || !B.houses.some(h => h.key === key)) return d;
-  return { ...d, _others: B.houses.filter(h => h.key !== key).map(h => ({ bol: h.bol_reference, consignee: h.consignee || '', code: h.consignee_code || '' })) };
+  return { ...d, _others: B.houses.filter(h => h.key !== key).map(h => ({ bol: h.bol_reference, consignee: h.consignee || '', code: h.consignee_code || '', account: h.account || '' })) };
 }
 // A choice the broker has to make before going on (two buttons, no browser OK/Cancel)
 function askChoice(title, html, goLabel, stopLabel) {
@@ -1393,10 +1393,12 @@ let B = null, BPHOTOS = [];
 const hkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const STATUS = { query: ['Customs query', 'stop'], amended: ['Amended in ASYCUDA', 'ok'], relodged: ['Re-lodged', 'ok'], waiting: ['Needs invoice', ''], invoice: ['Invoice in', 'check'], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
 function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', houses: [] }; }
+// a forwarder's account / suite number in the manifest XML's shipping marks or consignee name ("SPX 1234", "ACCT 1234", "#1234")
+function acctFromMarks(m) { const t = `${m.marks || ''} ${m.consignee || ''}`.toUpperCase(), r = t.match(/\b(?:ACCT|ACCOUNT|SUITE|STE|BOX|A\/C)\s*[#:.-]?\s*([A-Z]{0,4}\s*-?\s*\d{3,7})\b/) || t.match(/#\s*([A-Z]{0,4}\d{3,7})\b/); return r ? r[1].replace(/\s+/g, '') : ''; }
 function addHouses(list) {
   if (!B) newBatch();
   for (const m of list) { const key = hkey(m.bol_reference); if (!key) continue;
-    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', departure: m.departure || m.port_of_loading || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '', doubt: m.doubt || '', pages: m.pages || undefined };
+    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', account: m.account || acctFromMarks(m) || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', departure: m.departure || m.port_of_loading || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '', doubt: m.doubt || '', pages: m.pages || undefined };
     if (h) { for (const [k, v] of Object.entries(rec)) if (v !== '' && v !== null && v !== undefined && (h[k] === '' || h[k] === null || h[k] === undefined)) h[k] = v; }
     else B.houses.push({ ...rec, status: 'waiting' });
     if (!B.manifestRef && m.manifest_ref) B.manifestRef = m.manifest_ref; if (!B.flight && m.voyage_or_flight) B.flight = m.voyage_or_flight; }
@@ -1414,7 +1416,7 @@ function drawBatch() {
   const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
   const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
   $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!shown(h)) return '';
-    return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code ? `<div class="muted">${esc2(h.consignee_code)}</div>` : ''}</td>
+    return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code || h.account ? `<div class="muted">${[h.consignee_code, h.account ? 'Acct ' + h.account : ''].filter(Boolean).map(esc2).join(' · ')}</div>` : ''}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
       <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No waybills yet.</td></tr>';
@@ -1506,7 +1508,7 @@ $('#bRefresh').onclick = loadBatches;
 function houseDraft(h) {
   const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air/i.test(h.office || '');
   return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, from: h.departure || undefined, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
-    manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, departure: h.departure || undefined, consignee: h.consignee, consignee_code: h.consignee_code, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
+    manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, departure: h.departure || undefined, consignee: h.consignee, consignee_code: h.consignee_code, account: h.account || undefined, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
 }
 function applyPrefill(d, pf) {
   const nonEmpty = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v !== null && v !== undefined));
@@ -1605,7 +1607,7 @@ function removeGroup(d, g) {
   return d;
 }
 // only what the matcher needs from each read
-const slimRead = r => r && { documents: r.documents, invoice: r.invoice && { number: r.invoice.number, buyer: r.invoice.buyer, seller: { name: (r.invoice.seller || {}).name }, references: r.invoice.references, gross_kg: r.invoice.gross_kg, total: r.invoice.total, lines: (r.invoice.lines || []).map(() => ({})) },
+const slimRead = r => r && { documents: r.documents, invoice: r.invoice && { number: r.invoice.number, buyer: r.invoice.buyer, ship_to: r.invoice.ship_to, seller: { name: (r.invoice.seller || {}).name }, references: r.invoice.references, gross_kg: r.invoice.gross_kg, total: r.invoice.total, lines: (r.invoice.lines || []).map(() => ({})) },
   transport: r.transport, manifest: r.manifest, permits: (r.permits || []).map(p => ({ number: p.number, importer: p.importer })), approvals: (r.approvals || []).map(a => ({ beneficiary: a.beneficiary })) };
 // Wrong-customer documents: when the broker puts a document on a waybill themselves (dropped on its row, picked or moved),
 // an invoice made out to someone else asks Cancel or Continue first. Cancel leaves it in the list, on no waybill.
@@ -1656,7 +1658,7 @@ async function dropOnBatch(files, toKey) {
   if (TRIAL && !B.id) await saveBatchQuiet();
   const reads = await pool(photos, 3, async p => { const r = await api('read', { image: { name: p.name, mediaType: p.mediaType, data: p.data }, trial: { kind: 'batch', batch: B.id } }).catch(() => null); done++; st.innerHTML = `<span class="spin"></span> Read ${done} of ${photos.length}…`; return r && tidyNumbers(r); }); trialRefresh();
   if (!B.id) await saveBatchQuiet();
-  const houses = B.houses.map(h => ({ key: h.key, bol_reference: h.bol_reference, consignee: h.consignee, consignee_code: h.consignee_code, exporter: h.exporter, gross_kg: h.gross_kg, entryId: h.entryId || null, invoice: h.invoice || null }));
+  const houses = B.houses.map(h => ({ key: h.key, bol_reference: h.bol_reference, consignee: h.consignee, consignee_code: h.consignee_code, account: h.account || '', exporter: h.exporter, gross_kg: h.gross_kg, entryId: h.entryId || null, invoice: h.invoice || null }));
   const m = await api('batchMatch', { reads: reads.map(slimRead), houses });
   const waybills = [], mine = [];
   for (const grp of m.groups) {

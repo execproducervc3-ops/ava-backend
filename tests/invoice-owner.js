@@ -6,7 +6,7 @@ process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY |
 const gl = require('../netlify/functions/greenlane-core.js');
 let pass = 0, fail = 0; const out = [];
 const ok = (n, c, info = '') => { c ? pass++ : fail++; out.push(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
-const OTHERS = [{ bol: 'SPXT40212', consignee: 'Petal Daniel', code: 'C7221440' }, { bol: 'SPXT40213', consignee: 'Keisha Matthews', code: 'C6821540' }];
+const OTHERS = [{ bol: 'SPXT40212', consignee: 'Petal Daniel', code: 'C7221440', account: 'SPX 2290' }, { bol: 'SPXT40213', consignee: 'Keisha Matthews', code: 'C6821540' }];
 const draft = (buyer, extra = {}, o = {}) => ({ consigneeCode: 'C4276498', exchangeRate: 2.717, acks: {}, overrides: {}, _others: OTHERS,
   transport: { kind: 'awb', number: 'SPXT40211', consignee: 'Curtis Matthews', freight: 96.52 }, manifest: { bol_reference: 'SPXT40211', consignee: 'Curtis Matthews', departure_code: 'USMIA', location_code: 'AIRPT', packages: 1 },
   invoice: { number: 'AMZ-1', currency: 'USD', incoterm: 'FOB', seller: { name: 'AMAZON.COM', country: 'US' }, buyer, charges: {}, lines: [{ description: 'cosmetics', quantity: 1, amount: 40, origin: 'US' }], ...extra },
@@ -35,4 +35,8 @@ ok('who the invoice is made out to is checked on a batch entry', !!stop(draft({ 
 const two = draft({ name: 'Curtis Matthews' }, { parts: [{ number: 'A1', buyer: { name: 'Marlene Joseph' } }, { number: 'B2', buyer: { name: 'Petal Daniel' } }] });
 const st2 = P(two).filter(c => c.level === 'stop' && /^invwho-/.test(c.id || ''));
 ok('several invoices: only the one pointing elsewhere is asked about', st2.length === 1 && /Invoice B2/.test(st2[0].msg) && st2[0].about && st2[0].about.invoice === 'B2', JSON.stringify(st2.map(c => c.msg)));
+const acctD = (buyer, extra) => { const d = draft(buyer, extra); d.manifest.account = 'SPX 1234'; return d; };
+ok('mother buys, ships to the customer\'s suite: settled by the account number', !stop(acctD({ name: 'Petal Daniel' }, { ship_to: { name: 'Curtis Matthews', address: 'Island Express, Suite SPX-1234, 8400 NW 25th St, Doral FL' } })));
+ok('…the suite number written without its letters', !stop(acctD({ name: 'Petal Daniel' }, { ship_to: { address: 'Suite 1234, Doral FL' } })));
+ok('another customer\'s account on the invoice: asked', /shows account SPX 2290 of Petal Daniel/.test((stop(draft({ name: 'Marlene Joseph' }, { ship_to: { address: 'Island Express, SPX2290, Doral FL' } })) || {}).msg || ''));
 console.log(out.filter(l => l.startsWith('FAIL')).join('\n')); console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

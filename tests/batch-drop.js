@@ -97,5 +97,15 @@ ok('different people with one shared name are not a match', nameScore('JOHN BROW
   const L = require('../netlify/functions/greenlane-local.js');
   ok('works offline too (shared action)', L.LOCAL_ACTIONS.includes('batchMatch'));
 
+  // --- the forwarder account / suite number: whoever paid, the ship-to carries the customer's number
+  { const H = [...houses.map(h => ({ ...h })), { key: 'SPXT40211', bol_reference: 'SPXT40211', consignee: 'CURTIS MATTHEWS', account: 'SPX 1234', gross_kg: 6 }, { key: 'SPXT40213', bol_reference: 'SPXT40213', consignee: 'KEISHA MATTHEWS', account: 'SPX 1250', gross_kg: 6 }];
+    const mum = { documents: [{ type: 'invoice' }], invoice: { number: 'SH-88', buyer: { name: 'Veronica Daniel' }, ship_to: { name: 'Curtis Matthews', address: 'Island Express, Suite SPX-1234, Doral FL' }, seller: { name: 'SHEIN' }, lines: [{ description: 'dresses', quantity: 3, amount: 36 }] } };
+    const g = matchDrop([mum], H).groups[0];
+    ok('mother-bought invoice placed by the account on the ship-to', g.house === 'SPXT40211' && g.sure && /account number/.test(g.how), JSON.stringify(g));
+    const bare = { documents: [{ type: 'invoice' }], invoice: { number: 'SH-89', buyer: { name: 'Veronica Daniel', account: '1250' }, seller: { name: 'SHEIN' }, lines: [{ description: 'shoes', quantity: 1, amount: 20 }] } };
+    ok('…the number without its letters', matchDrop([bare], H).groups[0].house === 'SPXT40213');
+    const none = { documents: [{ type: 'invoice' }], invoice: { number: 'SH-90', buyer: { name: 'Veronica Daniel' }, seller: { name: 'SHEIN' }, lines: [{ description: 'shoes', quantity: 1, amount: 20 }] } };
+    ok('no account, no matching name: left for the broker', matchDrop([none], H).groups[0].house === null); }
+
   console.log(out.join('\n')); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
