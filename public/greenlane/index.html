@@ -1014,6 +1014,7 @@ $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? '
 // A Green Lane file (.greenlane) holds an entry exactly as it was left (unfinished or not, documents included);
 // a batch file holds a whole batch. Open entry takes those, or an IM 4 entry file (XML) Green Lane or ASYCUDA made.
 const GLFILE = 'greenlane-entry', GLBATCH = 'greenlane-batch';
+const localTime = v => { const t = new Date(v); return isNaN(t) ? '' : t.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }); };
 const fsafe = (v, d) => String(v || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '').slice(0, 60) || d;
 const b64bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
 const entryBase = d => fsafe([(d.invoice || {}).number, (d.transport || {}).number || (d.manifest || {}).bol_reference].filter(Boolean).join(' - '), 'Entry ' + new Date().toISOString().slice(0, 10));
@@ -1086,7 +1087,7 @@ function openInEditor(o) {
 async function readOpenFile(f) {
   const text = await f.text();
   if (/^\s*\{/.test(text)) { let j; try { j = JSON.parse(text); } catch (e) { return { file: f.name, error: "This isn't a Green Lane file Green Lane can read." }; }
-    if (j.format === GLFILE && j.entry && j.entry.draft) return { file: f.name, kind: 'entry', id: j.entry.id, draft: j.entry.draft, batch: j.entry.batch, totalDue: j.entry.totalDue, documents: j.documents || [], notes: [['ok', `Green Lane file saved ${String(j.savedAt || '').slice(0, 16).replace('T', ' ')}${j.company ? ' by ' + j.company : ''}`]] };
+    if (j.format === GLFILE && j.entry && j.entry.draft) return { file: f.name, kind: 'entry', id: j.entry.id, draft: j.entry.draft, batch: j.entry.batch, totalDue: j.entry.totalDue, documents: j.documents || [], savedAt: j.savedAt, notes: [['ok', `Green Lane file saved ${localTime(j.savedAt)}${j.company ? ' by ' + j.company : ''}`]] };
     if (j.format === GLBATCH && j.batch) return { file: f.name, kind: 'batch', data: j };
     return { file: f.name, error: "This isn't a Green Lane file." }; }
   const r = OpenEntry.open(text, f.name);
@@ -1101,7 +1102,7 @@ async function openFiles(list) {
     const o = entries[0];
     // a Green Lane file of an entry this company still has: open the saved one, or the file as a copy
     if (o.id) { const cur = await api('get', null, '&id=' + o.id).catch(() => null);
-      if (cur && !cur.error && cur.draft) { if (confirm(`This entry is also saved in Green Lane (last saved ${String(cur.updated || '').slice(0, 16).replace('T', ' ')}).\n\nOK opens the saved one. Cancel opens the file as a separate copy.`)) { openInEditor({ ...o, id: cur.id, draft: cur.draft, batch: cur.batch, documents: o.documents, notes: [['ok', 'Opened the entry saved in Green Lane']] }); }
+      if (cur && !cur.error && cur.draft) { if (confirm(`This entry is also saved in Green Lane, last saved ${localTime(cur.updated)}.\nThis file was saved ${localTime(o.savedAt) || 'at an unknown time'}${o.savedAt && cur.updated && new Date(o.savedAt) < new Date(cur.updated) ? ', so the one in Green Lane is newer' : o.savedAt && cur.updated && new Date(o.savedAt) > new Date(cur.updated) ? ', so this file is newer' : ''}.\n\nOK: open the one saved in Green Lane.\nCancel: open this file as a separate copy (Green Lane's stays as it is).`)) { openInEditor({ ...o, id: cur.id, draft: cur.draft, batch: cur.batch, documents: o.documents, notes: [['ok', 'Opened the entry saved in Green Lane']] }); }
         else openInEditor({ ...o, id: null, batch: undefined, notes: [...(o.notes || []), ['check', 'Opened as a separate copy: Save entry keeps it as a new entry']] }); }
       else openInEditor({ ...o, id: null }); }
     else openInEditor(o);
