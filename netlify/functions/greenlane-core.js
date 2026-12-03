@@ -339,7 +339,7 @@ function checks(d) {
   if (d._negLines) add('check', `The invoice has a discount or credit line (${d._negLines.toFixed(2)}): it is taken off the value as a deduction, not entered as an item. Customs accepts a discount only if it is genuine and shown on the invoice`, { ack: 'Discount is on the invoice' });
   // without the waybill, three stops below are usually only waiting for it
   const noBill = !t.number && !(d.manifest || {}).bol_reference;
-  if (!t.number) add('check', noBill ? 'No air waybill or bill of lading read yet. Add its photo (or the ASYCUDA waybill) and Green Lane fills the freight, place of loading, packages and consignee code from it' : 'No air waybill or bill of lading read');
+  if (!t.number) add('check', noBill ? 'No air waybill or bill of lading read yet. Add the waybill (photo, PDF or ASYCUDA file) and Green Lane fills the freight, place of loading, packages and consignee code from it' : 'No air waybill or bill of lading read');
   else {
     if (t.invoice_ref && inv.number && !same(t.invoice_ref, inv.number)) add('stop', `${t.kind === 'bl' ? 'B/L' : 'AWB'} quotes invoice ${t.invoice_ref}, not ${inv.number}`);
     if (t.consignee && inv.buyer && inv.buyer.name && !nameMatch(t.consignee, inv.buyer.name)) add('check', `Consignee differs: invoice "${inv.buyer.name}" / transport "${t.consignee}"`);
@@ -401,7 +401,7 @@ function checks(d) {
       // the waybill figure is often door-to-door: inland freight on the invoice may already be inside it
       if (costs.internalFreight) add('check', `The invoice shows inland freight ${costs.internalFreight.toFixed(2)} and the ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'} shows freight ${num(t.freight).toFixed(2)}. If the waybill figure is door-to-door, the inland freight is already in it — enter 0 below; if they are separate charges, keep both`, { id: 'inlandTwice', fix: { path: 'invoice.charges.internal_freight', label: 'Inland freight to add (0 if inside the waybill freight)' }, ack: 'Separate charges — keep both' });
     }
-    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill photo, or enter it' : ''}`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
+    if (!costs.externalFreight) add('stop', `${term}: freight to St Vincent not found on any document${!t.number ? ' — add the waybill (photo, PDF or ASYCUDA file), or enter it' : ''}`, { fix: { path: 'invoice.charges.external_freight', label: 'Freight amount (invoice currency)' } });
   }
   if (!costs.insurance && num(t.insurance)) { costs.insurance = num(t.insurance); add('ok', `Insurance ${num(t.insurance).toFixed(2)} taken from the transport document`); }
   // 0 entered means none was paid: Customs then charges the 1% below
