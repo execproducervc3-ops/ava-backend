@@ -168,6 +168,52 @@ const READ_SHAPE = `{
  "permits":[{"number":"","type":"","authority":"","importer":"","issued":"","expires":"","port":"","invoice_ref":null,"goods":[{"what":"","max":null,"unit":""}],"requires_documents":["documents that must accompany the goods, e.g. phytosanitary certificate"],"conditions":["other conditions, e.g. inspection on arrival"]}],
  "uncertain":[{"field":"","reason":""}]
 }`;
+// ------------------------------------------------------------------ 1b. a manifest, one page at a time
+// A forwarder's consolidated manifest lists many house waybills. Each page (or each chunk of a spreadsheet) is read on
+// its own, in a background job, and the page puts the rows back together (public/greenlane/manifest-merge.js).
+const MANIFEST_SYSTEM = `You read one page of a cargo manifest for a customs broker in St Vincent and the Grenadines. The page usually lists many house waybills or bills of lading (a forwarder's consolidated manifest, a carrier's manifest, an ASYCUDA manifest printout or a spreadsheet export). It may also be a single ASYCUDA waybill printout or a single air waybill / bill of lading: then return that one waybill as the only row.
+Copy what is printed, row by row, in the order printed. Never invent values: leave a field out if it isn't on the page. Waybill and consignee codes must be copied character for character (keep letters, digits and dashes exactly; don't "correct" them). Numbers as plain numbers (no commas or currency signs). Skip column headings, page headers repeated on each page, subtotal and "carried forward" lines.
+If a row is cut by the top of the page (it starts without its waybill number, continuing the previous page), set first_continues true and give that row first with whatever it shows. If the last row runs off the bottom of the page, set last_continues true.
+In "u" list the keys of values printed on THIS page that are hard to read (blurred digits, cut-off text, unclear decimal point). Don't list values that simply aren't printed.
+"totals": only if this page prints totals for the whole manifest (number of waybills or B/Ls, total packages, total gross weight); otherwise null.
+Reply with JSON only, no notes.`;
+const MANIFEST_SHAPE = `{"header":{"manifest_ref":"","voyage_or_flight":"","office":"","departure":""},"totals":{"waybills":null,"packages":null,"gross_kg":null},"first_continues":false,"last_continues":false,
+"rows":[{"n":"manifest line number","b":"house waybill / B-L number","m":"master waybill if shown","c":"consignee name","cc":"consignee code / TIN if shown","p":0,"pc":"package type code or word","kg":0,"f":"freight amount if shown","fc":"freight currency","d":"goods, short","from":"place of loading","loc":"location of goods code","u":[]}]}`;
+const SHEET_ROWS = 60;   // spreadsheet rows read per call
+function sheetChunks(im) {
+  const XLSX = require('xlsx');
+  const wb = XLSX.read(Buffer.from(im.data, 'base64'), { type: 'buffer' });
+  const out = [];
+  for (const n of wb.SheetNames.slice(0, 5)) {
+    const lines = XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').filter(l => l.replace(/,/g, '').trim());
+    if (!lines.length) continue;
+    // the column headings (the first row as wide as most rows) and anything above them go with every part, so each can be read on its own
+    const filled = l => l.split(',').filter(c => c.trim()).length, cnt = {};
+    for (const l of lines) cnt[filled(l)] = (cnt[filled(l)] || 0) + 1;
+    const width = +Object.entries(cnt).sort((x, y) => y[1] - x[1] || y[0] - x[0])[0][0];
+    const hi = Math.max(0, lines.slice(0, 25).findIndex(l => filled(l) >= width));
+    const head = lines.slice(0, hi + 1).join('\n'), body = lines.slice(hi + 1);
+    for (let i = 0; i < Math.max(1, body.length); i += SHEET_ROWS) out.push(`Sheet "${n}", rows ${i + 1}-${Math.min(body.length, i + SHEET_ROWS)} of ${body.length}${i + SHEET_ROWS < body.length ? ' (more rows follow in the next part)' : ' (last part)'}:\n${head}\n${body.slice(i, i + SHEET_ROWS).join('\n')}`);
+  }
+  return out;
+}
+async function readManifestPart(content) {
+  const t = await claude(MANIFEST_SYSTEM, [...content, { type: 'text', text: `Read every row. JSON in this shape:\n${MANIFEST_SHAPE}` }], { maxTokens: 16000, ms: 240000 });
+  try { return json(t); } catch (e) {
+    const t2 = await claude(MANIFEST_SYSTEM, [...content, { type: 'text', text: `Read every row. Reply with strictly valid JSON only (escape double quotes inside strings), in this shape:\n${MANIFEST_SHAPE}` }], { maxTokens: 16000, ms: 240000 });
+    return json(t2);
+  }
+}
+// one uploaded page (an image or a one-page PDF), or a whole spreadsheet read in parts; always returns { pages: [...] }
+async function readManifest(im) {
+  if (/sheet|excel|csv/i.test(im.mediaType || '') || /\.(xlsx|xls|csv)$/i.test(im.name || '')) {
+    const pages = []; for (const text of sheetChunks(im)) pages.push(await readManifestPart([{ type: 'text', text }]));
+    return { pages };
+  }
+  const doc = im.mediaType === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.data } } : { type: 'image', source: { type: 'base64', media_type: im.mediaType || 'image/jpeg', data: im.data } };
+  return { pages: [await readManifestPart([{ type: 'text', text: `Page${im.page ? ' ' + im.page + (im.of ? ' of ' + im.of : '') : ''}${im.name ? ' (' + im.name + ')' : ''}:` }, doc])] };
+}
+
 async function readDocuments(images) {
   const content = [];
   images.forEach((im, i) => {
@@ -926,4 +972,4 @@ function snapshotOf(d, p) {
     xml: p.xml || null };
 }
 function currencies() { try { return dataFile('currencies.json').codes || {}; } catch (e) { return {}; } }
-module.exports = { currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, readManifest, sheetChunks, classifyA, classifyB, checks, prepare, note, r2 };

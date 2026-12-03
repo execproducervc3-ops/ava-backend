@@ -85,6 +85,6 @@ async function mayExport(st, who, e, s) {
 }
 
 // Work that stops when the trial has ended (looking at entries and batches still works)
-const ENDED_BLOCKS = ['read', 'classifyA', 'classifyB', 'batchSave', 'batchXml', 'trialExport', 'pairStart'];
+const ENDED_BLOCKS = ['read', 'manifestPage', 'classifyA', 'classifyB', 'batchSave', 'batchXml', 'trialExport', 'pairStart'];
 
 module.exports = { LIMITS, CONSULT, isTrial, ended, endsFor, status, beforeRead, beforeBatchSave, afterBatchSave, mayExport, endedMsg, ENDED_BLOCKS };

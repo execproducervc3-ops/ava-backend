@@ -59,6 +59,12 @@ async function setBatchRow(os, e, status) {
 }
 function keepSent(e, snap) { snap.amended = !!(e.customs && e.customs.status === 'query'); e.sent = [...(e.sent || []), snap].slice(-10); }
 
+// Reads one manifest job and keeps the result (the picture itself is dropped once read). Used by the background function.
+async function runManifestJob(st, job) {
+  const j = await st.get(`mjob/${job}`); if (!j || j.result || j.error) return;
+  try { j.result = await gl.readManifest(j.image); } catch (e) { j.error = 'Could not read this page: ' + e.message; }
+  delete j.image; j.done = Date.now(); await st.set(`mjob/${job}`, j);
+}
 exports.handler = async (event) => {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: H, body: '' };
   try { connectLambda(event); } catch (e) {}
@@ -163,6 +169,29 @@ exports.handler = async (event) => {
     const body = event.body ? JSON.parse(event.body) : {};
 
     // Reading and classifying run as short calls (each within Netlify's 26 s), one photo or one batch at a time.
+    // A manifest page (or a manifest spreadsheet) is read in a background job, since a long page can take more than
+    // Netlify's 26 s; the page asks for the result every few seconds. Each page counts as one reading for a trial.
+    if (action === 'manifestPage') {
+      const lim = await T.beforeRead(st, who, body.trial || {}); if (lim) return out(403, lim);
+      const im = body.image || {}; if (!im.data || im.data.length > 8e6) return out(400, { error: 'Page missing or too large' });
+      const job = require('crypto').randomBytes(12).toString('hex');
+      await st.set(`mjob/${job}`, { org: who.org || null, user: who.email || 'owner', at: Date.now(), image: { name: String(im.name || '').slice(0, 120), mediaType: im.mediaType, data: im.data, page: Number(im.page) || null, of: Number(im.of) || null } });
+      await A.log(st, who, 'read', { file: String(im.name || '').slice(0, 60), manifest: true });
+      const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
+      if (base && process.env.ADMIN_SECRET) {
+        const r = await fetch(`${base}/.netlify/functions/greenlane-manifest-background`, { method: 'POST', headers: { 'x-agent-key': process.env.ADMIN_SECRET, 'Content-Type': 'application/json' }, body: JSON.stringify({ job }) }).catch(e => ({ ok: false, status: e.message }));
+        if (!(r.status === 202 || r.ok)) return out(500, { error: 'Could not start reading the page (' + r.status + ')' });
+      } else await runManifestJob(st, job);   // local testing: no background functions, read it straight away
+      return out(200, { job });
+    }
+    if (action === 'manifestPageGet') {
+      const job = String(q.job || '').replace(/[^a-f0-9]/g, '');
+      const j = job && await st.get(`mjob/${job}`); if (!j || (j.org || null) !== (who.org || null)) return out(404, { error: 'Reading not found' });
+      if (j.error) return out(200, { done: true, error: j.error });
+      if (j.result) return out(200, { done: true, result: j.result });
+      if (Date.now() - j.at > 10 * 60000) return out(200, { done: true, error: 'Reading this page took too long. Try it again, or as a clearer photo' });
+      return out(200, { done: false });
+    }
     if (action === 'read') { const lim = await T.beforeRead(st, who, body.trial || {}); if (lim) return out(403, lim); const r = await gl.readDocuments([body.image].filter(Boolean)); await A.log(st, who, 'read', { file: String((body.image || {}).name || '').slice(0, 60) }); return out(200, r); }
     if (action === 'classifyA') { const its = (body.items || []).slice(0, 10); const r = { lines: await gl.classifyA(its, (d) => os.get(gl.memKey(d))) }; await Promise.all(its.map(it => A.log(st, who, 'classify', { item: String(it.description || '').slice(0, 60) }))); return out(200, r); }
     if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
@@ -386,3 +415,4 @@ exports.handler = async (event) => {
     return out(400, { error: 'unknown action' });
   } catch (e) { return out(500, { error: e.message }); }
 };
+exports.runManifestJob = runManifestJob;
