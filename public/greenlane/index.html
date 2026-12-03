@@ -13,7 +13,24 @@ header b{font-size:18px;letter-spacing:-.3px}header .dot{width:12px;height:12px;
 header nav{margin-left:auto;display:flex;gap:6px}header nav button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}
 header nav button.on{background:#fff;color:var(--g)}
 main{max-width:1100px;margin:0 auto;padding:14px}
-#trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
+#trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.hide{display:none}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
+#sad{position:fixed;left:0;right:0;bottom:0;top:var(--hh,48px);z-index:8;background:#eef3ee;overflow:auto;padding:10px 14px 30px}
+#sadBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;position:sticky;top:-10px;background:#eef3ee;padding:6px 0;z-index:2}
+#sadForm{background:#dcefdc;border:2px solid #2f7d3c;max-width:1240px;margin:0 auto;display:grid;grid-template-columns:28px repeat(24,1fr);font:12px/1.25 Arial,Helvetica,sans-serif;color:#0d2a12}
+.bx{border:1px solid #3d8a4a;padding:2px 4px 3px;min-height:34px;position:relative;background:#dcefdc}
+.bx>label{display:block;font-size:10px;color:#1f5c2a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx>label b{font-weight:700;margin-right:3px}
+.bx input,.bx select,.bx textarea{width:100%;border:0;border-bottom:1px dotted #7fb98a;background:transparent;font:12px Arial,Helvetica,sans-serif;color:#0d2a12;padding:1px 0}
+.bx textarea{resize:vertical;min-height:30px}
+.bx input:focus,.bx select:focus,.bx textarea:focus{outline:2px solid #f6c343;background:#fffbe6}
+.bx .ro{font-weight:600;min-height:15px}.bx .sub{font-size:10px;color:#3c6b45}
+.bx.stop{background:#fbe1df;border-color:#c0392b}.bx.stop>label{color:#9b2318}
+.bx.side{background:#c8e3c8;writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;color:#1f5c2a;text-align:center;padding:4px 2px}
+.bx table{width:100%;border-collapse:collapse;font-size:11px}.bx td,.bx th{border-bottom:1px solid #a9d1ae;padding:1px 3px;text-align:right}.bx th{color:#1f5c2a;font-weight:400;font-size:10px}.bx td:first-child,.bx th:first-child{text-align:left}
+#sadTabs{max-width:1240px;margin:0 auto;display:flex;gap:2px;font:12px Arial,sans-serif}
+#sadTabs button{border:1px solid #2f7d3c;border-top:0;background:#c8e3c8;padding:4px 10px;cursor:pointer;color:#0d2a12}#sadTabs button.on{background:#dcefdc;font-weight:700}
+#sadMsgs{max-width:1240px;margin:10px auto 0}
+#sadVal{background:#dcefdc;border:2px solid #2f7d3c;max-width:1240px;margin:0 auto;padding:10px;font:12px Arial,sans-serif}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 h2{font-size:16px;margin:0 0 10px;display:flex;align-items:center;gap:8px}h2 .n{background:var(--g);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px}
 button{font:inherit;cursor:pointer}.btn{background:var(--g);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:650}.btn:disabled{opacity:.5}
@@ -72,7 +89,7 @@ td input{padding:5px 6px}.r{text-align:right}
     <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
     <div class="row"><button class="btn sec" id="phone">Use my phone's camera</button><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
     <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv,.xml,text/xml" multiple class="hide">
-    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="reset">Start a new entry</button></div>
+    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="sadNew" title="Type an entry in box by box, laid out like ASYCUDA's declaration">Type it in (ASYCUDA layout)</button><button class="btn sec sm" id="reset">Start a new entry</button></div>
     <div id="pairBox" style="display:none;margin-top:12px;gap:16px;align-items:center;flex-wrap:wrap;border:1px dashed var(--g);border-radius:12px;padding:12px">
       <img id="pairQr" alt="QR code" width="170" height="170" style="border-radius:8px">
       <div style="flex:1;min-width:220px"><b>Scan with your phone's camera</b><p class="muted" style="margin:4px 0">Photos you take on the phone appear here automatically. The link works for 45 minutes and only for this entry.</p>
@@ -112,6 +129,7 @@ td input{padding:5px 6px}.r{text-align:right}
       <div id="custBox" style="width:100%"></div>
       <button class="btn" id="dlXml" disabled>Download entry file (XML)</button>
       <select id="xmlLayout" title="File layout: until a real SVG export confirms which one ASYCUDA accepts, both are offered" style="max-width:260px"><option value="asycuda">Layout: ASYCUDA export (default)</option><option value="unctad">Layout: UNCTAD spec (older)</option></select>
+      <button class="btn sec" id="sadOpen" title="See and edit the entry box by box, laid out like ASYCUDA's declaration">ASYCUDA layout</button>
       <button class="btn sec" id="dlSheet" disabled>Valuation worksheet</button>
       <button class="btn sec" id="dlNote" disabled>Classification notes</button>
       <button class="btn sec" id="copyQuote" disabled>Copy quote for importer</button>
@@ -162,6 +180,10 @@ td input{padding:5px 6px}.r{text-align:right}
   </div>
 </section>
 </main>
+<div id="sad" class="hide"><div id="sadBar"><b>Detailed declaration</b><span class="muted" id="sadSub"></span><span class="sp"></span>
+  <span id="sadNav"></span><button class="btn sec sm" id="sadAdd">Add item</button><button class="btn sec sm" id="sadDel">Remove item</button><button class="btn sm" id="sadClose">Close</button></div>
+  <div id="sadNarrow" class="msg check hide">The ASYCUDA layout is made for a computer screen. Open Green Lane on a desktop or laptop to use it.</div>
+  <div id="sadForm"></div><div id="sadTabs"></div><div id="sadMsgs"></div></div>
 <div id="zoom"><img alt=""></div>
 
 <script>
@@ -689,10 +711,141 @@ function renderCls() {
 // ---------- checks, duty, XML
 let refT;
 function refresh() { clearTimeout(refT); refT = setTimeout(doPrep, 350); }
+
+// ---------- ASYCUDA layout: the same entry, box by box, as ASYCUDA World's detailed declaration lays it out.
+// Edits go into the same draft as the rest of the page; Green Lane's checks and duty follow at once.
+let SADI = 0, SADTAB = 'sad';
+const sadOpen = () => !$('#sad').classList.contains('hide');
+function sadStart(blank) {
+  if (blank || !S.draft) {
+    if (S.draft && !confirm('Start a new entry, typed in box by box? Unsaved changes to this one are lost.')) return;
+    S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
+    S.draft = draftFromReads([{ invoice: { number: '', currency: 'USD', incoterm: 'FOB', seller: { name: '', country: '' }, buyer: { name: '' }, charges: {}, lines: [{ description: '', quantity: 1, unit: 'EA', amount: 0, origin: '' }] }, transport: { kind: 'awb' } }]).draft;
+    S.draft.items = [{ code: '', source: 'broker', confidence: 1 }];
+    renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide');
+  }
+  SADI = 0; SADTAB = 'sad'; $('#sad').classList.remove('hide'); document.body.style.overflow = 'hidden'; renderSad(); refresh();
+}
+$('#sadOpen').onclick = () => sadStart(false);
+$('#sadNew').onclick = () => sadStart(true);
+$('#sadClose').onclick = () => { $('#sad').classList.add('hide'); document.body.style.overflow = ''; if (S.draft && S.draft.invoice) renderReview(); };
+$('#sadAdd').onclick = () => { const L = S.draft.invoice.lines; L.push({ description: '', quantity: 1, unit: 'EA', amount: 0, origin: (L[0] || {}).origin || '' }); S.draft.items = S.draft.items || []; S.draft.items[L.length - 1] = { code: '', source: 'broker', confidence: 1 }; SADI = L.length - 1; renderSad(); refresh(); };
+$('#sadDel').onclick = () => { const L = S.draft.invoice.lines; if (L.length < 2) return; if (!confirm(`Remove item ${SADI + 1}?`)) return; L.splice(SADI, 1); (S.draft.items || []).splice(SADI, 1); SADI = Math.max(0, SADI - 1); renderSad(); refresh(); };
+function sadGet(path) { let o = S.draft; for (const k of path.split('.')) { if (o == null) return ''; o = o[k]; } return o ?? ''; }
+function renderSad() {
+  if (!sadOpen() || !S.draft) return;
+  $('#sadNarrow').classList.toggle('hide', innerWidth >= 900);
+  const d = S.draft, inv = d.invoice = d.invoice || {}, L = inv.lines = inv.lines || [], p = S.prep || {}, g = p.sad || {};
+  SADI = Math.min(SADI, Math.max(0, L.length - 1));
+  const i = SADI, l = L[i] || {}, it = (d.items || [])[i] || {}, A = p.assessment ? p.assessment.items[i] : null, a = A ? A.assessment : null;
+  const T = a ? Object.fromEntries(a.taxes.map(x => [x.type, x])) : {};
+  // boxes the checks point at ("box 8", "box 36"), and the item a line's stop is about
+  const stopBoxes = new Set(), stopItems = new Set();
+  for (const c of (p.checks || []).filter(c => c.level === 'stop')) { for (const m of c.msg.matchAll(/box(?:es)?\s*#?(\d+)/gi)) stopBoxes.add(m[1]); const li = c.msg.match(/^Line (\d+)/); if (li) stopItems.add(+li[1] - 1); }
+  const f2 = x => x == null || x === '' || isNaN(x) ? '' : Number(x).toFixed(2);
+  const inp = (path, opt = {}) => `<input data-sp="${path}" ${opt.num ? 'type="number" step="any"' : ''} value="${esc2(sadGet(path))}" ${opt.ph ? `placeholder="${esc2(opt.ph)}"` : ''} ${opt.up ? 'data-up="1"' : ''}>`;
+  const ro = (v, sub) => `<div class="ro">${esc2(v ?? '')}</div>${sub ? `<div class="sub">${esc2(sub)}</div>` : ''}`;
+  const bx = (col, row, n, label, body, extra = '') => `<div class="bx${stopBoxes.has(String(n)) ? ' stop' : ''}" style="grid-column:${col};grid-row:${row}" ${extra}><label>${n !== '' ? `<b>${n}</b>` : ''}${label}</label>${body}</div>`;
+  const air = (d.transport || {}).kind !== 'bl';
+  const pk = d.manifest || {};
+  const totalInv = L.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
+  const P = d.procedure || {}, proc = A ? `${A.cpc || ''} ${A.nationalProcedure || ''}` : (P.cpc ? `${P.cpc} ${P.add || '000'}` : '4000 000');
+  const docs = (A && A.documents) || (p.assessment && p.assessment.items[0] && p.assessment.items[0].documents) || [];
+  const ord = (n) => String(n);
+  if (SADTAB === 'val') { renderSadVal(); return; }
+  if (SADTAB === 'att') { renderSadAtt(docs); return; }
+  $('#sadSub').textContent = ` · ${inv.number ? 'invoice ' + inv.number + ' · ' : ''}${p.ready ? (p.stops ? p.stops + ' stop' + (p.stops === 1 ? '' : 's') : 'ready') : 'not complete yet'}`;
+  $('#sadNav').innerHTML = `<button class="btn sec sm" id="sadPrev" ${i ? '' : 'disabled'}>◀</button> Item <b>${i + 1}</b> of ${L.length} <button class="btn sec sm" id="sadNext" ${i < L.length - 1 ? '' : 'disabled'}>▶</button>`;
+  const H = [
+    // left column, general segment
+    bx('2/14', '1/3', 2, 'Exporter', `${inp('invoice.seller.name', { ph: 'Exporter name', up: 1 })}<div class="row" style="gap:4px;margin-top:2px"><span class="sub">Country</span>${inp('invoice.seller.country', { ph: 'US', up: 1 })}</div>`),
+    bx('14/18', '1/2', 1, 'Declaration', ro(`${g.type || 'IM'} ${g.generalProcedure || '4'}`)),
+    bx('18/26', '1/2', 'A', ' Office', ro((g.office || {}).code || (air ? 'VCAIA' : 'VCKTN'), (g.office || {}).name)),
+    bx('14/16', '2/3', 3, 'Forms', ro('1  1')), bx('16/18', '2/3', 4, 'Load list', ro('')),
+    bx('18/26', '2/3', '', 'Manifest', inp('manifest.manifest_ref', { ph: '2026 38' })),
+    bx('2/14', '3/5', 8, 'Consignee', `<div class="row" style="gap:4px"><span class="sub">No.</span>${inp('consigneeCode', { ph: 'C0000000', up: 1 })}</div>${inp('invoice.buyer.name', { ph: 'Consignee name', up: 1 })}`),
+    bx('14/16', '3/4', 5, 'Items', ro(L.length)), bx('16/18', '3/4', 6, 'Nbr packages', inp('manifest.packages', { num: 1 })),
+    bx('18/26', '3/4', 7, 'Reference number', ro(new Date().getFullYear())),
+    bx('14/26', '4/5', 9, 'Financial', ro('')),
+    bx('2/14', '5/6', 14, 'Declarant', `<div class="row" style="gap:4px"><span class="sub">No.</span>${inp('declarantCode', { ph: 'Declarant code' })}</div>${inp('declarantName', { ph: 'Broker / declarant' })}`),
+    bx('14/18', '5/6', '', 'Country last con. / 11 Trading cty.', ro(`${inv.seller && inv.seller.country || ''}  ${inv.seller && inv.seller.country || ''}`)),
+    bx('18/22', '5/6', 12, 'Value details', ro(a ? f2(p.assessment.items.reduce((s2, x) => s2 + x.assessment.customsValue, 0)) : '')),
+    bx('22/26', '5/6', 13, 'C.A.P.', ro('')),
+    bx('2/12', '6/7', 18, 'Identity and nationality of means of transport at arrival', inp('transport.carrier', { ph: air ? 'Airline / flight' : 'Vessel', up: 1 })),
+    bx('12/14', '6/7', 19, 'Ctr.', `<select data-sp="transport.container"><option value="">No</option><option value="1" ${(d.transport || {}).container ? 'selected' : ''}>Yes</option></select>`),
+    bx('14/20', '6/7', 15, 'Country of export', ro(inv.seller && inv.seller.country || '')),
+    bx('20/26', '6/7', 17, 'Country of destination', ro('Saint Vincent and the Grenadines')),
+    bx('2/14', '7/8', 21, 'Identity and nationality of active means of transport crossing the border', ro(g.transport && g.transport.arrivalIdentity || '')),
+    bx('14/20', '7/8', 16, 'Country of origin', ro([...new Set(L.map(x => (x.origin || '').toUpperCase()).filter(Boolean))].join(', ') || '')),
+    bx('20/26', '7/8', 20, 'Delivery terms', `<select data-sp="invoice.incoterm">${['FOB', 'CFR', 'CIF', 'EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DDP'].map(x => `<option ${inv.incoterm === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`),
+    bx('2/7', '8/9', 25, 'Mode of transport at border', `<select data-sp="transport.kind"><option value="awb" ${air ? 'selected' : ''}>4 Air</option><option value="bl" ${air ? '' : 'selected'}>1 Sea</option></select>`),
+    bx('7/10', '8/9', 26, 'Inland mode', ro(air ? '4 Air' : '1 Sea')),
+    bx('10/14', '8/9', 27, 'Place of loading', `${inp('transport.from', { ph: 'Miami' })}${g.transport && g.transport.placeOfLoadingCode ? `<div class="sub">${esc2(g.transport.placeOfLoadingCode)}</div>` : ''}`),
+    bx('14/18', '8/9', 22, 'Currency', `<input data-sp="invoice.currency" data-up="1" value="${esc2(inv.currency || '')}" maxlength="3">`),
+    bx('18/21', '8/9', '', 'Total amount invoiced', ro(f2(totalInv))),
+    bx('21/24', '8/9', 23, 'Exch. rate', inp('exchangeRate', { num: 1 })),
+    bx('24/26', '8/9', 24, 'Nature of transac.', ro('1')),
+    bx('2/10', '9/10', 29, 'Office of entry', ro((g.office || {}).code || '', (g.office || {}).name)),
+    bx('10/14', '9/10', 30, 'Location of goods', inp('manifest.location_code', { ph: 'AIACS', up: 1 })),
+    bx('14/26', '9/10', 28, 'Financial and banking data · Terms of payment', ro('')),
+    // item segment
+    `<div class="bx side" style="grid-column:1/2;grid-row:10/16">Item ${i + 1}</div>`,
+    bx('2/14', '10/13', 31, 'Packages and description of goods', `<div style="display:flex;gap:6px;align-items:center"><span class="sub" style="white-space:nowrap">Marks &amp; no</span>${inp('manifest.marks', { up: 1 })}</div><div style="display:flex;gap:6px;align-items:center"><span class="sub" style="white-space:nowrap">Nbr &amp; kind</span><span style="width:70px">${inp('manifest.packages', { num: 1 })}</span><span style="width:60px">${inp('manifest.package_code', { ph: 'PK', up: 1 })}</span><span class="sub">${esc2(A && A.packages ? A.packages.kindName || '' : '')}</span></div><textarea data-sp="invoice.lines.${i}.description" placeholder="Commercial description of the goods">${esc2(l.description || '')}</textarea>${A ? `<div class="sub">Tariff description: ${esc2(A.description || '')}</div>` : ''}`, stopItems.has(i) ? 'data-li="1"' : ''),
+    bx('14/16', '10/11', 32, 'Item No.', ro(i + 1)),
+    bx('16/22', '10/11', 33, 'Commodity code', `<input data-code="${i}" value="${esc2(it.code || '')}" placeholder="11 digits" maxlength="11">`),
+    bx('22/26', '10/11', '', 'Tariff spec. code', ro(it.code ? it.code.slice(8) : '')),
+    bx('14/18', '11/12', 34, 'Cty. orig. code', inp(`invoice.lines.${i}.origin`, { ph: 'US', up: 1 })),
+    bx('18/22', '11/12', 35, 'Gross mass (kg)', ro(A ? f2(A.grossKg) : '')),
+    bx('22/26', '11/12', 36, 'Prefer.', ro(A && A.preference || '')),
+    bx('14/18', '12/13', 37, 'Procedure', ro(proc)),
+    bx('18/22', '12/13', 38, 'Net mass (kg)', inp(`invoice.lines.${i}.net_kg`, { num: 1 })),
+    bx('22/26', '12/13', 39, 'Quota', ro('')),
+    bx('2/14', '13/14', 44, 'Add. info / documents produced', `${docs.length ? docs.map(x => `<div class="sub">${esc2(x.code || '')} ${esc2(x.reference || x.ref || '')}</div>`).join('') : '<div class="sub">—</div>'}<div class="sub">Valuation note: ${esc2(a ? a.valuationFormula : '')}</div>`),
+    bx('14/22', '13/14', 40, 'AWB / BL / Previous document', inp('manifest.bol_reference', { ph: 'Waybill / B/L number', up: 1 })),
+    bx('22/26', '13/14', 43, 'V.M. code', ro('1')),
+    bx('14/18', '14/15', 41, 'Supplementary units', `${inp(`invoice.lines.${i}.quantity`, { num: 1 })}<div class="sub">${esc2(A && A.supUnits ? A.supUnits.code : 'NMB')}</div>`),
+    bx('18/22', '14/15', 42, 'Item price', inp(`invoice.lines.${i}.amount`, { num: 1 })),
+    bx('22/26', '14/15', 45, 'Adjustment', ro(a && a.priceXCD ? (a.customsValue / a.priceXCD).toFixed(3) : '')),
+    bx('2/14', '14/16', 47, 'Calculation of taxes', a ? `<table><tr><th>Type</th><th>Tax base</th><th>Rate</th><th>Amount</th><th>MP</th></tr>${a.taxes.map(x => `<tr><td>${x.type}</td><td>${f2(x.base)}</td><td>${x.rate == null ? '' : x.unit ? x.rate + '/' + x.unit : Number(x.rate).toFixed(3)}</td><td>${f2(x.amount)}</td><td>1</td></tr>`).join('')}<tr><td colspan="3"><b>Total</b></td><td><b>${f2(a.total)}</b></td><td></td></tr></table>` : '<div class="sub">Appears once every item has a commodity code and the exchange rate is set.</div>'),
+    bx('14/26', '15/16', 46, 'Statistical value', ro(a ? f2(a.customsValue) : '')),
+    // accounting
+    bx('14/26', '16/18', 'B', ' Accounting details', `<div class="row" style="gap:6px"><span class="sub" style="width:120px">Mode of payment</span><select data-sp="payment.mode"><option value="cash">CASH</option><option value="account" ${(d.payment || {}).mode === 'account' ? 'selected' : ''}>ACCOUNT PAYMENT</option></select></div>${(d.payment || {}).mode === 'account' ? `<div class="row" style="gap:6px"><span class="sub" style="width:120px">48 Deferred payment</span>${inp('payment.pra', { ph: 'Prepayment account no.' })}</div>` : ''}<div class="row" style="gap:6px"><span class="sub" style="width:120px">Total declaration</span><b>${p.assessment ? 'EC$' + f2(p.assessment.totalDue) : ''}</b></div>`),
+    bx('2/14', '16/18', 50, 'Principal · Represented by', ro(d.declarantName || '')),
+  ];
+  $('#sadForm').innerHTML = H.join('');
+  $('#sadTabs').innerHTML = [['sad', 'S.A.D.'], ['val', 'Val. Note'], ['att', 'Att. Doc.']].map(([k, n]) => `<button data-st="${k}" class="${SADTAB === k ? 'on' : ''}">${n}</button>`).join('');
+  sadMsgs(); sadWire();
+}
+function sadMsgs() { const p = S.prep || {}, c = (p.checks || []).filter(x => x.level !== 'ok').sort((x, y) => (x.level === 'stop' ? 0 : 1) - (y.level === 'stop' ? 0 : 1));
+  $('#sadMsgs').innerHTML = c.length ? `<div class="card" style="margin:0"><b>Messages</b>${c.map(x => `<div class="msg ${x.level}">${x.level === 'stop' ? '✕' : '?'} ${x.msg}</div>`).join('')}<p class="muted">Fix stops here, or close this view and use the checks below the entry.</p></div>` : (p.ready ? '<div class="msg ok">✓ No stops: the entry is ready.</div>' : ''); }
+function sadWire() {
+  $('#sadForm').querySelectorAll('[data-sp]').forEach(el => el.onchange = () => {
+    let v = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value; if (el.dataset.up && typeof v === 'string') v = v.trim().toUpperCase();
+    if (el.dataset.sp === 'transport.container') v = !!v;
+    set(el.dataset.sp, v); refresh(); });
+  $('#sadForm').querySelectorAll('[data-code]').forEach(el => el.onchange = () => { const k = +el.dataset.code, c = el.value.replace(/\D/g, ''); S.draft.items = S.draft.items || []; S.draft.items[k] = { ...(S.draft.items[k] || {}), code: c, source: 'broker', confidence: 1 }; if (typeof renderCls === 'function') try { renderCls(); } catch (e) {} refresh(); });
+  const pv = $('#sadPrev'), nx = $('#sadNext'); if (pv) pv.onclick = () => { SADI--; renderSad(); }; if (nx) nx.onclick = () => { SADI++; renderSad(); };
+  $('#sadTabs').querySelectorAll('[data-st]').forEach(b => b.onclick = () => { SADTAB = b.dataset.st; renderSad(); });
+}
+function renderSadVal() {
+  const p = S.prep || {}, d = S.draft, c = (d.invoice || {}).charges || {}, f2 = x => x == null || isNaN(x) ? '' : Number(x).toFixed(2), a = p.assessment;
+  $('#sadForm').innerHTML = `<div id="sadVal" style="grid-column:1/-1"><b>Valuation note (general)</b><table style="width:100%;margin-top:6px"><tr><th style="text-align:left">Amount</th><th>Invoice currency</th><th>Exchange rate</th><th>EC$</th></tr>
+    ${[['Invoice value', (d.invoice.lines || []).reduce((s2, x) => s2 + (Number(x.amount) || 0), 0)], ['External freight', c.external_freight], ['Internal freight', c.internal_freight], ['Insurance', (d.overrides || {}).insurance ?? c.insurance], ['Other costs', c.other], ['Deductions', c.discount]].map(([n, v]) => `<tr><td>${n}</td><td style="text-align:right">${f2(v || 0)}</td><td style="text-align:right">${f2(d.exchangeRate)}</td><td style="text-align:right">${f2((v || 0) * (Number(d.exchangeRate) || 0))}</td></tr>`).join('')}
+    <tr><td><b>CIF value</b></td><td></td><td></td><td style="text-align:right"><b>${a ? f2(a.items.reduce((s2, x) => s2 + x.assessment.customsValue, 0)) : ''}</b></td></tr></table>
+    <p class="muted">Edit the charges under "Invoice and broker" on the entry page; Green Lane spreads them over the items by value, as ASYCUDA does.</p></div>`;
+  $('#sadTabs').innerHTML = [['sad', 'S.A.D.'], ['val', 'Val. Note'], ['att', 'Att. Doc.']].map(([k, n]) => `<button data-st="${k}" class="${SADTAB === k ? 'on' : ''}">${n}</button>`).join('');
+  sadMsgs(); sadWire();
+}
+function renderSadAtt(docs) {
+  $('#sadForm').innerHTML = `<div id="sadVal" style="grid-column:1/-1"><b>Attached documents</b><p class="muted">Scan these in ASYCUDA's Attach tab.</p><table style="width:100%"><tr><th style="text-align:left">Code</th><th style="text-align:left">Reference</th></tr>${docs.map(x => `<tr><td style="text-align:left">${esc2(x.code || '')}</td><td style="text-align:left">${esc2(x.reference || x.ref || '')}</td></tr>`).join('') || '<tr><td colspan="2">—</td></tr>'}</table></div>`;
+  $('#sadTabs').innerHTML = [['sad', 'S.A.D.'], ['val', 'Val. Note'], ['att', 'Att. Doc.']].map(([k, n]) => `<button data-st="${k}" class="${SADTAB === k ? 'on' : ''}">${n}</button>`).join('');
+  sadMsgs(); sadWire();
+}
+addEventListener('resize', () => { if (sadOpen()) $('#sadNarrow').classList.toggle('hide', innerWidth >= 900); });
 async function doPrep() {
   if (!S.draft) return;
   try {
-    S.prep = await api('prepare', { draft: S.draft });
+    S.prep = await api('prepare', { draft: S.draft }); if (sadOpen()) renderSad();
     const p = S.prep, order = { stop: 0, check: 1, ok: 2 };
     renderCustoms(); clearTimeout(savT); savT = setTimeout(renderSavings, 50);
     const esc = x => String(x).replace(/"/g, '&quot;');

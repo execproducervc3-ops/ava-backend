@@ -775,7 +775,8 @@ function prepare(d) {
     const L = (d.invoice || {}).lines || [], I = d.items || [];
     if (!I.length && L.length) c.push({ level: 'stop', msg: 'No tariff lines yet: press "Suggest tariff lines" (step 3)', go: 'classify' });
     else L.forEach((l, i) => { const it = I[i]; if (!it || !it.code) c.push({ level: 'stop', msg: `Line ${i + 1} (${String(l.description || '').slice(0, 50)}) has no tariff line yet: press "Suggest tariff lines" again, or Change on that line`, go: I.length > i ? 'line' + i : 'classify' }); else if (!line(it.code)) c.push({ level: 'stop', msg: `Line ${i + 1}: ${it.code} isn't in the SVG tariff — use Change to pick a valid line`, go: 'line' + i }); });
-    return { checks: c, costs, ready: false, stops: c.filter(x => x.level === 'stop').length };
+    let sad = null; try { const e0 = toEntry(d, costs); sad = { ...e0, items: undefined }; } catch (e) {}
+    return { checks: c, costs, ready: false, stops: c.filter(x => x.level === 'stop').length, sad };
   }
   const entry = toEntry(d, costs);
   const { xml, assessment } = buildSadXml(entry, 'asycuda');
@@ -786,7 +787,8 @@ function prepare(d) {
     const alt = (d.items[i] || {}).alternative; const T = alt && line(alt);
     if (T) { const b = assessItem(entry, { ...it, dutyRate: T.duty / 100, vatRate: (T.vat ?? 16) / 100, cscRate: (T.csc ?? 6) / 100, costsXCD: it.assessment.costsXCD }); it.altTotal = b.total; it.altCode = alt; }
   });
-  return { checks: c, costs, ready: true, assessment, xml, xmlUnctad, stops: c.filter(x => x.level === 'stop').length };
+  // the declaration's general boxes as Green Lane fills them, for the ASYCUDA-style screen
+  return { checks: c, costs, ready: true, assessment, xml, xmlUnctad, stops: c.filter(x => x.level === 'stop').length, sad: { ...entry, items: undefined } };
 }
 
 function note(d, i) {
