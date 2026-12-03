@@ -84,6 +84,19 @@ const img = { image: { name: 'inv.jpg', mediaType: 'image/jpeg', data: 'AAAA' } 
   ok('seventy photos in all', reads === 70 && r.status === 403 && /70 photo/.test(r.error), r.error);
   ok('a reading with no context counts as a single entry (cannot dodge the caps)', (await call('read', img)).status === 403);
 
+  // the offline engine (it can make entry files) is not a public file, and a trial can't fetch it
+  const fs = require('fs'), path = require('path');
+  ok('the engine is not in the public site', !fs.existsSync(path.join(__dirname, '../public/greenlane/engine.js')));
+  const eng = async (owner) => handler({ httpMethod: 'GET', queryStringParameters: { action: 'engine' }, headers: owner ? { 'x-gl-pass': 'owner-test' } : SESS ? { 'x-gl-session': SESS } : {}, body: null });
+  let er = await eng(); ok('a trial company cannot fetch the engine', er.statusCode === 403 && /Enterprise/.test(er.body));
+  const keep = SESS; SESS = null; er = await eng(); ok('nobody signed in cannot fetch the engine', er.statusCode === 401); SESS = keep;
+  er = await eng(true); ok('Green Lane\'s admin gets the engine', er.statusCode === 200 && /GreenLaneEngine/.test(er.body) && /javascript/.test(er.headers['Content-Type']));
+  await A.updateOrg(st, owner, { id: o.org.id, plan: 'enterprise' }); er = await eng();
+  ok('an Enterprise company gets the engine', er.statusCode === 200 && er.body.length > 1e6);
+  await A.updateOrg(st, owner, { id: o.org.id, offlineDays: 0 }); er = await eng();
+  ok('offline turned off for the company: no engine', er.statusCode === 403);
+  await A.updateOrg(st, owner, { id: o.org.id, plan: 'trial', offlineDays: 3 });
+
   // the trial ends
   const org = await st.get('auth/org/' + o.org.id); org.trialEnds = new Date(Date.now() - 1000).toISOString(); await st.set('auth/org/' + o.org.id, org);
   L = await call('login');

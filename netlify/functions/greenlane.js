@@ -172,6 +172,16 @@ exports.handler = async (event) => {
     if (action === 'save') { const e = await saveEntry(os, st, who, body.entry || {}); return out(200, { ok: true, id: e.id }); }
     // Offline mode: the licence (renewed each time they're online), and syncing what was done offline
     if (action === 'offline') return out(200, await A.offlineLicence(st, who));
+    // The browser engine for offline mode: only for companies that have offline use (Enterprise, and Green Lane's own admin)
+    if (action === 'engine') {
+      const lic = await A.offlineLicence(st, who);
+      if (lic.disabled) return out(403, { error: 'Offline use is part of the Enterprise plans' });
+      const fs = require('fs'), path = require('path');
+      let js = null;
+      for (const f of [path.join(__dirname, 'greenlane-data', 'engine.js'), path.join(process.env.LAMBDA_TASK_ROOT || '', 'netlify/functions/greenlane-data/engine.js')]) { try { js = fs.readFileSync(f, 'utf8'); break; } catch (e) {} }
+      if (!js) return out(500, { error: 'The offline engine is not on the server' });
+      return { statusCode: 200, headers: { ...H, 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'private, no-store' }, body: js };
+    }
     if (action === 'offlineSync') {
       const saved = [];
       for (const x of (body.entries || []).slice(0, 200)) { const e = await saveEntry(os, st, who, { ...(x.entry || x), offlineSavedAt: x.at || null }); saved.push({ local: x.localId || null, id: e.id }); }

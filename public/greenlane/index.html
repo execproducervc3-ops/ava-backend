@@ -43,7 +43,7 @@ td input{padding:5px 6px}.r{text-align:right}
 </head>
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
-<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
 <main>
 <section id="login">
@@ -214,10 +214,25 @@ async function offLicence() {
     return { ok: true, exp: p.exp, until, who: { email: p.e, name: p.n, org: p.o, orgName: p.on, role: p.r, mustChange: false } };
   } catch (e) { return { ok: false, msg: 'No internet connection, and the offline access on this computer is not valid. Connect to the internet and sign in.' }; }
 }
+// The engine is handed out only to signed-in users with offline use; this computer keeps its copy in the browser's cache.
+const ENGINE_KEY = v => `/greenlane/__engine/${v}.js`;
+async function engineGet(v) {   // fetch this version from the server and keep it (only the newest)
+  const r = await fetch(`${API}?action=engine`, { headers: SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW } });
+  if (!r.ok) return null;
+  const js = await r.text();
+  try { const c = await caches.open('greenlane-v1'); for (const k of await c.keys()) if (k.url.includes('/greenlane/__engine/')) await c.delete(k);
+    await c.put(ENGINE_KEY(v), new Response(js, { headers: { 'Content-Type': 'text/javascript' } })); } catch (e) {}
+  return js;
+}
 async function offEngine() {
   if (window.GreenLaneEngine) return window.GreenLaneEngine;
   const v = offLS.get('engine') || '';
-  await new Promise(res => { const sc = document.createElement('script'); sc.src = 'engine.js?v=' + v; sc.onload = sc.onerror = res; document.head.appendChild(sc); });
+  let js = null;
+  try { const hit = v && await (await caches.open('greenlane-v1')).match(ENGINE_KEY(v)); if (hit) js = await hit.text(); } catch (e) {}
+  if (!js) return null;
+  const url = URL.createObjectURL(new Blob([js], { type: 'text/javascript' }));
+  await new Promise(res => { const sc = document.createElement('script'); sc.src = url; sc.onload = sc.onerror = res; document.head.appendChild(sc); });
+  URL.revokeObjectURL(url);
   return window.GreenLaneEngine || null;
 }
 function offBadge(lic) {
@@ -268,17 +283,18 @@ async function offSync() {
 }
 async function offRenew() {
   try { const r = await api('offline', {});
-    if (r.disabled) { offLS.del('lic'); return; }
+    if (r.disabled) { offLS.del('lic'); offLS.del('engine'); try { const c = await caches.open('greenlane-v1'); for (const k of await c.keys()) if (k.url.includes('/greenlane/__engine/')) await c.delete(k); } catch (e) {} return; }   // no offline use: the engine copy goes too
     offLS.set('lic', { licence: r.licence, pub: r.pub, exp: r.exp, days: r.days });
-    const v = await fetch('engine-version.json', { cache: 'no-store' }).then(x => x.json()).catch(() => null);
-    if (v && v.version && v.version !== offLS.get('engine')) { offLS.set('engine', v.version); fetch('engine.js?v=' + v.version).catch(() => {}); }   // kept on this computer by the service worker
+    const v = await fetch('/greenlane/engine-version.json', { cache: 'no-store' }).then(x => x.json()).catch(() => null);
+    let have = false; try { have = !!(v && await (await caches.open('greenlane-v1')).match(ENGINE_KEY(v.version))); } catch (e) {}
+    if (v && v.version && !have) { if (await engineGet(v.version).catch(() => null)) offLS.set('engine', v.version); }   // kept on this computer for offline use
     api('locations', null).catch(() => {}); api('codes', null).catch(() => {});
   } catch (e) {}
 }
 window.addEventListener('online', () => { if (WHO) offOnline(); });
 window.addEventListener('offline', async () => { OFF.online = false; offBadge((await offLicence()).ok ? await offLicence() : null); });
 setInterval(() => { if (WHO && navigator.onLine) { offSync(); offRenew(); } }, 6 * 3600e3);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/greenlane/sw.js', { scope: '/greenlane/' }).catch(() => {});
 // Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
 // Manifest or bill-of-lading XML (ASYCUDA Awmds / Awbolds, as carriers and consolidators send Customs): one entry per waybill.
 const BOLS = () => (S.manifestBols = S.manifestBols || []);

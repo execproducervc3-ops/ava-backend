@@ -17,7 +17,7 @@ const { handler } = require('../netlify/functions/greenlane.js');
 const call = async (action, body, q = {}, h = { 'x-gl-pass': 'owner-test' }) => { const r = await handler({ httpMethod: 'POST', queryStringParameters: { action, ...q }, headers: h, body: JSON.stringify(body || {}) }); return { status: r.statusCode, ...JSON.parse(r.body) }; };
 
 // the browser engine, loaded with no file system and no Node modules
-const engineSrc = fs.readFileSync(path.join(root, 'public/greenlane/engine.js'), 'utf8');
+const engineSrc = fs.readFileSync(path.join(root, 'netlify/functions/greenlane-data/engine.js'), 'utf8');
 const box = { console }; box.globalThis = box; vm.createContext(box); vm.runInContext(engineSrc, box);
 const E = box.GreenLaneEngine;
 
