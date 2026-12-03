@@ -563,6 +563,7 @@ function withOthers(d, key) {
   if (!d || !B || !key || !B.houses.some(h => h.key === key)) return d;
   return { ...d, _others: B.houses.filter(h => h.key !== key).map(h => ({ bol: h.bol_reference, consignee: h.consignee || '', code: h.consignee_code || '', account: h.account || '' })) };
 }
+window.alert = m => { const [t, ...rest] = String(m).split('\n'); askChoice(t.length > 90 ? 'Green Lane' : t, (t.length > 90 ? [t, ...rest] : rest).filter(x => x.trim()).map(x => `<p>${esc2(x)}</p>`).join(''), 'OK', '', { plain: true, one: true }); };
 // Green Lane's own OK / Cancel box, in place of the browser's confirm(): a browser can switch those off for a page
 // ("prevent this page from creating more dialogs"), and then the button seems to do nothing. First line is the title.
 function ask(text, yes = 'OK', no = 'Cancel') {
@@ -574,11 +575,11 @@ function askChoice(title, html, goLabel, stopLabel, opt = {}) {
   return new Promise(res => {
     const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
     box.innerHTML = `<div class="card" style="max-width:560px;margin:0;box-shadow:0 10px 40px rgba(0,0,0,.25)"><h2 style="${opt.plain ? '' : 'color:var(--red)'}">${esc2(title)}</h2><div>${html}</div>
-      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="chStop">${esc2(stopLabel)}</button><button class="btn" id="chGo">${esc2(goLabel)}</button></div></div>`;
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec ${opt.one ? 'hide' : ''}" id="chStop">${esc2(stopLabel)}</button><button class="btn" id="chGo">${esc2(goLabel)}</button></div></div>`;
     document.body.appendChild(box);
-    const done = v => { box.remove(); res(v); };
+    const done = v => { const got = v && opt.read ? opt.read() : v; box.remove(); res(got); };
     box.querySelector('#chGo').onclick = () => done(true); box.querySelector('#chStop').onclick = () => done(false);
-    box.addEventListener('keydown', e => { if (e.key === 'Escape') done(false); }); setTimeout(() => box.querySelector('#chGo').focus(), 0);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') done(false); }); setTimeout(() => (box.querySelector('input') || box.querySelector('#chGo')).focus(), 0);
   });
 }
 $('#read').onclick = async () => {
@@ -644,12 +645,13 @@ const esc2 = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': 
 const PROC_KEYS = ['cpc', 'nationalProcedure', 'procDesc', 'ref', 'reliefPct', 'reliefTaxes'];
 const keepProc = (old, nw) => { if (old) for (const k of PROC_KEYS) if (old[k] !== undefined && nw[k] === undefined) nw[k] = old[k]; return nw; };
 const entryProc = () => { const P = (S.draft && S.draft.procedure) || {}; return P.cpc ? `${P.cpc} ${P.add || '000'}` : '4000 000'; };
-async function loadProcSuggestions() { try { S.procSug = (await api('procSuggest', { draft: S.draft })).suggestions || []; } catch (e) { S.procSug = []; } renderProc();
+async function loadProcSuggestions() { const mine = S; if (!S.draft) return; try { S.procSug = (await api('procSuggest', { draft: S.draft })).suggestions || []; } catch (e) { S.procSug = []; } if (S !== mine || !S.draft) return; renderProc();
   const P = S.draft.procedure; if (!P.cpc && S.procSug.length && S.procSug[0].code && (S.draft.approvals || []).length) { P.asked = 'yes'; } renderProc(); }
 function useProc(o) { const P = S.draft.procedure; Object.assign(P, { cpc: o.cpc, add: o.add, description: o.description, relief_text: o.relief_text, asked: 'yes' });
   if (o.ref && !P.ref) P.ref = o.ref; if (o.reliefPct != null) { P.reliefPct = o.reliefPct; P.reliefTaxes = o.reliefTaxes; }
   api('procRemember', { importer: (S.draft.invoice.buyer || {}).name, code: `${o.cpc} ${o.add}`, ref: P.ref || '' }).catch(() => {}); renderProc(); refresh(); }
 function renderProc() {
+  if (!S.draft) return;
   const d = S.draft, P = d.procedure = d.procedure || {}, code = P.cpc ? `${P.cpc} ${P.add}` : '4000 000';
   const ap = (d.approvals || []).map(a => `<div class="msg ok">Approval read: <b>${esc2(a.reference || 'no number')}</b> · ${esc2((a.kind || '').replace(/_/g, ' '))}${a.issued_by ? ' · ' + esc2(a.issued_by) : ''}${a.percent != null ? ` · ${a.percent}% of ${esc2((a.taxes || []).join(', '))}` : ''}${a.goods ? `<div class="muted">${esc2(a.goods)}</div>` : ''}</div>`).join('');
   const sug = (S.procSug || []).map((o, k) => `<div class="msg check"><b>${o.code ? esc2(o.code) : 'No exact code'}</b> ${esc2(o.description || '')}<div class="muted">${esc2(o.why || '')}${o.relief_text ? ' · relieves ' + esc2(o.relief_text) : ''}${o.alt ? ' · from a bonded warehouse: ' + esc2(o.alt) : ''}</div>${o.code ? `<button class="btn sec sm" data-psug="${k}" style="margin-top:6px">Use ${esc2(o.code)}</button>` : ''}</div>`).join('');
@@ -1200,6 +1202,7 @@ async function readOpenFile(f) {
     if (j.format === GLFILE && j.entry && j.entry.draft) return { file: f.name, kind: 'entry', id: j.entry.id, draft: j.entry.draft, batch: j.entry.batch, totalDue: j.entry.totalDue, documents: j.documents || [], savedAt: j.savedAt, notes: [['ok', `Green Lane file saved ${localTime(j.savedAt)}${j.company ? ' by ' + j.company : ''}`]] };
     if (j.format === GLBATCH && j.batch) return { file: f.name, kind: 'batch', data: j };
     return { file: f.name, error: "This isn't a Green Lane file." }; }
+  if (!/\.(xml|greenlane)$/i.test(f.name) && !/^\s*</.test(text)) return { file: f.name, error: `This isn't an entry file. To read an invoice or waybill (PDF, photo, spreadsheet), use Upload documents${/manifest/i.test(f.name) ? ', or Batches for a manifest' : ''}.` };
   const r = OpenEntry.open(text, f.name);
   return r.error ? { file: f.name, error: r.error } : { file: f.name, kind: 'entry', draft: r.draft, notes: r.notes, documents: [] };
 }
@@ -1510,7 +1513,9 @@ $('#bFind').oninput = () => drawBatch();
 $('#bFindX').onclick = () => { $('#bFind').value = ''; drawBatch(); };
 $('#bNew').onclick = async () => { if (B && B.houses.length && !await ask(`Start a new batch?\n${B.id ? `The open batch${B.name ? ' (' + B.name + ')' : ''} stays under Saved batches.` : 'The open batch has not been saved: press Save batch first if you want to keep it.'}`, 'Start a new batch')) return; B = null; BPHOTOS = []; DROPS = []; $('#bReadMsgs').innerHTML = ''; $('#bDrops').innerHTML = ''; $('#bFind').value = ''; drawBatch(); $('#bState').textContent = 'New batch: load its manifest (XML, PDF, photos or spreadsheet) above.'; window.scrollTo(0, 0); };
 $('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () => $('#bPhotoFiles').click();
-$('#bXmlFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
+$('#bXmlFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (/\.greenlane$/i.test(f.name)) return openFiles([f]);
+  if (!/\.xml$/i.test(f.name) && !/xml/.test(f.type)) { BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
 $('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
 // Reading the manifest documents: a PDF is split into its pages here, and each page (or photo, or spreadsheet) is
 // read on its own in the background; the rows are then put back together and checked against the manifest's totals.
@@ -1564,7 +1569,11 @@ $('#bRead').onclick = async () => {
   $('#bReadMsgs').innerHTML = msgs.map(([c, t]) => `<div class="msg ${c}">${esc2(t)}</div>`).join('');
   if (TRIAL) trialRefresh();
 };
-$('#bAdd').onclick = () => { const n = prompt('Waybill / B-L number'); if (!n) return; addHouses([{ bol_reference: n.trim(), consignee: prompt('Consignee (optional)') || '' }]); };
+$('#bAdd').onclick = async () => {
+  const go = await askChoice('Add a waybill by hand', '<label>Waybill / B-L number</label><input id="addBol" autocomplete="off"><div style="height:8px"></div><label>Consignee (optional)</label><input id="addCons" autocomplete="off"><div style="height:8px"></div><label>Account / suite number (optional)</label><input id="addAcct" autocomplete="off">', 'Add waybill', 'Cancel', { plain: true, read: () => ({ bol: ($('#addBol') || {}).value || '', cons: ($('#addCons') || {}).value || '', acct: ($('#addAcct') || {}).value || '' }) });
+  if (!go || !go.bol || !go.bol.trim()) return;
+  addHouses([{ bol_reference: go.bol.trim(), consignee: go.cons.trim(), account: go.acct.trim() }]); drawBatch(); saveBatchQuiet();
+};
 $('#bSave').onclick = async () => { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; $('#bMsg').textContent = 'Batch saved.'; loadBatches(); } catch (e) { $('#bMsg').textContent = e.message; } };
 async function saveBatchQuiet() { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; if (TRIAL) trialRefresh(); } catch (e) {} }
 async function loadBatches() {
