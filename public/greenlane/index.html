@@ -56,6 +56,15 @@ td input{padding:5px 6px}.r{text-align:right}
 .muted{color:var(--mut);font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}
 .total{font:800 26px/1.1 -apple-system,Inter,sans-serif;color:var(--g)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--g);border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
+#docPanel{position:fixed;top:var(--hh,48px);right:0;bottom:0;width:min(46vw,780px);min-width:380px;background:#fff;border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.08);z-index:15;display:flex;flex-direction:column}
+#docPanel.hide{display:none}.dpHead{display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line);background:#f6faf8}
+#dpTabs{display:flex;gap:6px;overflow-x:auto;flex:1}#dpTabs button{white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
+#dpTabs button.on{background:var(--g);color:#fff;border-color:var(--g)}#dpBody{flex:1;overflow:auto;background:#eef2f0;position:relative}
+#dpBody iframe{width:100%;height:100%;border:0;display:block;background:#fff}#dpBody img{display:block;max-width:100%;margin:0 auto;cursor:zoom-in;background:#fff}#dpBody img.full{max-width:none;cursor:zoom-out}
+#dpBody table{border-collapse:collapse;background:#fff;font-size:13px;margin:10px}#dpBody td,#dpBody th{border:1px solid #d9e2dd;padding:4px 8px;white-space:nowrap}#dpBody .dpMsg{padding:24px;text-align:center;color:var(--mut)}
+body.docs-open main{margin-right:min(46vw,780px)}
+@media(max-width:999px){#docPanel{top:0;width:100%;min-width:0;z-index:40}body.docs-open main{margin-right:auto}}
+.thumbs .doccard{cursor:pointer}
 #zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:20}#zoom img{max-width:96vw;max-height:94vh}
 .hide{display:none}
 /* pressed, hover, keyboard focus and busy states for every button */
@@ -125,7 +134,7 @@ details.more .menu .btn{text-align:left}
   </div>
 
   <div class="card hide" id="review">
-    <h2><span class="n">2</span>Check what was read</h2>
+    <h2><span class="n">2</span>Check what was read <button type="button" class="btn sec sm docview" style="margin-left:auto">View documents</button></h2>
     <div class="row"><p class="muted" style="margin:0">Highlighted fields were hard to read on the document. Every field can be corrected.</p><span class="sp"></span><button class="btn sec sm" id="allFields">Show all fields</button></div>
     <div id="unc"></div>
     <div class="grid" id="hdr"></div>
@@ -140,7 +149,7 @@ details.more .menu .btn{text-align:left}
   </div>
 
   <div class="card hide" id="classify">
-    <h2><span class="n">3</span>Tariff lines</h2>
+    <h2><span class="n">3</span>Tariff lines <button type="button" class="btn sec sm docview" style="margin-left:auto">View documents</button></h2>
     <p class="muted" style="margin:0 0 8px">Green Lane suggests a line for each item. Change any that are wrong. "Looks right" is optional: it remembers the line for the next time those goods come in.</p>
     <div class="row"><button class="btn" id="doCls">Suggest tariff lines</button><span id="clsState" class="muted"></span></div>
     <div id="clsOut"></div>
@@ -231,6 +240,7 @@ details.more .menu .btn{text-align:left}
   <div id="sadNarrow" class="muted hide" style="text-align:center;margin:0 0 6px">Tip: turn your tablet sideways, or zoom in, to see the form larger.</div>
   <div id="sadForm"></div><div id="sadTabs"></div><div id="sadMsgs"></div></div>
 <div id="zoom"><img alt=""></div>
+<aside id="docPanel" class="hide" aria-label="Documents"><div class="dpHead"><div id="dpTabs" role="tablist"></div><button type="button" class="btn sec sm" id="dpClose" aria-label="Close documents">Close</button></div><div id="dpBody"></div></aside>
 
 <script src="/greenlane/manifest-merge.js"></script>
 <script src="/greenlane/open-entry.js"></script>
@@ -646,8 +656,36 @@ async function addFiles(e) {
   e.target.value = ''; drawThumbs(); $('#read').disabled = !S.photos.length;
 }
 $('#files').onchange = addFiles; $('#camera').onchange = addFiles;
-function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${p.name}</div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
-  $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img').forEach(im => im.onclick = () => { $('#zoom img').src = im.src; $('#zoom').style.display = 'flex'; }); }
+// ---------- documents side by side with the figures: tap a document to open it in a panel
+let DOC_I = 0, DOC_URL = null;
+const docKind = p => /pdf/i.test(p.mediaType || '') || /\.pdf$/i.test(p.name || '') ? 'pdf' : (p.mediaType || '').startsWith('image/') ? 'img' : /csv/i.test(p.mediaType || '') || /\.csv$/i.test(p.name || '') ? 'csv' : /sheet|excel/i.test(p.mediaType || '') || /\.xlsx?$/i.test(p.name || '') ? 'xls' : 'other';
+function openDocs(i = DOC_I) {
+  if (!S.photos.length) { $('#readState').textContent = 'No documents attached to this entry yet.'; $('#readState').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  DOC_I = Math.max(0, Math.min(i, S.photos.length - 1));
+  $('#dpTabs').innerHTML = S.photos.map((p, k) => `<button type="button" role="tab" aria-selected="${k === DOC_I}" class="${k === DOC_I ? 'on' : ''}" data-dp="${k}" title="${esc2(p.name || '')}">${esc2((p.name || 'Document ' + (k + 1)).replace(/\.[^.]+$/, ''))}</button>`).join('');
+  $('#dpTabs').querySelectorAll('[data-dp]').forEach(b => b.onclick = () => openDocs(+b.dataset.dp));
+  if (DOC_URL) { URL.revokeObjectURL(DOC_URL); DOC_URL = null; }
+  const p = S.photos[DOC_I], body = $('#dpBody'), kind = docKind(p);
+  if (!p.data && !p.url) body.innerHTML = '<div class="dpMsg">This document isn\'t available to show here.</div>';
+  else if (kind === 'img') { body.innerHTML = `<img alt="${esc2(p.name || '')}" src="${p.url || `data:${p.mediaType};base64,${p.data}`}">`; const im = body.querySelector('img'); im.onclick = () => im.classList.toggle('full'); }
+  else if (kind === 'pdf') { DOC_URL = URL.createObjectURL(new Blob([b64bytes(p.data)], { type: 'application/pdf' })); body.innerHTML = `<iframe title="${esc2(p.name || 'PDF')}" src="${DOC_URL}#navpanes=0&view=FitH"></iframe>`; }
+  else if (kind === 'csv') { const rows = new TextDecoder().decode(b64bytes(p.data)).split(/\r?\n/).filter(r => r.trim()).slice(0, 500).map(r => r.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map(c => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
+    body.innerHTML = `<table>${rows.map((r, k) => `<tr>${r.map(c => k ? `<td>${esc2(c)}</td>` : `<th>${esc2(c)}</th>`).join('')}</tr>`).join('')}</table>`; }
+  else if (kind === 'xls') { body.innerHTML = '<div class="dpMsg"><span class="spin"></span> Opening the spreadsheet…</div>';
+    (window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }))
+      .then(() => { const wb = XLSX.read(b64bytes(p.data), { type: 'array' }); body.innerHTML = wb.SheetNames.slice(0, 5).map(n => `<div class="dpMsg" style="padding:10px 10px 0;text-align:left"><b>${esc2(n)}</b></div>` + XLSX.utils.sheet_to_html(wb.Sheets[n], { header: '', footer: '' }).replace(/<\/?(html|head|body)[^>]*>|<meta[^>]*>|<title>.*?<\/title>/gi, '')).join(''); })
+      .catch(() => { body.innerHTML = '<div class="dpMsg">The spreadsheet couldn\'t be shown here. Check the internet connection, or open the file on this computer.</div>'; }); }
+  else body.innerHTML = '<div class="dpMsg">There\'s no preview for this kind of file.</div>';
+  $('#docPanel').classList.remove('hide'); document.body.classList.add('docs-open');
+}
+function closeDocs() { $('#docPanel').classList.add('hide'); document.body.classList.remove('docs-open'); if (DOC_URL) { URL.revokeObjectURL(DOC_URL); DOC_URL = null; } $('#dpBody').innerHTML = ''; }
+$('#dpClose').onclick = closeDocs;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#docPanel').classList.contains('hide')) closeDocs(); });
+document.querySelectorAll('.docview').forEach(b => b.onclick = () => openDocs());
+function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ? `<img src="${p.url}" data-i="${i}" title="${p.name}">` : `<div class="cls doccard" data-i="${i}" role="button" tabindex="0" title="Show ${esc2(p.name || '')}" style="width:110px;height:110px;display:flex;flex-direction:column;justify-content:center;font-size:12px;word-break:break-all"><b>${/pdf/i.test(p.mediaType) ? 'PDF' : 'Spreadsheet'}</b>${esc2(p.name || '')}<span class="muted" style="font-size:11px;margin-top:4px">Tap to view</span></div>`) + `<button class="btn sec sm" data-rm="${i}" title="Remove" style="align-self:flex-start;margin-left:-34px;padding:2px 7px">×</button>`).join('');
+  $('#thumbs').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { S.photos.splice(+b.dataset.rm, 1); drawThumbs(); $('#read').disabled = !S.photos.length; }); $('#thumbs').querySelectorAll('img[data-i], .doccard').forEach(el => { el.onclick = () => openDocs(+el.dataset.i); el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDocs(+el.dataset.i); } }; });
+  $('#thumbs').querySelectorAll('img[data-i]').forEach(im => im.style.cursor = 'pointer');
+  if (!$('#docPanel').classList.contains('hide')) S.photos.length ? openDocs(Math.min(DOC_I, S.photos.length - 1)) : closeDocs(); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
 // Reset entry: the entry is emptied for real, the saved copy too: documents, readings, lines, codes and confirmations go.
 // A batch entry stays on its waybill with the manifest details and goes back to "Needs invoice"; a single entry is removed.
