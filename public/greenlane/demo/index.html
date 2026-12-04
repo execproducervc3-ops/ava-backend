@@ -66,6 +66,12 @@ pre{margin:0;background:#0f1a16;color:#cfe9dd;border-radius:12px;padding:16px;fo
 .video video{width:100%;display:block;aspect-ratio:16/9;background:#000}
 .buy{border:2px solid var(--g);display:flex;flex-direction:column;gap:14px}
 .opt{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.opt.pick{justify-content:flex-start;align-items:flex-start;width:100%;text-align:left;background:#fff;font:inherit;color:inherit;cursor:pointer;transition:border-color .12s,background-color .12s,box-shadow .12s}
+.opt.pick>span:last-child{display:flex;flex-direction:column;gap:2px}.opt.pick b{font-size:16px}
+.opt.pick:hover{border-color:var(--g)}.opt.pick:focus-visible{outline:3px solid #7be3b0;outline-offset:2px}
+.opt.pick[aria-checked="true"]{border:2px solid var(--g);background:var(--gl);padding:13px 15px;box-shadow:0 1px 6px rgba(15,90,60,.12)}
+.dotr{flex:0 0 18px;width:18px;height:18px;margin-top:2px;border-radius:50%;border:2px solid #9bb3a8;background:#fff;box-sizing:border-box}
+.opt.pick[aria-checked="true"] .dotr{border-color:var(--g);background:radial-gradient(circle,var(--g) 0 4px,#fff 5px)}
 .reading{display:none;align-items:center;gap:10px;margin-top:14px;font-size:14px;color:var(--mut)}
 .reading i{width:16px;height:16px;border-radius:50%;border:2px solid #cfe9dd;border-top-color:var(--g);animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -176,9 +182,12 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
 <div class="card buy" id="account">
 <h2>Do this with your own invoices</h2>
 <p class="mut" style="margin:0">Green Lane accounts are set up personally, so you get the right plan for how many entries you do.</p>
-<div class="opt"><div><b>Single entries</b><div class="small mut">For brokers and importers: IM4, air or sea</div></div></div>
-<div class="opt" style="background:var(--gl)"><div><b>Enterprise</b><div class="small mut">For freight forwarders: batches from one manifest, team logins, works offline</div></div></div>
+<div role="radiogroup" aria-label="Choose a plan" style="display:flex;flex-direction:column;gap:10px">
+<button type="button" class="opt pick" role="radio" aria-checked="false" data-plan="Single entries"><span class="dotr" aria-hidden="true"></span><span><b>Single entries</b><span class="small mut">For brokers and importers: IM4, air or sea</span></span></button>
+<button type="button" class="opt pick" role="radio" aria-checked="false" data-plan="Enterprise"><span class="dotr" aria-hidden="true"></span><span><b>Enterprise</b><span class="small mut">For freight forwarders: batches from one manifest, team logins, works offline</span></span></button>
+</div>
 <form id="enq" novalidate style="display:flex;flex-direction:column;gap:10px">
+<input type="hidden" name="plan" value="">
 <label class="fl">Your name<input name="name" autocomplete="name" required></label>
 <label class="fl">Company<input name="company" autocomplete="organization"></label>
 <label class="fl">Phone, WhatsApp or email<input name="contact" autocomplete="email" required></label>
@@ -222,6 +231,14 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
   };
   document.getElementById('wBtn').onclick = () => { document.getElementById('wChk').hidden = true; document.getElementById('wOk').hidden = false; };
   const f = document.getElementById('enq'), msg = document.getElementById('enqMsg');
+  // choosing a plan: it's sent with the enquiry, and sets "You are" to match unless they've chosen it themselves
+  let kindTouched = false; f.kind.addEventListener('change', () => { kindTouched = true; });
+  const picks = [...document.querySelectorAll('.opt.pick')];
+  const choose = (b) => { picks.forEach(x => x.setAttribute('aria-checked', String(x === b))); f.plan.value = b.dataset.plan;
+    if (!kindTouched) f.kind.value = b.dataset.plan === 'Enterprise' ? 'A freight forwarder' : 'A customs broker';
+    f.querySelector('button[type=submit]').textContent = b.dataset.plan === 'Enterprise' ? 'Talk to us about Enterprise' : 'Talk to us about single entries'; };
+  picks.forEach(b => b.onclick = () => choose(b));
+  picks.forEach((b, i) => b.addEventListener('keydown', e => { if (!/Arrow(Up|Down|Left|Right)/.test(e.key)) return; e.preventDefault(); const n = picks[(i + (/Up|Left/.test(e.key) ? -1 : 1) + picks.length) % picks.length]; choose(n); n.focus(); }));
   f.onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f)); msg.style.color = '#b42318';
     if (!d.name.trim() || !d.contact.trim()) { msg.textContent = 'Add your name and a phone number or email so we can reach you.'; return; }

@@ -147,7 +147,7 @@ async function handle(event) {
       const b = JSON.parse(event.body || '{}');
       if (b.website) return out(200, { ok: true });   // a form-filling robot filled the hidden field
       const s1 = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
-      const e = { name: s1(b.name, 80), company: s1(b.company, 100), contact: s1(b.contact, 120), kind: s1(b.kind, 40), perMonth: s1(b.perMonth, 30), message: String(b.message || '').trim().slice(0, 1000), from: s1(b.from, 40) || 'demo', at: new Date().toISOString() };
+      const e = { name: s1(b.name, 80), company: s1(b.company, 100), contact: s1(b.contact, 120), kind: s1(b.kind, 40), plan: s1(b.plan, 30), perMonth: s1(b.perMonth, 30), message: String(b.message || '').trim().slice(0, 1000), from: s1(b.from, 40) || 'demo', at: new Date().toISOString() };
       if (!e.name || !e.contact) return out(400, { error: 'Add your name and a phone number or email so we can reach you.' });
       const st0 = gl.store(getStore);
       const ip = s1((event.headers || {})['x-nf-client-connection-ip'] || (event.headers || {})['x-forwarded-for'] || 'x', 60).split(',')[0];
@@ -163,7 +163,7 @@ async function handle(event) {
         if (token) {
           const W = require('./watch-core'), ws = W.blobStore(getStore), tg = W.telegram(token);
           const admins = (await Promise.all((await ws.list('user/')).map(async k => ({ id: k.slice(5), u: await ws.get(k) })))).filter(x => x.u && x.u.role === 'admin');
-          const msg = `🟢 <b>Green Lane enquiry</b>\n<b>${W.esc(e.name)}</b>${e.company ? ' · ' + W.esc(e.company) : ''}\n${W.esc(e.contact)}${e.kind ? '\n' + W.esc(e.kind) : ''}${e.perMonth ? ' · about ' + W.esc(e.perMonth) + ' entries a month' : ''}${e.message ? '\n\n' + W.esc(e.message) : ''}`;
+          const msg = `🟢 <b>Green Lane enquiry</b>${e.plan ? ' · ' + W.esc(e.plan) : ''}\n<b>${W.esc(e.name)}</b>${e.company ? ' · ' + W.esc(e.company) : ''}\n${W.esc(e.contact)}${e.kind ? '\n' + W.esc(e.kind) : ''}${e.perMonth ? ' · about ' + W.esc(e.perMonth) + ' entries a month' : ''}${e.message ? '\n\n' + W.esc(e.message) : ''}`;
           for (const { id } of admins) { const r = await tg.send(id, msg); if (r && r.ok) told = true; }
         }
       } catch (err) { console.log('enquiry telegram', err.message); }
