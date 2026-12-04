@@ -56,9 +56,9 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
 </section>
 
 <section class="card hide" id="credCard">
-  <div class="row"><h2 style="margin:0">Entry credits</h2><span style="flex:1"></span><span class="muted" id="credSq"></span></div>
-  <p class="muted" style="margin:6px 0 0">Per entry companies: 1 credit = 1 entry (EC$11). New Per entry companies get 3 welcome credits, once. Add credits here when a company pays by bank transfer.</p>
-  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Company</th><th class="r">Credits left</th><th class="r">Bought / added</th><th class="r">Entries started</th><th>Recent</th><th>Add credits</th><th>Unlock a waybill</th></tr></thead><tbody id="credRows"></tbody></table></div>
+  <div class="row"><h2 style="margin:0">Prepaid entries</h2><span style="flex:1"></span><span class="muted" id="credSq"></span></div>
+  <p class="muted" style="margin:6px 0 0">Per entry companies buy entries ahead, EC$11 each. New Per entry companies get 3 free entries, once. Add entries here when a company pays by bank transfer.</p>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Company</th><th class="r">Entries left</th><th class="r">Bought / added</th><th class="r">Entries started</th><th>Recent</th><th>Add entries</th><th>Unlock a waybill</th></tr></thead><tbody id="credRows"></tbody></table></div>
 </section>
 
 <section class="card hide" id="costCard">
@@ -130,9 +130,9 @@ const ADMIN_WHAT = { OrgCreate: 'Added company', OrgUpdate: 'Changed company', O
 const CREDIT_KIND = { bank: 'bank transfer', owner: 'added by Green Lane', card: 'card' };
 function actDetail(r) {
   if (r.action === 'credits') return r.unlocked ? `Unlocked waybill ${r.unlocked}${r.company ? ' for ' + orgName(r.company) : ''}`
-    : r.payment || r.usd ? `Bought ${r.added} credit${r.added === 1 ? '' : 's'} by card (US$${r.usd})`
-    : `${r.added > 0 ? '+' : ''}${r.added} credit${Math.abs(r.added) === 1 ? '' : 's'}, ${CREDIT_KIND[r.kind] || r.kind || ''}${r.company ? ' for ' + orgName(r.company) : ''}${r.note ? ' (' + r.note + ')' : ''}`;
-  if (r.action === 'creditStart') return 'Used 1 credit';
+    : r.payment || r.usd ? `Bought ${r.added} entr${r.added === 1 ? 'y' : 'ies'} by card (US$${r.usd})`
+    : `${r.added > 0 ? '+' : ''}${r.added} entr${Math.abs(r.added) === 1 ? 'y' : 'ies'}, ${CREDIT_KIND[r.kind] || r.kind || ''}${r.company ? ' for ' + orgName(r.company) : ''}${r.note ? ' (' + r.note + ')' : ''}`;
+  if (r.action === 'creditStart') return 'Used 1 prepaid entry';
   if (r.action === 'admin') return `${ADMIN_WHAT[r.what] || r.what}${r.target ? ': ' + (r.what && r.what.startsWith('Org') ? orgName(r.target) : r.target) : ''}`;
   return [r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item].filter(Boolean).join(' · ');
 }
@@ -152,10 +152,10 @@ $('#actNewer').onclick = () => loadActivity(null, ACTQ.page - 1);
 $('#actOlder').onclick = () => loadActivity(null, ACTQ.page + 1);
 $('#actOrg').onchange = () => { ACTQ.org = $('#actOrg').value; loadActivity(null, 0); };
 const orgName = id => (ORGS.find(o => o.id === id) || {}).name || id;
-const PLANS = [['trial', 'Trial'], ['per-entry', 'Per entry (credits)'], ['monthly', 'Monthly plan'], ['enterprise', 'Enterprise (cloud)'], ['enterprise-box', 'Enterprise + Green Lane Box']];
+const PLANS = [['trial', 'Trial'], ['per-entry', 'Per entry (prepaid)'], ['monthly', 'Monthly plan'], ['enterprise', 'Enterprise (cloud)'], ['enterprise-box', 'Enterprise + Green Lane Box']];
 const planName = p => (PLANS.find(x => x[0] === p) || [p, p || ''])[1];
 const PLANSET = {};   // plan changes made here, shown until the server's copy catches up
-const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', credits: 'Credits', creditStart: 'Started an entry', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
+const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', credits: 'Prepaid entries', creditStart: 'Started an entry', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
 function fail(e) { $('#err').classList.remove('hide'); $('#err').innerHTML = `<b>${esc(e.message)}</b><p class="muted">Sign in on the <a href="./">entries page</a> first, with an admin account.</p>`; }
 
 const CURNAME = { TTD: 'Trinidad and Tobago dollar', BBD: 'Barbados dollar', JMD: 'Jamaican dollar', GYD: 'Guyana dollar', BSD: 'Bahamian dollar', BZD: 'Belize dollar', GBP: 'Pound sterling', EUR: 'Euro', CAD: 'Canadian dollar', CNY: 'Chinese yuan', JPY: 'Japanese yen', DKK: 'Danish krone', CHF: 'Swiss franc', SRD: 'Surinam dollar', HTG: 'Haitian gourde', DOP: 'Dominican peso', AWG: 'Aruban florin', ANG: 'Netherlands Antillean guilder', KYD: 'Cayman Islands dollar', MXN: 'Mexican peso', BRL: 'Brazilian real', INR: 'Indian rupee', AUD: 'Australian dollar' };
@@ -283,15 +283,15 @@ async function loadCredits(post) {
 }
 function drawCredits(r) {
   $('#credSq').innerHTML = !r.square ? '<b style="color:var(--red)">Card payments not set up</b>' : r.squareEnv === 'production' ? '<b>Card payments live</b>' : '<b>Card payments in test mode</b> (no real charges)';
-  const K = { card: 'card', bank: 'bank transfer', owner: 'added by you', welcome: 'welcome' };
+  const K = { card: 'card', bank: 'bank transfer', owner: 'added by you', welcome: 'free' };
   $('#credRows').innerHTML = r.companies.length ? r.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="r"><b>${c.balance}</b></td><td class="r">${c.added}</td><td class="r">${c.used}</td>
     <td class="muted" style="font-size:12px">${(c.history || []).slice(0, 3).map(h => `${h.qty > 0 ? '+' : ''}${h.qty} ${K[h.kind] || h.kind}, ${new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`).join('<br>') || '—'}</td>
     <td><input type="number" data-cq="${esc(c.id)}" value="10" style="width:70px"> <select data-ck="${esc(c.id)}"><option value="bank">Bank transfer</option><option value="owner">Free / correction</option></select> <button class="btn sm" data-cadd="${esc(c.id)}">Add</button></td>
     <td><input data-uw="${esc(c.id)}" placeholder="Waybill no." style="width:120px"> <button class="btn sec sm" data-unl="${esc(c.id)}" title="For a waybill typo locked in at the first download">Unlock</button></td></tr>`).join('')
-    : '<tr><td colspan="7" class="muted">No companies on the Per entry plan yet. Choose "Per entry (credits)" as a company\'s plan above.</td></tr>';
+    : '<tr><td colspan="7" class="muted">No companies on the Per entry plan yet. Choose "Per entry (prepaid)" as a company\'s plan above.</td></tr>';
   document.querySelectorAll('[data-cadd]').forEach(b => b.onclick = async () => { const id = b.dataset.cadd, qty = Math.trunc(Number(document.querySelector(`[data-cq="${id}"]`).value) || 0), kind = document.querySelector(`[data-ck="${id}"]`).value;
     if (!qty) return; const name = (r.companies.find(c => c.id === id) || {}).name || id;
-    if (!confirm(`${qty > 0 ? 'Add' : 'Remove'} ${Math.abs(qty)} credit${Math.abs(qty) === 1 ? '' : 's'} ${qty > 0 ? 'to' : 'from'} ${name}?`)) return;
+    if (!confirm(`${qty > 0 ? 'Add' : 'Remove'} ${Math.abs(qty)} entr${Math.abs(qty) === 1 ? 'y' : 'ies'} ${qty > 0 ? 'to' : 'from'} ${name}?`)) return;
     b.disabled = true; try { await loadCredits({ org: id, qty, kind }); } catch (e) { alert(e.message); b.disabled = false; } });
   document.querySelectorAll('[data-unl]').forEach(b => b.onclick = async () => { const id = b.dataset.unl, wb = document.querySelector(`[data-uw="${id}"]`).value.trim(); if (!wb) return;
     if (!confirm(`Unlock waybill ${wb}? The broker can then correct it and download the entry again.`)) return;

@@ -68,7 +68,7 @@ const tkey = (org, t) => `credits/${safe(org)}/use/${safe(t)}`;
 async function start(st, who) {
   if (!isPayg(who)) return { ok: true, ticket: null };
   const b = await balance(st, who.org);
-  if (b.balance < 1) return { ok: false, noCredits: true, balance: b.balance, error: 'You have no entry credits left. Buy credits to start an entry (EC$11 each).' };
+  if (b.balance < 1) return { ok: false, noCredits: true, balance: b.balance, error: 'You have no entries left. Buy entries to start an entry (EC$11 each).' };
   const ticket = Date.now().toString(36) + crypto.randomBytes(6).toString('hex');
   await st.set(tkey(who.org, ticket), { at: new Date().toISOString(), user: who.email, entry: null, waybill: null, reads: 0, lines: 0 });
   return { ok: true, ticket, balance: b.balance - 1 };
@@ -78,7 +78,7 @@ async function ticketOf(st, who, ticket) { const t = safe(ticket); return t ? aw
 async function allow(st, who, ticket, kind, n = 1) {
   if (!isPayg(who)) return { ok: true };
   const t = await ticketOf(st, who, ticket);
-  if (!t) return { ok: false, needCredit: true, error: 'Start the entry first: it uses 1 credit.' };
+  if (!t) return { ok: false, needCredit: true, error: 'Start the entry first: it uses 1 of your entries.' };
   if (kind === 'read' && t.reads + n > READ_CAP) return { ok: false, error: `This entry has read ${READ_CAP} pages, the most for one entry. Start a new entry for another shipment.` };
   if (kind === 'lines' && t.lines + n > LINE_CAP) return { ok: false, error: `This entry has had ${LINE_CAP} tariff suggestions, the most for one entry. Contact Green Lane if this shipment needs more.` };
   if (kind === 'read') t.reads += n; else if (kind === 'lines') t.lines += n;
@@ -96,7 +96,7 @@ async function bind(st, who, ticket, entryId, had) {
 async function use(st, who, e) {
   if (!isPayg(who)) return { ok: true };
   const t = e && e.ticket ? await ticketOf(st, who, e.ticket) : null;
-  if (!t || (t.entry && t.entry !== e.id)) return { ok: false, needCredit: true, error: 'Start the entry first: it uses 1 credit.' };
+  if (!t || (t.entry && t.entry !== e.id)) return { ok: false, needCredit: true, error: 'Start the entry first: it uses 1 of your entries.' };
   const wb = waybillOf(e.draft);
   if (t.waybill && wb !== t.waybill) return { ok: false, locked: true, waybill: t.waybill, error: `This entry's waybill is locked to ${t.waybill}, from its first download. Another shipment needs a new entry. If it was a typo, contact Green Lane to unlock it.` };
   if (!t.waybill) { t.waybill = wb; t.entry = t.entry || e.id; t.firstFile = new Date().toISOString(); await st.set(tkey(who.org, e.ticket), t); }
@@ -122,7 +122,7 @@ const DECLINES = {
   INVALID_EXPIRATION: 'The expiry date isn\'t right. Check the month and year on the card.',
   EXPIRATION_FAILURE: 'The card has expired.',
   CARD_EXPIRED: 'The card has expired.',
-  TRANSACTION_LIMIT: 'The card\'s limit was reached. Try a smaller number of credits, or another card.',
+  TRANSACTION_LIMIT: 'The card\'s limit was reached. Try a smaller number of entries, or another card.',
   CARD_NOT_SUPPORTED: 'This card can\'t be used for online payments. Try another card, or pay by bank transfer.',
   CARD_DECLINED_VERIFICATION_REQUIRED: 'Your bank needs to confirm this payment. Try again and complete your bank\'s check when it appears.',
 };
@@ -130,10 +130,10 @@ const DECLINES = {
 // Buying credits: the card was turned into a one-time token by Square's own card form in the browser
 // (card details never reach Green Lane); here it is charged, and on success the credits are added.
 async function buy(st, who, { qty, sourceId, idem, verificationToken } = {}, fetchImpl = fetch) {
-  if (!isPayg(who)) return { status: 400, error: 'Credits are for the Pay as you go plan' };
+  if (!isPayg(who)) return { status: 400, error: 'Buying entries is for the Per entry plan' };
   const sq = square(); if (!sq) return { status: 503, error: 'Card payments aren\'t set up yet. Pay by bank transfer, or try again later.' };
   qty = Math.trunc(Number(qty) || 0);
-  if (qty < 1 || qty > MAX_PER_PURCHASE) return { status: 400, error: `Choose between 1 and ${MAX_PER_PURCHASE} credits` };
+  if (qty < 1 || qty > MAX_PER_PURCHASE) return { status: 400, error: `Choose between 1 and ${MAX_PER_PURCHASE} entries` };
   if (!sourceId || typeof sourceId !== 'string' || sourceId.length > 300) return { status: 400, error: 'The card details didn\'t come through. Try again.' };
   const amount = usdCents(qty);
   const body = {
@@ -143,7 +143,7 @@ async function buy(st, who, { qty, sourceId, idem, verificationToken } = {}, fet
     location_id: sq.locationId,
     autocomplete: true,
     reference_id: safe(who.org).slice(0, 40),
-    note: `Green Lane: ${qty} entry credit${qty === 1 ? '' : 's'} (EC$${qty * PRICE_XCD}) for ${String(who.orgName || who.org).slice(0, 80)}`.slice(0, 500),
+    note: `Green Lane: ${qty} entr${qty === 1 ? 'y' : 'ies'} (EC$${qty * PRICE_XCD}) for ${String(who.orgName || who.org).slice(0, 80)}`.slice(0, 500),
     ...(verificationToken ? { verification_token: String(verificationToken).slice(0, 500) } : {}),
     ...(who.email && /@/.test(who.email) ? { buyer_email_address: String(who.email).slice(0, 255) } : {}),
   };
