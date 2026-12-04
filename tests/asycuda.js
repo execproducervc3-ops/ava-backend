@@ -26,7 +26,8 @@ const jnlp = port => `<?xml version="1.0" encoding="utf-8"?><jnlp spec="1.0+" co
   const k1 = await AW.knock('127.0.0.1', port);
   ok('a knock on an answering port: up, with the time it took', k1.ok && typeof k1.ms === 'number');
   let site = { ok: true };   // the stand-in customs.gov.vc
-  const fetchImpl = async () => site.ok ? { ok: true, status: 200, arrayBuffer: async () => Buffer.from(jnlp(port)) } : { ok: false, status: 503 };
+  const calls = { get: 0, head: 0 };
+  const fetchImpl = async (u, o = {}) => { o.method === 'HEAD' ? calls.head++ : calls.get++; return site.ok ? { ok: true, status: 200, arrayBuffer: async () => Buffer.from(jnlp(port)) } : { ok: false, status: 503 }; };
   const told = []; const notify = async ev => told.push(ev);
   const st = gl.store(fakeStore);
   const at = m => new Date(Date.UTC(2026, 11, 4, 14, m)).toISOString();   // 10:00 SVG time + m minutes
@@ -67,6 +68,12 @@ const jnlp = port => `<?xml version="1.0" encoding="utf-8"?><jnlp spec="1.0+" co
   ok('website down: still knocks on the port it read last time', r.check.door && r.check.door.ok && r.state.status === 'down' && told[2].what === 'Website', JSON.stringify({ c: r.check, w: told[2] && told[2].what }));
   site.ok = true; r = await AW.run(st, { fetchImpl, notify, now: at(65) });
 
+  // ---- traffic: the full file once an hour, only headers in between
+  ok('over 65 minutes: the full file read 3 times (start, the hour mark, after), headers only otherwise', calls.get === 3 && calls.head === 7, JSON.stringify(calls));
+  mem.delete('asycuda/target'); calls.get = calls.head = 0;
+  const fetch405 = async (u, o = {}) => { o.method === 'HEAD' ? calls.head++ : calls.get++; return o.method === 'HEAD' ? { ok: false, status: 405 } : { ok: true, status: 200, arrayBuffer: async () => Buffer.from(jnlp(port)) }; };
+  await AW.run(st, { fetchImpl: fetch405, notify, now: at(66) }); await AW.run(st, { fetchImpl: fetch405, notify, now: at(70) });
+  ok('a server that refuses header-only requests: falls back to reading the file', calls.get === 2 && calls.head === 1, JSON.stringify(calls));
   // ---- the owner's history
   const h = await call('adminAsycuda', null);
   ok('owner sees status, days, outages with broker reports, uptime', h.status === 200 && h.state.status === 'up' && h.days.length === 30 && h.outages.length >= 1 && h.uptime !== null, JSON.stringify(h).slice(0, 300));

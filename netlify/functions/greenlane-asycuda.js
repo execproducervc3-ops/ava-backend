@@ -32,6 +32,17 @@ function parseJnlp(buf) {
   return m ? { host: m[1], port: Number(m[2]) } : null;
 }
 
+// the light check, between full reads: ask for the file's headers only (a few hundred bytes); if the server
+// won't answer that kind of request, fall back to reading the file
+async function headCheck(fetchImpl = fetch) {
+  const t0 = Date.now();
+  try {
+    const r = await fetchImpl(JNLP, { method: 'HEAD', signal: AbortSignal.timeout(WEB_TIMEOUT_MS), headers: { 'User-Agent': 'GreenLane-ASYCUDA-watch (askvincy.com/greenlane)' } });
+    if (r.status === 405 || r.status === 501) return null;
+    return r.ok ? { ok: true, ms: Date.now() - t0 } : { ok: false, ms: Date.now() - t0, error: 'HTTP ' + r.status };
+  } catch (e) { return { ok: false, ms: Date.now() - t0, error: e.name === 'TimeoutError' ? 'no answer' : (e.message || 'error') }; }
+}
+
 async function fetchTarget(fetchImpl = fetch) {
   const t0 = Date.now();
   try {
@@ -77,11 +88,16 @@ function evaluate(prev, check, now = new Date().toISOString()) {
 
 async function run(st, { fetchImpl = fetch, knockImpl = knock, notify = async () => {}, now } = {}) {
   now = now || new Date().toISOString();
-  // where ASYCUDA lives: read from the client file each check (that's the website check too); kept for an hour as a fallback
-  const f = await fetchTarget(fetchImpl);
+  // where ASYCUDA lives: the client file is read in full once an hour (about 11 KB); in between, only its headers
+  // are asked for (the website check), and the server and port read last time are used
+  const saved = await st.get('asycuda/target');
+  const fresh = saved && Date.parse(now) - Date.parse(saved.at) < TARGET_TTL_MS && Date.parse(now) >= Date.parse(saved.at);
+  let f = null;
+  if (fresh) { const h = await headCheck(fetchImpl); if (h) f = { web: h, target: { host: saved.host, port: saved.port } }; }
+  if (!f) f = await fetchTarget(fetchImpl);
   let target = f.target;
-  if (target) await st.set('asycuda/target', { ...target, at: now });
-  else { const t = await st.get('asycuda/target'); if (t && Date.now() - Date.parse(t.at) < 7 * 24 * 3600e3) target = { host: t.host, port: t.port }; }
+  if (target && !fresh) await st.set('asycuda/target', { ...target, at: now });
+  if (!target && saved && Date.parse(now) - Date.parse(saved.at) < 7 * 24 * 3600e3) target = { host: saved.host, port: saved.port };
   if (!target && process.env.ASYCUDA_HOST && process.env.ASYCUDA_PORT) target = { host: process.env.ASYCUDA_HOST, port: Number(process.env.ASYCUDA_PORT) };
   const check = { web: f.web, door: target ? await knockImpl(target.host, target.port) : null, target: target || null };
   const prev = await st.get('asycuda/state');
@@ -132,4 +148,4 @@ async function history(st, days = 30) {
     uptime: checks ? Math.round((1 - down / checks) * 1000) / 10 : null, downMinutes: outages.reduce((a, o) => a + (o.minutes || 0), 0), upReports };
 }
 
-module.exports = { JNLP, MISSES_FOR_DOWN, SLOW_MS, parseJnlp, fetchTarget, knock, evaluate, run, alertText, status, report, history, svgDay };
+module.exports = { headCheck, TARGET_TTL_MS, JNLP, MISSES_FOR_DOWN, SLOW_MS, parseJnlp, fetchTarget, knock, evaluate, run, alertText, status, report, history, svgDay };
