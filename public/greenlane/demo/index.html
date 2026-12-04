@@ -200,7 +200,7 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
 <button type="submit" class="go">Talk to us about an account</button>
 <div id="enqMsg" class="small" role="status" style="min-height:18px"></div>
 </form>
-<p class="small mut" style="margin:0">Brokers and forwarders can also ask for a free trial. Or email <a href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20account">execproducervc3@gmail.com</a>.</p>
+<p class="small mut" id="enqAlso" style="margin:0">Brokers and forwarders can also ask for a free trial. Or email <a href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20account">execproducervc3@gmail.com</a>.</p>
 </div>
 </div>
 </section>
@@ -248,7 +248,7 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
       const j = await r.json().catch(() => ({}));
       if (!r.ok && r.status !== 429) throw new Error(j.error || 'Could not send');
       f.querySelectorAll('input,select,textarea,button').forEach(x => x.disabled = true);
-      msg.style.color = '#0b6b4c'; msg.innerHTML = '<b>Thanks, ' + d.name.trim().split(' ')[0].replace(/[<>&]/g, '') + '.</b> We\'ll be in touch soon.';
+      msg.style.color = '#0b6b4c'; msg.innerHTML = '<b>Thanks! We\'ll be in touch soon.</b>'; document.getElementById('enqAlso').hidden = true;
       btn.textContent = 'Sent';
     } catch (err) { btn.disabled = false; btn.textContent = 'Talk to us about an account'; msg.textContent = (err.message || 'Could not send') + '. You can also email execproducervc3@gmail.com.'; }
   };
