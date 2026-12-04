@@ -4,7 +4,8 @@ process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY |
 let pass = 0, fail = 0;
 const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
 const mem = new Map();
-const fakeStore = () => ({ get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null, setJSON: async (k, v) => mem.set(k, JSON.stringify(v)), delete: async k => mem.delete(k), list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) });
+let LAG = null;   // like the live store: a key just saved can read as missing for a moment
+const fakeStore = () => ({ get: async k => (LAG && LAG.test(k)) ? null : mem.has(k) ? JSON.parse(mem.get(k)) : null, setJSON: async (k, v) => mem.set(k, JSON.stringify(v)), delete: async k => mem.delete(k), list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) });
 const bp = require.resolve('@netlify/blobs'); require.cache[bp] = { id: bp, filename: bp, loaded: true, exports: { getStore: fakeStore, connectLambda: () => {} } };
 const gl = require('../netlify/functions/greenlane-core.js'); gl.authed = async e => (e.headers || {})['x-gl-pass'] === 'owner-test';
 const A = require('../netlify/functions/greenlane-auth.js');
@@ -63,5 +64,10 @@ const call = async (action, body, q = {}, h = { 'x-gl-pass': 'owner-test' }) => 
   const oc = (await call('adminEnquiries', null)).rows.find(e => e.email === 'one@click.test');
   su = await call('adminAccountSetup', { id: oc.id });
   ok('one click from an enquiry: company, plan and login from what they sent', su.status === 200 && su.org.name === 'Click Co' && su.org.plan === 'enterprise' && su.user.email === 'one@click.test' && su.user.name === 'One Click', JSON.stringify(su));
+  // the live store can take a moment to show a company that was just saved
+  LAG = /^auth\/org\/lag-brokers$/;
+  su = await call('adminAccountSetup', { orgName: 'Lag Brokers', plan: 'per-entry', name: 'Lee Lag', email: 'lee@lag.test' });
+  LAG = null;
+  ok('setup still works when the new company reads as missing for a moment', su.status === 200 && su.user && su.user.org === 'lag-brokers', JSON.stringify(su));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL crashed', e.stack); process.exit(1); });

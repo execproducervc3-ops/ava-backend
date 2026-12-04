@@ -234,13 +234,14 @@ async function listUsers(st, who, org) {
   return users.sort((a, b) => a.org.localeCompare(b.org) || a.name.localeCompare(b.name));
 }
 
-async function createUser(st, who, { org, email, name, role }) {
+async function createUser(st, who, { org, email, name, role }, knownOrg) {
   email = norm(email); org = who.role === 'owner' ? (org || MAIN) : who.org;
   if (!canManage(who, org)) return { error: 'Not allowed' };
   if (!validEmail(email)) return { error: 'Enter a valid email address' };
   if (!String(name || '').trim()) return { error: 'Enter the person\'s name' };
   if (!ROLES.includes(role)) role = 'broker';
-  if (org !== MAIN && !(await st.get('auth/org/' + org))) return { error: 'No such company' };
+  // knownOrg: the company was just made in this same step (the store can take a moment to show it to a fresh read)
+  if (org !== MAIN && !(knownOrg && knownOrg.id === org) && !(await st.get('auth/org/' + org))) return { error: 'No such company' };
   if (await st.get('auth/user/' + email)) return { error: 'That email already has an account' };
   const pw = tempPassword();
   const u = { email, name: String(name).trim().slice(0, 80), org, role, active: true, hash: bcrypt.hashSync(pw, 10), mustChange: true, created: new Date().toISOString(), createdBy: who.email };
@@ -310,7 +311,7 @@ async function setupAccount(st, who, { id, orgName, plan, existingOrg, name, ema
   const had = await st.get('auth/user/' + email);
   if (had) { const o = await st.get('auth/org/' + had.org); return { status: 409, userExists: true, error: `${email} already has a login, at ${o ? o.name : had.org}.`, org: { id: had.org, name: o ? o.name : had.org } }; }
   let org;
-  if (existingOrg) { org = await st.get('auth/org/' + slug(existingOrg)); if (!org) return { status: 404, error: 'That company no longer exists' }; }
+  if (existingOrg) { const id = slug(existingOrg); org = await st.get('auth/org/' + id) || (await listOrgs(st)).find((o) => o.id === id); if (!org) return { status: 404, error: 'That company no longer exists' }; }
   else {
     const nm = String(orgName || e.company || e.name || '').trim(); if (!nm) return { status: 400, error: 'Give the company a name' };
     const same = await st.get('auth/org/' + slug(nm));
@@ -318,7 +319,7 @@ async function setupAccount(st, who, { id, orgName, plan, existingOrg, name, ema
     const c = await createOrg(st, who, { name: nm, plan: plan || 'trial', contact: [email, phone || e.phone].filter(Boolean).join(' · ') });
     if (c.error) return { status: 400, error: c.error }; org = c.org;
   }
-  const u = await createUser(st, who, { org: org.id, email, name: String(name || e.name || '').trim() || email, role: 'admin' });
+  const u = await createUser(st, who, { org: org.id, email, name: String(name || e.name || '').trim() || email, role: 'admin' }, org);
   if (u.error) return { status: 400, error: u.error };
   if (k) { e.handled = new Date().toISOString(); e.handledBy = who.name || who.email; e.setup = { org: org.id, orgName: org.name, email, at: e.handled }; await st.set(k, e); }
   return { status: 200, ok: true, org: { id: org.id, name: org.name, plan: org.plan }, user: u.user, tempPassword: u.tempPassword };
