@@ -182,7 +182,7 @@ details.more .menu .btn{text-align:left}
   <div class="card hide" id="batchLock" style="text-align:center;padding:40px 24px">
     <h2 style="margin-top:0;text-align:center;display:block">Batches are part of Green Lane Enterprise</h2>
     <p class="muted" style="max-width:640px;margin:8px auto 20px">For consolidated cargo: load one manifest and every house waybill becomes its own entry, with the invoices dropped on the batch going to the right customer. Single entries stay exactly as they are on your plan.</p>
-    <a class="btn" style="display:inline-block;text-decoration:none" href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20Enterprise&body=Hi%2C%20we%27d%20like%20to%20talk%20about%20Green%20Lane%20Enterprise%20(batches).%0ACompany%3A%20%0ABest%20days%2Ftimes%3A%20%0APhone%3A%20">Schedule a consultation</a>
+    <a class="btn" style="display:inline-block;text-decoration:none" href="mailto:greenlane@askvincy.com?subject=Green%20Lane%20Enterprise&body=Hi%2C%20we%27d%20like%20to%20talk%20about%20Green%20Lane%20Enterprise%20(batches).%0ACompany%3A%20%0ABest%20days%2Ftimes%3A%20%0APhone%3A%20">Schedule a consultation</a>
   </div>
   <div class="card">
     <h2>Batches: consolidated cargo</h2>
@@ -516,7 +516,7 @@ async function buyCredits(why) {
       <div class="buytot" id="bqTot"></div>
       ${C.square ? `<div id="sqCard"></div><div id="bqMsg" class="small" role="status" style="min-height:18px;color:var(--red)"></div>${C.square.env === 'sandbox' ? '<p class="small muted" style="margin:4px 0 0">Test mode: no real card is charged.</p>' : ''}`
         : '<p class="msg check" style="margin-top:12px">Card payments are not switched on yet.</p>'}
-      <p class="small muted" style="margin:10px 0 0">Paying by bank transfer instead? Email <a href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20entries">execproducervc3@gmail.com</a> and the entries are added when it arrives. Your card is handled by Square; Green Lane never sees the card number.</p>
+      <p class="small muted" style="margin:10px 0 0">Paying by bank transfer instead? Email <a href="mailto:greenlane@askvincy.com?subject=Green%20Lane%20entries">greenlane@askvincy.com</a> and the entries are added when it arrives. Your card is handled by Square; Green Lane never sees the card number.</p>
       <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="bqNo">Cancel</button>${C.square ? '<button class="btn" id="bqGo" disabled>Pay</button>' : ''}</div></div>`;
     document.body.appendChild(box);
     const q = () => Math.min(C.maxPerPurchase, Math.max(1, Math.trunc(Number(box.querySelector('#bqN').value) || 0)));

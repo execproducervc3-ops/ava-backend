@@ -9,7 +9,7 @@
 const crypto = require('crypto');
 
 const LIMITS = { days: 14, singles: 5, batches: 2, perBatch: 10, photosSingle: 10, photosBatch: 30, photosTotal: 70 };
-const CONSULT = 'mailto:execproducervc3@gmail.com?subject=Green%20Lane%20consultation&body=Hi%2C%20we%27ve%20been%20trying%20Green%20Lane%20and%20would%20like%20to%20schedule%20a%20consultation.%0ACompany%3A%20%0ABest%20days%2Ftimes%3A%20%0APhone%3A%20';
+const CONSULT = 'mailto:greenlane@askvincy.com?subject=Green%20Lane%20consultation&body=Hi%2C%20we%27ve%20been%20trying%20Green%20Lane%20and%20would%20like%20to%20schedule%20a%20consultation.%0ACompany%3A%20%0ABest%20days%2Ftimes%3A%20%0APhone%3A%20';
 
 const isTrial = (who) => !!who && who.plan === 'trial' && who.org !== 'main' && who.role !== 'owner';
 const safe = (s) => String(s || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 60);
