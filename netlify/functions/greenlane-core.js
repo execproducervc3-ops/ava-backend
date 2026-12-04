@@ -1,4 +1,4 @@
-// Green Lane: digital customs broker for SVG (ASYCUDA World 4.4.0).
+// Green Lane: the Broker Assistant for SVG customs entries (ASYCUDA World 4.4.0).
 // Shared by greenlane.js (quick actions) and greenlane-work-background.js (photo reading, classification).
 // Green Lane prepares entries; a registered broker/declarant reviews and lodges them in ASYCUDA.
 const path = require('path');
