@@ -14,7 +14,7 @@ const base = (o = {}) => ack({
       { description: 'PLASTIC STORAGE BOXES', quantity: 24, unit: 'EA', unit_price: 5, amount: 120, origin: 'CN' },
       { description: 'STEEL HAMMERS', quantity: 10, unit: 'EA', unit_price: 12.5, amount: 125, origin: 'US' },
       { description: 'LED BULBS 10W', quantity: 50, unit: 'EA', unit_price: 1.9, amount: 95, origin: 'CN' }] },
-  transport: { kind: 'bl', number: 'TROP123456', from: 'Miami', gross_kg: 180 }, manifest: { manifest_ref: '2026 1301', bol_reference: 'TROP123456', location_code: 'TSHED', departure_code: 'USMIA', packages: 3, package_code: 'CT' },
+  transport: { kind: 'bl', number: 'TROP123456', from: 'Miami', gross_kg: 180, flight_or_vessel: 'ADMIRAL BAY 3', nationality: 'VC' }, manifest: { manifest_ref: '2026 1301', bol_reference: 'TROP123456', location_code: 'TSHED', departure_code: 'USMIA', packages: 3, package_code: 'CT' },
   consigneeCode: 'K0001234', exchangeRate: 2.7169, acks: {}, overrides: {}, payment: { mode: 'account', pra: 'PRAK0001234' },
   items: [{ code: '39241090000', source: 'broker', confidence: 1 }, { code: '82052000000', source: 'broker', confidence: 1 }, { code: '85395200000', source: 'broker', confidence: 1 }], ...o });
 
@@ -54,7 +54,7 @@ roundTrip('freight in US$ on a TT$ invoice', base({ exchangeRate: 0.4313, invoic
   { 'freight keeps its currency': o => o.costCurrency && o.costCurrency.external_freight === 'USD', 'and its rate': o => o.rates && o.rates.USD === 2.717 });
 roundTrip('concession on every line', base({ procedure: { cpc: '4300', add: 'G01' } }), 'asycuda', { stopsOk: true, 'procedure on the entry': o => o.procedure && o.procedure.cpc === '4300' && o.procedure.add === 'G01', 'asks for the approval reference again': (o, r) => r.notes.some(n => /approval reference/.test(n[1])) && gl.prepare(o).checks.some(c => c.level === 'stop' && /approval reference/.test(c.msg)) });
 roundTrip('CARICOM line', base({ invoice: { ...base().invoice, lines: base().invoice.lines.map((l, i) => i === 1 ? { ...l, origin: 'TT' } : l) }, acks: { pref1: true } }), 'asycuda', { 'preference ticked': o => o.acks.pref1 === true && !o.acks.pref0 });
-roundTrip('air waybill', base({ transport: { kind: 'awb', number: '00112345678', from: 'Miami', gross_kg: 40 }, manifest: { manifest_ref: '2026 38', bol_reference: '00112345678', location_code: 'AIRPT', departure_code: 'USMIA' } }), 'asycuda', { 'air': o => o.transport.kind === 'awb' });
+roundTrip('air waybill', base({ transport: { kind: 'awb', number: '00112345678', from: 'Miami', gross_kg: 40, carrier: 'CARIBBEAN AIRLINES', nationality: 'US' }, manifest: { manifest_ref: '2026 38', bol_reference: '00112345678', location_code: 'AIRPT', departure_code: 'USMIA' } }), 'asycuda', { 'air': o => o.transport.kind === 'awb' });
 
 // files it turns away
 const p1 = gl.prepare(d1);

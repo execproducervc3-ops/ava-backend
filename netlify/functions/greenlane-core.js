@@ -453,6 +453,10 @@ function checks(d) {
     });
   }
   // fields ASYCUDA refuses to store without (seen on a test load, Dec 2026)
+  { const m = meansOfTransport(d), air = t.kind !== 'bl';
+    if (!m.identity) add('stop', `Box 21: the ${air ? 'airline' : 'vessel'} is missing — ASYCUDA needs the means of transport at arrival`, { fix: { path: 'transport.identity', label: air ? 'Airline, e.g. CARIBBEAN AIRLINES' : 'Vessel name, e.g. ADMIRAL BAY 3', text: true } });
+    if (!m.nationality) add('stop', `Box 21: nationality of the ${air ? 'aircraft' : 'vessel'}${m.identity ? ' ' + m.identity : ''} is missing — ASYCUDA needs it`, { fix: { path: 'transport.nationality', label: 'Nationality, 2 letters (e.g. VC, US, TT)', text: true } });
+    if (!lastProvenance(d)) add('stop', 'Country of last provenance is missing: the country the goods were shipped from', { fix: { path: 'invoice.seller.country', label: 'Country shipped from, 2 letters (e.g. US)', text: true } }); }
   if (!consigneeCodeOf(d)) add('stop', 'Consignee code (box 8) is missing — ASYCUDA won\'t accept the entry without the importer\'s code (TIN)' + (!t.number && !(d.manifest || {}).consignee_code ? '. It\'s printed on the ASYCUDA waybill, if you have it' : ''), { fix: { path: 'consigneeCode', label: 'Consignee code, e.g. G0001131', text: true } });
   { const lp = loadingPlace(d);
     if (!lp) add('stop', `Place of loading (box 27) not found${t.from ? ` for "${t.from}"` : ''}${!t.number ? ' (it comes from the waybill)' : ''} — ASYCUDA requires the port or airport code the goods left from`, { fix: { path: 'manifest.departure_code', label: 'Place of loading code, e.g. USMIA, TTPOS', text: true } });
@@ -707,6 +711,22 @@ function attachedDocs(d) {
   for (const p of d.permits || []) if (p.number && /animal|livestock|poultry|chick/i.test(`${p.type} ${JSON.stringify(p.goods || [])}`)) out.push({ code: 'PM13', name: 'PERMIT TO IMPORT ANIMALS', reference: String(p.number).slice(0, 35), date: awDate(p.issued) });
   return out;
 }
+// Box 21 (means of transport at arrival, and at the border): the vessel's name by sea, the airline by air, and its
+// nationality. ASYCUDA refuses an entry without them (GL002, Dec 2026). Real SVG entries: "ADMIRAL BAY 3" / VC,
+// "CARIBBEAN AIRLINES" / US, the same in both groups. The broker's own figures win.
+function meansOfTransport(d) {
+  const t = d.transport || {}, mf = d.manifest || {}, air = t.kind !== 'bl';
+  const id = String(t.identity || (air ? (t.carrier || t.flight_or_vessel || mf.voyage_or_flight) : (t.flight_or_vessel || mf.voyage_or_flight || t.carrier)) || '').trim().toUpperCase().slice(0, 35);
+  const nat = String(t.nationality || '').trim().toUpperCase();
+  return { identity: id || undefined, nationality: /^[A-Z]{2}$/.test(nat) ? nat : undefined };
+}
+// Country of first destination / last provenance: on every real SVG entry seen it is the trading country (TT, BB),
+// so the seller's country, else where the goods were loaded. A figure kept from a reopened entry, or the broker's, wins.
+function lastProvenance(d) {
+  const lp = loadingPlace(d), own = String(d.firstDestination || '').toUpperCase(), seller = String(((d.invoice || {}).seller || {}).country || '').toUpperCase();
+  const c = /^[A-Z]{2}$/.test(own) ? own : /^[A-Z]{2}$/.test(seller) ? seller : (lp && /^[A-Z]{2}/.test(lp.code || '') ? lp.code.slice(0, 2) : '');
+  return c || undefined;
+}
 function toEntry(d, costs) {
   const inv = d.invoice || {}, t = d.transport || {}, W = itemWeights(d);
   const air = t.kind !== 'bl';
@@ -718,8 +738,8 @@ function toEntry(d, costs) {
     declarant: { code: d.declarantCode, name: d.declarantName },
     // how the duty is paid: cash or cheque at the cashier (CASH), or from the broker's prepayment account (ACCOUNT PAYMENT, with the PRA number)
     modeOfPayment: (d.payment || {}).mode === 'account' ? 'ACCOUNT PAYMENT' : 'CASH', deferredRef: (d.payment || {}).mode === 'account' ? String((d.payment || {}).pra || '').trim() || undefined : undefined,
-    countries: { trading: inv.seller && inv.seller.country, export: { code: inv.seller && inv.seller.country } },
-    transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, arrivalIdentity: t.carrier || (d.manifest || {}).voyage_or_flight,
+    countries: { trading: inv.seller && inv.seller.country, firstDestination: lastProvenance(d), export: { code: inv.seller && inv.seller.country } },
+    transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, ...(() => { const m = meansOfTransport(d); return { arrivalIdentity: m.identity, arrivalNationality: m.nationality, borderIdentity: m.identity, borderNationality: m.nationality }; })(),
       locationOfGoods: locCode((d.manifest || {}).location_code) || undefined, ...(() => { const lp = loadingPlace(d); return lp ? { placeOfLoadingCode: lp.code, placeOfLoadingName: lp.name || undefined } : {}; })() },
     currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
     costs, billOfLading: (d.manifest || {}).bol_reference || t.number, manifestRef: (d.manifest || {}).manifest_ref || undefined,

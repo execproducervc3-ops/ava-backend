@@ -61,7 +61,7 @@ for (let k = 0; k < N; k++) {
     const d = {
       invoice: { number: 'FZ-' + k, date: '2026-11-20', currency: cur, incoterm: 'FOB', seller: { name: 'TEST SUPPLIER', country: fromCtry }, buyer: { name: 'TEST BUYER' }, charges: { external_freight: freight }, lines },
       consigneeCode: hasTin ? 'T' + int(1000000, 9999999) : '',
-      transport: { from, kind: chance(0.6) ? 'awb' : 'bl', number: '000-' + int(10000000, 99999999), pieces: int(1, 20), gross_kg: r2(5 + rnd() * 900) },
+      transport: { from, kind: chance(0.6) ? 'awb' : 'bl', number: '000-' + int(10000000, 99999999), pieces: int(1, 20), gross_kg: r2(5 + rnd() * 900), carrier: 'AMERIJET', flight_or_vessel: 'ADMIRAL BAY 3', nationality: pick(['US', 'VC', 'TT']) },
       manifest: { manifest_ref: '2026 ' + int(1, 90), location_code: pick(['AIACS', 'TSHED', 'UISAP']), packages: null, bol_nature: '23' },
       exchangeRate: rate, acks: {}, overrides: insPaid !== null ? { insurance: insPaid } : {}, items, documents: [],
     };
