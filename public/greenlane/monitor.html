@@ -90,8 +90,9 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
 </section>
 
 <section class="card">
-  <h2>Recent activity</h2>
-  <div class="scroll"><table><thead><tr><th>When</th><th>Company</th><th>Person</th><th>What</th><th>Details</th></tr></thead><tbody id="recent"></tbody></table></div>
+  <div class="row"><h2 style="margin:0">Recent activity</h2><span style="flex:1"></span><select id="actOrg" aria-label="Company"><option value="">All companies</option></select></div>
+  <div class="scroll" style="margin-top:8px"><table><thead><tr><th>When</th><th>Company</th><th>Person</th><th>What</th><th>Details</th></tr></thead><tbody id="recent"></tbody></table></div>
+  <div class="row" id="actPager" style="margin-top:10px;justify-content:space-between"><span class="muted" id="actInfo"></span><span class="row" style="gap:6px"><button class="btn sec sm" id="actNewer">Newer</button><button class="btn sec sm" id="actOlder">Older</button></span></div>
 </section>
 </main>
 <script>
@@ -119,11 +120,37 @@ async function api(action, body, q = '') {
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status })); if (!r.ok) throw new Error(j.error || 'error ' + r.status); return j;
 }
 const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+// Recent activity: 15 at a time, newest first, filtered by company (owner)
+const ADMIN_WHAT = { OrgCreate: 'Added company', OrgUpdate: 'Changed company', OrgDelete: 'Removed company', UserCreate: 'Added person', UserUpdate: 'Changed person', UserDelete: 'Removed person' };
+const CREDIT_KIND = { bank: 'bank transfer', owner: 'added by Green Lane', card: 'card' };
+function actDetail(r) {
+  if (r.action === 'credits') return r.unlocked ? `Unlocked waybill ${r.unlocked}${r.company ? ' for ' + orgName(r.company) : ''}`
+    : r.payment || r.usd ? `Bought ${r.added} credit${r.added === 1 ? '' : 's'} by card (US$${r.usd})`
+    : `${r.added > 0 ? '+' : ''}${r.added} credit${Math.abs(r.added) === 1 ? '' : 's'}, ${CREDIT_KIND[r.kind] || r.kind || ''}${r.company ? ' for ' + orgName(r.company) : ''}${r.note ? ' (' + r.note + ')' : ''}`;
+  if (r.action === 'creditStart') return 'Used 1 credit';
+  if (r.action === 'admin') return `${ADMIN_WHAT[r.what] || r.what}${r.target ? ': ' + (r.what && r.what.startsWith('Org') ? orgName(r.target) : r.target) : ''}`;
+  return [r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item].filter(Boolean).join(' · ');
+}
+let ACTQ = { month: null, org: '', page: 0 };
+async function loadActivity(month, page) {
+  ACTQ.month = month || ACTQ.month; ACTQ.page = Math.max(0, page || 0);
+  try {
+    const a = await api('adminActivity', null, `&page=${ACTQ.page}${ACTQ.month ? '&month=' + ACTQ.month : ''}${ACTQ.org ? '&org=' + encodeURIComponent(ACTQ.org) : ''}`);
+    ACTQ.page = a.page;
+    $('#recent').innerHTML = a.rows.map(r => `<tr><td>${when(r.at)}</td><td>${esc(orgName(r.org))}</td><td>${esc(r.name || r.user)}</td><td>${ACT[r.action] || esc(r.action)}</td><td class="muted">${esc(actDetail(r))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing this month yet.</td></tr>';
+    $('#actInfo').textContent = a.total ? `${a.page * a.pageSize + 1}–${Math.min(a.total, (a.page + 1) * a.pageSize)} of ${a.total} this month` : '';
+    $('#actNewer').disabled = a.page === 0; $('#actOlder').disabled = a.page >= a.pages - 1;
+    $('#actPager').classList.toggle('hide', a.pages <= 1);
+  } catch (e) { $('#recent').innerHTML = `<tr><td colspan="5" class="muted">${esc(e.message)}</td></tr>`; }
+}
+$('#actNewer').onclick = () => loadActivity(null, ACTQ.page - 1);
+$('#actOlder').onclick = () => loadActivity(null, ACTQ.page + 1);
+$('#actOrg').onchange = () => { ACTQ.org = $('#actOrg').value; loadActivity(null, 0); };
 const orgName = id => (ORGS.find(o => o.id === id) || {}).name || id;
 const PLANS = [['trial', 'Trial'], ['per-entry', 'Per entry (credits)'], ['monthly', 'Monthly plan'], ['enterprise', 'Enterprise (cloud)'], ['enterprise-box', 'Enterprise + Green Lane Box']];
 const planName = p => (PLANS.find(x => x[0] === p) || [p, p || ''])[1];
 const PLANSET = {};   // plan changes made here, shown until the server's copy catches up
-const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
+const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', credits: 'Credits', creditStart: 'Started an entry', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
 function fail(e) { $('#err').classList.remove('hide'); $('#err').innerHTML = `<b>${esc(e.message)}</b><p class="muted">Sign in on the <a href="./">entries page</a> first, with an admin account.</p>`; }
 
 const CURNAME = { TTD: 'Trinidad and Tobago dollar', BBD: 'Barbados dollar', JMD: 'Jamaican dollar', GYD: 'Guyana dollar', BSD: 'Bahamian dollar', BZD: 'Belize dollar', GBP: 'Pound sterling', EUR: 'Euro', CAD: 'Canadian dollar', CNY: 'Chinese yuan', JPY: 'Japanese yen', DKK: 'Danish krone', CHF: 'Swiss franc', SRD: 'Surinam dollar', HTG: 'Haitian gourde', DOP: 'Dominican peso', AWG: 'Aruban florin', ANG: 'Netherlands Antillean guilder', KYD: 'Cayman Islands dollar', MXN: 'Mexican peso', BRL: 'Brazilian real', INR: 'Indian rupee', AUD: 'Australian dollar' };
@@ -163,8 +190,9 @@ async function load() {
     $('#users').innerHTML = shown.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(orgName(u.org))}</td><td>${u.role === 'admin' ? 'Company admin' : 'Broker'}</td>
       <td><span class="pill ${u.active ? 'on' : 'off'}">${u.active ? 'Active' : 'Switched off'}</span>${u.mustChange ? ' <span class="pill warn">Temp password</span>' : ''}</td><td>${when(u.lastLogin)}</td>
       <td class="row"><button class="btn sec sm" data-u="${esc(u.email)}" data-a="reset">Reset password</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.active ? 'off' : 'on'}">${u.active ? 'Switch off' : 'Switch on'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.role === 'admin' ? 'broker' : 'admin'}">${u.role === 'admin' ? 'Make broker' : 'Make admin'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="remove">Remove</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No people yet.</td></tr>';
-    $('#recent').innerHTML = mon.recent.map(r => `<tr><td>${when(r.at)}</td><td>${esc(orgName(r.org))}</td><td>${esc(r.name || r.user)}</td><td>${ACT[r.action] || esc(r.action)}</td>
-      <td class="muted">${esc([r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item, r.what && (r.what + (r.target ? ': ' + r.target : ''))].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing this month yet.</td></tr>';
+    $('#actOrg').innerHTML = '<option value="">All companies</option>' + ORGS.map(o => `<option value="${esc(o.id)}" ${ACTQ.org === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
+    $('#actOrg').classList.toggle('hide', WHO.role !== 'owner');
+    loadActivity(mon.month, 0);
     loadCost(mon); loadCredits();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }

@@ -78,8 +78,16 @@ const ev = h => ({ headers: h });
   const mo = await A.monitor(st, owner); const sw = mo.companies.find(c => c.id === 'swift-test-freight');
   ok('monitor counts per company', sw.photosRead === 2 && sw.linesClassified === 3 && sw.entriesSaved === 1 && sw.xmlExports === 1 && sw.signIns === 1 && sw.activeUsers === 1, JSON.stringify(sw));
   ok('monitor lists every company for the owner', mo.companies.length === 3);
-  const ma = await A.monitor(st, ann); ok('company admin sees only their company', ma.companies.length === 1 && ma.recent.every(r => r.org === 'swift-test-freight'));
-  ok('recent activity has details', mo.recent.some(r => r.invoice === 'INV-1' && r.user === 'admin@swift.test'));
+  const ma = await A.monitor(st, ann), aa = await A.activity(st, ann, { org: 'main' });
+  ok('company admin sees only their company', ma.companies.length === 1 && aa.rows.length && aa.rows.every(r => r.org === 'swift-test-freight'), JSON.stringify(aa.rows.map(r => r.org)));
+  const ao = await A.activity(st, owner);
+  ok('recent activity has details', ao.rows.some(r => r.invoice === 'INV-1' && r.user === 'admin@swift.test'));
+  // activity comes a page at a time, newest first, and can be filtered by company
+  ok('activity: one page, newest first', ao.rows.length <= 15 && ao.rows.every((r, i, a) => !i || a[i - 1].at >= r.at) && ao.total >= ao.rows.length && ao.pages === Math.max(1, Math.ceil(ao.total / 15)));
+  const af = await A.activity(st, owner, { org: 'swift-test-freight' });
+  ok('activity: owner filters by company', af.rows.length && af.rows.every(r => r.org === 'swift-test-freight') && af.total <= ao.total);
+  const last = await A.activity(st, owner, { page: 999 });
+  ok('activity: a page past the end gives the last page', last.page === last.pages - 1);
 
   // A removed person's session ends, even when the token is old and their record is simply gone.
   const uz = await A.createUser(st, owner, { org: 'swift-test-freight', email: 'zed@swift.test', name: 'Zed' });

@@ -207,6 +207,7 @@ async function handle(event) {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      else if (action === 'adminActivity') r = await A.activity(st, who, { month: q.month, org: q.org, page: q.page });
       // entry credits: balances for Per entry companies, and adding credits for a bank transfer (owner only)
       else if (action === 'adminCredits') {
         if (who.role !== 'owner') return out(403, { error: 'Owner only' });
@@ -214,11 +215,11 @@ async function handle(event) {
           const org = String(b.org || '').replace(/[^a-z0-9-]/gi, ''), qty = Math.trunc(Number(b.qty) || 0), kind = b.kind === 'bank' ? 'bank' : 'owner';
           if (!org || !(await A.listOrgs(st)).some(o => o.id === org)) return out(404, { error: 'No such company' });
           if (b.unlock) {   // a waybill typo locked in at the first download
-            const n = await C.unlock(st, org, b.unlock); await A.log(st, who, 'credits', { org, unlocked: String(b.unlock).slice(0, 40), n });
+            const n = await C.unlock(st, org, b.unlock); await A.log(st, who, 'credits', { company: org, unlocked: String(b.unlock).slice(0, 40), n });
             if (!n) return out(404, { error: 'No locked entry with that waybill for this company' });
           } else {
             if (!qty || Math.abs(qty) > 10000) return out(400, { error: 'Choose a number of credits' });
-            await C.add(st, org, qty, kind); await A.log(st, who, 'credits', { org, added: qty, kind, note: String(b.note || '').slice(0, 120) });
+            await C.add(st, org, qty, kind); await A.log(st, who, 'credits', { company: org, added: qty, kind, note: String(b.note || '').slice(0, 120) });
           }
         }
         const orgs = (await A.listOrgs(st)).filter(o => o.plan === C.PLAN);

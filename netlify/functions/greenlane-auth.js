@@ -283,6 +283,16 @@ async function deleteOrg(st, who, { id }) {
 }
 
 // Usage for a month: counts per company from the log keys; the latest events with their details.
+// Recent activity, a page at a time (newest first), for one company or all; a company admin sees only their own
+const ACTIVITY_PAGE = 15;
+async function activity(st, who, { month, org, page } = {}) {
+  month = /^\d{4}-\d{2}$/.test(month || '') ? month : new Date().toISOString().slice(0, 7);
+  const only = who.role === 'owner' ? (org ? String(org).replace(/[^a-z0-9-]/gi, '') : null) : who.org;
+  const keys = (await st.list(`log/${month}/${only ? only + '/' : ''}`)).map(parseLogKey).sort((a, b) => b.at.localeCompare(a.at));
+  const pages = Math.max(1, Math.ceil(keys.length / ACTIVITY_PAGE)), p = Math.min(Math.max(0, Math.trunc(Number(page) || 0)), pages - 1);
+  const rows = (await Promise.all(keys.slice(p * ACTIVITY_PAGE, (p + 1) * ACTIVITY_PAGE).map((k) => st.get(k.key)))).filter(Boolean);
+  return { month, org: only, page: p, pages, total: keys.length, pageSize: ACTIVITY_PAGE, rows };
+}
 async function monitor(st, who, month) {
   month = /^\d{4}-\d{2}$/.test(month || '') ? month : new Date().toISOString().slice(0, 7);
   const orgFilter = who.role === 'owner' ? null : who.org;
@@ -299,14 +309,11 @@ async function monitor(st, who, month) {
     if (k.user) o.users.add(k.user);
     if (!o.lastActive || k.at > o.lastActive) o.lastActive = k.at;
   }
-  const recentKeys = keys.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
-  const recent = (await Promise.all(recentKeys.map((k) => st.get(k.key)))).filter(Boolean);
   const orgs = who.role === 'owner' ? await listOrgs(st) : [{ id: who.org, name: who.orgName }];
   return {
     month,
     companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.id === MAIN ? OFFLINE_DEFAULT_DAYS : offlineDaysFor(o), offlineAllowed: o.id === MAIN || OFFLINE_PLANS.includes(o.plan), lastOffline: p.lastOffline || null, trialEnds: o.plan === 'trial' ? o.trialEnds || null : null }; }),
-    recent,
   };
 }
 
-module.exports = { recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
