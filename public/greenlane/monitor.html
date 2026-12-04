@@ -47,6 +47,13 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <div class="tiles" id="tiles" style="margin-top:10px"></div>
 </section>
 
+<section class="card hide" id="costCard">
+  <div class="row"><h2 style="margin:0">AI cost</h2><span style="flex:1"></span><span class="muted">Only you see this · EC$ at <input id="xcd" type="number" step="0.01" value="2.70" style="width:64px"> per US$ · price per entry <input id="pricePer" type="number" step="0.5" value="11" style="width:64px"></span></div>
+  <div class="tiles" id="costTiles" style="margin-top:10px"></div>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Company</th><th class="r">AI requests</th><th class="r">Tokens in</th><th class="r">Tokens out</th><th class="r">AI cost</th><th class="r">Entry files (XML)</th><th class="r">AI cost per entry</th><th class="r">Share of the price</th></tr></thead><tbody id="costRows"></tbody></table></div>
+  <p class="muted" id="costWhat" style="margin-top:8px"></p>
+</section>
+
 <section class="card">
   <h2>Companies</h2>
   <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
@@ -152,9 +159,34 @@ async function load() {
       <td class="row"><button class="btn sec sm" data-u="${esc(u.email)}" data-a="reset">Reset password</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.active ? 'off' : 'on'}">${u.active ? 'Switch off' : 'Switch on'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.role === 'admin' ? 'broker' : 'admin'}">${u.role === 'admin' ? 'Make broker' : 'Make admin'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="remove">Remove</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No people yet.</td></tr>';
     $('#recent').innerHTML = mon.recent.map(r => `<tr><td>${when(r.at)}</td><td>${esc(orgName(r.org))}</td><td>${esc(r.name || r.user)}</td><td>${ACT[r.action] || esc(r.action)}</td>
       <td class="muted">${esc([r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item, r.what && (r.what + (r.target ? ': ' + r.target : ''))].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing this month yet.</td></tr>';
+    loadCost(mon);
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
+// what the AI costs, per company and per entry (owner only; the server refuses anyone else)
+let COST = null;
+async function loadCost(mon) {
+  if (WHO.role !== 'owner') return;
+  try { COST = { mon, u: await api('adminUsage', null, mon.month ? '&month=' + mon.month : '') }; drawCost(); $('#costCard').classList.remove('hide'); }
+  catch (e) { $('#costCard').classList.add('hide'); }
+}
+function drawCost() {
+  if (!COST) return; const { mon, u } = COST, x = Number($('#xcd').value) || 2.7, price = Number($('#pricePer').value) || 11;
+  const ec = usd => 'EC$' + (usd * x).toFixed(2), n = v => Number(v || 0).toLocaleString();
+  const ids = new Set([...mon.companies.map(c => c.id), ...Object.keys(u.companies)]);
+  const rows = [...ids].map(id => { const c = mon.companies.find(o => o.id === id) || { id, name: id, xmlExports: 0 }, t = u.companies[id] || { requests: 0, in: 0, out: 0, usd: 0 };
+    return { name: c.name, entries: c.xmlExports || 0, ...t }; }).filter(r => r.requests || r.entries).sort((a, b) => b.usd - a.usd);
+  const tot = rows.reduce((s, r) => ({ usd: s.usd + r.usd, entries: s.entries + r.entries, requests: s.requests + r.requests }), { usd: 0, entries: 0, requests: 0 });
+  const per = r => r.entries ? r.usd / r.entries : null;
+  $('#costTiles').innerHTML = [['AI cost this month', ec(tot.usd)], ['Entry files (XML)', n(tot.entries)], ['AI cost per entry', per(tot) == null ? '—' : ec(per(tot))], ['Share of EC$' + price, per(tot) == null ? '—' : (per(tot) * x / price * 100).toFixed(1) + '%'], ['Revenue at EC$' + price, 'EC$' + n(tot.entries * price)]]
+    .map(([k, v]) => `<div class="tile"><div class="v">${v}</div><div class="k">${k}</div></div>`).join('');
+  $('#costRows').innerHTML = rows.length ? rows.map(r => `<tr><td><b>${esc(r.name)}</b></td><td class="r">${n(r.requests)}</td><td class="r">${n(r.in)}</td><td class="r">${n(r.out)}</td><td class="r">${ec(r.usd)}</td><td class="r">${n(r.entries)}</td><td class="r">${per(r) == null ? '—' : ec(per(r))}</td><td class="r">${per(r) == null ? '—' : (per(r) * x / price * 100).toFixed(1) + '%'}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="muted">No AI use recorded this month yet. It is counted from now on.</td></tr>';
+  const A = { read: 'reading documents', manifestPage: 'manifest pages', manifest: 'manifest pages', classifyA: 'tariff suggestions (heading)', classifyB: 'tariff suggestions (line)' };
+  const parts = Object.entries(u.byAction).sort((a, b) => b[1].usd - a[1].usd).map(([k, t]) => `${A[k] || k} ${ec(t.usd)}`);
+  $('#costWhat').textContent = (parts.length ? 'Where it goes: ' + parts.join(' · ') + '. ' : '') + `Priced at ${u.model}: US$${u.price.in} per million tokens in, US$${u.price.out} out. Hosting (Netlify) and card fees are not included.`;
+}
+$('#xcd').oninput = drawCost; $('#pricePer').oninput = drawCost;
 document.addEventListener('change', async ev => {
   const sel = ev.target.closest('[data-offdays]'), pl = ev.target.closest('[data-plan]');
   try {

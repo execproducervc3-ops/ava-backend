@@ -120,6 +120,29 @@ async function log(st, who, action, detail = {}) {
     await st.set(key, { at, org: who.org, user: who.email, name: who.name, action, ...detail });
   } catch (e) { /* the log never blocks the work */ }
 }
+// AI usage, one key per request that called the AI (the numbers live in the key, so a month is one listing).
+// Seen only by Green Lane's owner, in the Monitor.
+async function recordUsage(st, org, action, m) {
+  try {
+    if (!m || !m.calls) return;
+    const at = new Date().toISOString(), n = v => Math.max(0, Math.round(Number(v) || 0));
+    await st.set(`usage/${at.slice(0, 7)}/${org || 'main'}/${at}~${String(action || 'other').replace(/[^a-zA-Z]/g, '')}~${n(m.calls)}~${n(m.in)}~${n(m.out)}~${n(m.cacheRead)}~${n(m.cacheWrite)}~${crypto.randomBytes(3).toString('hex')}`, 1);
+  } catch (e) { /* metering never blocks the work */ }
+}
+async function usageReport(st, month, usdOf) {
+  month = /^\d{4}-\d{2}$/.test(month || '') ? month : new Date().toISOString().slice(0, 7);
+  const per = {}, byAction = {};
+  for (const k of await st.list(`usage/${month}/`)) {
+    const [, , org, rest] = k.split('/'); const [, action, calls, i, o, cr, cw] = String(rest || '').split('~');
+    const m = { calls: +calls || 0, in: +i || 0, out: +o || 0, cacheRead: +cr || 0, cacheWrite: +cw || 0 };
+    for (const [bag, key] of [[per, org], [byAction, action]]) {
+      const t = bag[key] || (bag[key] = { requests: 0, calls: 0, in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
+      t.requests++; for (const f of ['calls', 'in', 'out', 'cacheRead', 'cacheWrite']) t[f] += m[f];
+    }
+  }
+  const fin = bag => Object.fromEntries(Object.entries(bag).map(([k, t]) => [k, { ...t, usd: +usdOf(t).toFixed(4) }]));
+  return { month, companies: fin(per), byAction: fin(byAction) };
+}
 const parseLogKey = (k) => {
   const [, month, org, rest] = k.split('/');
   const [at, action, u] = String(rest || '').split('~');
@@ -283,4 +306,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };

@@ -114,6 +114,14 @@ async function authed(event) {
 }
 
 // ------------------------------------------------------------------ Claude
+// AI usage meter: every Claude call made while a request runs adds its tokens to that request's meter
+// (owner-only cost view in the Monitor). Prices: US$ per million tokens for MODEL.
+// (in the browser's offline engine there is no AI and no async_hooks: the meter does nothing there)
+let METER; try { METER = new (require('async_hooks').AsyncLocalStorage)(); } catch (e) { METER = { run: (m, fn) => fn(), getStore: () => null }; }
+const PRICE = { in: 2, out: 10, cacheRead: 0.2, cacheWrite: 2.5 };
+const usdOf = m => ((m.in || 0) * PRICE.in + (m.out || 0) * PRICE.out + (m.cacheRead || 0) * PRICE.cacheRead + (m.cacheWrite || 0) * PRICE.cacheWrite) / 1e6;
+async function metered(fn) { const m = { calls: 0, in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }; const r = await METER.run(m, fn); return [r, m]; }
+const meterHere = () => METER.getStore() || null;
 async function claude(system, content, { maxTokens = 4000, ms = 240000 } = {}) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) throw new Error('no ANTHROPIC_API_KEY');
@@ -125,6 +133,8 @@ async function claude(system, content, { maxTokens = 4000, ms = 240000 } = {}) {
       body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content }] }),
     });
     const j = await r.json();
+    const m = METER.getStore(), u = j && j.usage;
+    if (m && u) { m.calls++; m.in += u.input_tokens || 0; m.out += u.output_tokens || 0; m.cacheRead += u.cache_read_input_tokens || 0; m.cacheWrite += u.cache_creation_input_tokens || 0; }
     if (!r.ok) throw new Error((j.error && j.error.message) || 'Claude error ' + r.status);
     return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
   } finally { clearTimeout(t); }
@@ -1055,4 +1065,4 @@ function snapshotOf(d, p) {
     xml: p.xml || null };
 }
 function currencies() { try { return dataFile('currencies.json').codes || {}; } catch (e) { return {}; } }
-module.exports = { caricomGroup, caricomRate, currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, readManifest, sheetChunks, classifyA, classifyB, checks, prepare, note, r2 };
+module.exports = { metered, meterHere, usdOf, PRICE, caricomGroup, caricomRate, currencies, savings, snapshotOf, foldParts, consigneeCodeOf, loadingPlace, LOCATION_NAMES, packInfo, locationToLearn, locCode, SEED_LOCATIONS, matches, searchWords, searchText, importerKey, suggestProcedure, rules, procFor, reliefFor, chargeKind, sortCharges, codes, cpcList, validCpc, pkgCode, hsDesc, searchHeadings, MODEL, tariff, line, linesUnder, store, memKey, authed, readDocuments, readManifest, sheetChunks, classifyA, classifyB, checks, prepare, note, r2 };

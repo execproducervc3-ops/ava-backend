@@ -111,10 +111,17 @@ function keepSent(e, snap) { snap.amended = !!(e.customs && e.customs.status ===
 // Reads one manifest job and keeps the result (the picture itself is dropped once read). Used by the background function.
 async function runManifestJob(st, job) {
   const j = await st.get(`mjob/${job}`); if (!j || j.result || j.error) return;
-  try { j.result = await gl.readManifest(j.image); } catch (e) { j.error = 'Could not read this page: ' + e.message; }
+  const [, m] = await gl.metered(async () => { try { j.result = await gl.readManifest(j.image); } catch (e) { j.error = 'Could not read this page: ' + e.message; } });
+  await A.recordUsage(st, j.org, 'manifest', m);
   delete j.image; j.done = Date.now(); await st.set(`mjob/${job}`, j);
 }
+// Every request runs inside an AI usage meter; what it used is recorded against the company (owner-only view).
 exports.handler = async (event) => {
+  const [r, m] = await gl.metered(() => handle(event));
+  if (m.calls && m.st) await A.recordUsage(m.st, m.org, m.action, m);
+  return r;
+};
+async function handle(event) {
   if (event.httpMethod === 'OPTIONS') return { statusCode: 200, headers: H, body: '' };
   try { connectLambda(event); } catch (e) {}
   const q = event.queryStringParameters || {};
@@ -176,6 +183,7 @@ exports.handler = async (event) => {
     const who = await A.identify(event, st, gl);
     if (!who) return out(401, { error: 'Wrong password, or your session has ended — sign in again' });
     const os = A.scoped(st, who.org);   // this company's own entries, memory and choices
+    const meter = gl.meterHere(); if (meter) Object.assign(meter, { st, org: who.org, action });
     if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who, trial: await T.status(st, who) });
     if (action === 'signout') { await A.signOut(st, event); return out(200, { ok: true }); }
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
@@ -197,6 +205,8 @@ exports.handler = async (event) => {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      // what the AI costs: Green Lane's owner only, never a company admin
+      else if (action === 'adminUsage') { if (who.role !== 'owner') return out(403, { error: 'Owner only' }); r = { ...(await A.usageReport(st, q.month, gl.usdOf)), price: gl.PRICE, model: gl.MODEL }; }
       // Customs' exchange rates: one table for every company, kept by the owner; companies see it, and the owner sees the
       // currencies companies have used that the table doesn't have yet
       else if (action === 'adminRates') {
