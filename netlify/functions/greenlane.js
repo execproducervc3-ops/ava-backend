@@ -4,6 +4,7 @@ const gl = require('./greenlane-core');
 const L = require('./greenlane-local');
 const A = require('./greenlane-auth');
 const T = require('./greenlane-trial');
+const C = require('./greenlane-credits');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -54,6 +55,7 @@ async function saveEntry(os, st, who, e) {
   const old = await os.get('entries/' + e.id);
   e._ix = old ? old._ix : undefined;   // the list key is the server's, never the page's
   if (old) { e.created = e.created || old.created; for (const k of ['sent', 'customs']) if (old[k] !== undefined) e[k] = old[k]; }
+  e.ticket = C.isPayg(who) ? await C.bind(st, who, e.ticket, e.id, old && old.ticket) : (old && old.ticket) || undefined;   // the credit that started it
   e.created = e.created || e.updated;
   if (e.customs && e.customs.status === 'query') e.batchStatus = 'query';   // stays flagged on the batch until resolved
   else if (e.customs && e.customs.status === 'resolved' && ['ready', 'downloaded'].includes(e.batchStatus)) e.batchStatus = e.customs.how;   // and shows how it was resolved
@@ -205,6 +207,23 @@ async function handle(event) {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      // entry credits: balances for Per entry companies, and adding credits for a bank transfer (owner only)
+      else if (action === 'adminCredits') {
+        if (who.role !== 'owner') return out(403, { error: 'Owner only' });
+        if (event.httpMethod === 'POST') {
+          const org = String(b.org || '').replace(/[^a-z0-9-]/gi, ''), qty = Math.trunc(Number(b.qty) || 0), kind = b.kind === 'bank' ? 'bank' : 'owner';
+          if (!org || !(await A.listOrgs(st)).some(o => o.id === org)) return out(404, { error: 'No such company' });
+          if (b.unlock) {   // a waybill typo locked in at the first download
+            const n = await C.unlock(st, org, b.unlock); await A.log(st, who, 'credits', { org, unlocked: String(b.unlock).slice(0, 40), n });
+            if (!n) return out(404, { error: 'No locked entry with that waybill for this company' });
+          } else {
+            if (!qty || Math.abs(qty) > 10000) return out(400, { error: 'Choose a number of credits' });
+            await C.add(st, org, qty, kind); await A.log(st, who, 'credits', { org, added: qty, kind, note: String(b.note || '').slice(0, 120) });
+          }
+        }
+        const orgs = (await A.listOrgs(st)).filter(o => o.plan === C.PLAN);
+        r = { priceXCD: C.PRICE_XCD, square: !!C.square(), squareEnv: (C.square() || {}).env || null, companies: await Promise.all(orgs.map(async o => ({ id: o.id, name: o.name, ...(await C.balance(st, o.id)), history: await C.history(st, o.id, 8) }))) };
+      }
       // what the AI costs: Green Lane's owner only, never a company admin
       else if (action === 'adminUsage') { if (who.role !== 'owner') return out(403, { error: 'Owner only' }); r = { ...(await A.usageReport(st, q.month, gl.usdOf)), price: gl.PRICE, model: gl.MODEL }; }
       // Customs' exchange rates: one table for every company, kept by the owner; companies see it, and the owner sees the
@@ -282,10 +301,33 @@ async function handle(event) {
       if (Date.now() - j.at > 10 * 60000) return out(200, { done: true, error: 'Reading this page took too long. Try it again, or as a clearer photo' });
       return out(200, { done: false });
     }
-    if (action === 'read') { const lim = await T.beforeRead(st, who, body.trial || {}); if (lim) return out(403, lim); const r = await gl.readDocuments([body.image].filter(Boolean)); await A.log(st, who, 'read', { file: String((body.image || {}).name || '').slice(0, 60) }); return out(200, r); }
-    if (action === 'classifyA') { const its = (body.items || []).slice(0, 10); const r = { lines: await gl.classifyA(its, (d) => os.get(gl.memKey(d))) }; await Promise.all(its.map(it => A.log(st, who, 'classify', { item: String(it.description || '').slice(0, 60) }))); return out(200, r); }
-    if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
+    if (action === 'read') { const lim = await T.beforeRead(st, who, body.trial || {}); if (lim) return out(403, lim); const ca = await C.allow(st, who, body.ticket, 'read'); if (!ca.ok) return out(402, ca); const r = await gl.readDocuments([body.image].filter(Boolean)); await A.log(st, who, 'read', { file: String((body.image || {}).name || '').slice(0, 60) }); return out(200, r); }
+    if (action === 'classifyA') { const its = (body.items || []).slice(0, 10); const ca = await C.allow(st, who, body.ticket, 'lines', its.length); if (!ca.ok) return out(402, ca); const r = { lines: await gl.classifyA(its, (d) => os.get(gl.memKey(d))) }; await Promise.all(its.map(it => A.log(st, who, 'classify', { item: String(it.description || '').slice(0, 60) }))); return out(200, r); }
+    if (action === 'classifyB') { const ca = await C.allow(st, who, body.ticket, 'none'); if (!ca.ok) return out(402, ca); } if (action === 'classifyB') return out(200, { lines: await gl.classifyB((body.items || []).slice(0, 10)) });
 
+    // Per entry (credits): the checks and the duty as usual; the entry file comes from creditExport, which uses a credit
+    if (action === 'prepare' && C.isPayg(who)) {
+      (body.draft || {})._dupes = await dupesFor(os, who.org, body.draft || {}, body.entryId || null).catch(() => []);
+      const r = await prepareFull(st, body);
+      return out(200, { ...r, xml: null, xmlUnctad: null, creditLocked: !!r.xml, credits: (await C.balance(st, who.org)).balance });
+    }
+    if (action === 'creditExport') {
+      const id = String(body.id || '').replace(/[^a-z0-9]/gi, ''), e = id && await os.get('entries/' + id);
+      if (!e || !e.draft) return out(404, { error: 'Save the entry first' });
+      const p = gl.prepare(e.draft);
+      if (!p.ready || !p.xml) return out(400, { error: 'The entry is not complete' });
+      const u = await C.use(st, who, e);
+      if (!u.ok) return out(u.locked ? 409 : 402, u);
+      await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', credit: true });
+      return out(200, { xml: p.xml, xmlUnctad: p.xmlUnctad || null, credits: (await C.balance(st, who.org)).balance });
+    }
+    if (action === 'credits') return out(200, await C.info(st, who));
+    if (action === 'creditStart') { const r = await C.start(st, who); if (r.ticket) await A.log(st, who, 'creditStart', { ticket: r.ticket }); return out(r.ok ? 200 : 402, r); }
+    if (action === 'buyCredits') {
+      const r = await C.buy(st, who, body || {});
+      if (r.ok) await A.log(st, who, 'credits', { added: r.added, usd: r.chargedUSD, payment: r.paymentId });
+      const { status, ...rest } = r; return out(status, rest);
+    }
     if (action === 'prepare' && T.isTrial(who)) {
       // a trial gets the checks and the duty here; the entry file itself comes from trialExport, which counts it
       (body.draft || {})._dupes = await dupesFor(os, who.org, body.draft || {}, body.entryId || null).catch(() => []);
@@ -293,6 +335,7 @@ async function handle(event) {
       return out(200, { ...r, xml: null, xmlUnctad: null, trialLocked: !!r.xml });
     }
     if (action === 'trialExport') {
+      if (!T.isTrial(who)) return out(400, { error: C.isPayg(who) ? 'Entry files on the Per entry plan come from creditExport' : 'For trial accounts only' });
       const id = String(body.id || '').replace(/[^a-z0-9]/gi, ''), e = id && await os.get('entries/' + id);
       if (!e || !e.draft) return out(404, { error: 'Save the entry first' });
       const p = gl.prepare(e.draft);
@@ -325,7 +368,7 @@ async function handle(event) {
       const words = s.replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^\d+$/.test(w));
       // few or no text matches: ask the AI which headings such goods fall under
       let headings = [];
-      if (words.length && res.length < 4 && q.ai !== '0') { try { headings = await gl.searchHeadings(s); } catch (e) {} }
+      if (words.length && res.length < 4 && q.ai !== '0' && (!C.isPayg(who) || await C.ticketOf(st, who, q.t))) { try { headings = await gl.searchHeadings(s); } catch (e) {} }
       return out(200, { lines: res, headings });
     }
     if (action === 'save') { const e = await saveEntry(os, st, who, body.entry || {}); return out(200, { ok: true, id: e.id }); }

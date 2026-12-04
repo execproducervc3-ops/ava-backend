@@ -47,6 +47,12 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <div class="tiles" id="tiles" style="margin-top:10px"></div>
 </section>
 
+<section class="card hide" id="credCard">
+  <div class="row"><h2 style="margin:0">Entry credits</h2><span style="flex:1"></span><span class="muted" id="credSq"></span></div>
+  <p class="muted" style="margin:6px 0 0">Per entry companies: 1 credit = 1 entry (EC$11). New Per entry companies get 3 welcome credits, once. Add credits here when a company pays by bank transfer.</p>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Company</th><th class="r">Credits left</th><th class="r">Bought / added</th><th class="r">Entries started</th><th>Recent</th><th>Add credits</th><th>Unlock a waybill</th></tr></thead><tbody id="credRows"></tbody></table></div>
+</section>
+
 <section class="card hide" id="costCard">
   <div class="row"><h2 style="margin:0">AI cost</h2><span style="flex:1"></span><span class="muted">Only you see this · EC$ at <input id="xcd" type="number" step="0.01" value="2.70" style="width:64px"> per US$ · price per entry <input id="pricePer" type="number" step="0.5" value="11" style="width:64px"></span></div>
   <div class="tiles" id="costTiles" style="margin-top:10px"></div>
@@ -58,7 +64,7 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <h2>Companies</h2>
   <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
   <div id="addOrg" class="row hide" style="margin-top:12px">
-    <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise (cloud)</option><option value="enterprise-box">Enterprise + Green Lane Box</option></select>
+    <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry (credits)</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise (cloud)</option><option value="enterprise-box">Enterprise + Green Lane Box</option></select>
     <input id="oContact" placeholder="Contact (optional)"><button class="btn" id="oAdd">Add company</button>
   </div>
 </section>
@@ -114,7 +120,7 @@ async function api(action, body, q = '') {
 }
 const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 const orgName = id => (ORGS.find(o => o.id === id) || {}).name || id;
-const PLANS = [['trial', 'Trial'], ['per-entry', 'Per entry'], ['monthly', 'Monthly plan'], ['enterprise', 'Enterprise (cloud)'], ['enterprise-box', 'Enterprise + Green Lane Box']];
+const PLANS = [['trial', 'Trial'], ['per-entry', 'Per entry (credits)'], ['monthly', 'Monthly plan'], ['enterprise', 'Enterprise (cloud)'], ['enterprise-box', 'Enterprise + Green Lane Box']];
 const planName = p => (PLANS.find(x => x[0] === p) || [p, p || ''])[1];
 const PLANSET = {};   // plan changes made here, shown until the server's copy catches up
 const ACT = { signin: 'Signed in', read: 'Read a document', classify: 'Classified a line', save: 'Saved an entry', export: 'Downloaded entry file', admin: 'Admin change', offlinesync: 'Synced work done offline', delete: 'Deleted an entry' };
@@ -159,9 +165,31 @@ async function load() {
       <td class="row"><button class="btn sec sm" data-u="${esc(u.email)}" data-a="reset">Reset password</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.active ? 'off' : 'on'}">${u.active ? 'Switch off' : 'Switch on'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="${u.role === 'admin' ? 'broker' : 'admin'}">${u.role === 'admin' ? 'Make broker' : 'Make admin'}</button><button class="btn sec sm" data-u="${esc(u.email)}" data-a="remove">Remove</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">No people yet.</td></tr>';
     $('#recent').innerHTML = mon.recent.map(r => `<tr><td>${when(r.at)}</td><td>${esc(orgName(r.org))}</td><td>${esc(r.name || r.user)}</td><td>${ACT[r.action] || esc(r.action)}</td>
       <td class="muted">${esc([r.invoice && 'invoice ' + r.invoice, r.lines && r.lines + ' lines', r.totalDue && 'EC$' + Number(r.totalDue).toFixed(2), r.file, r.item, r.what && (r.what + (r.target ? ': ' + r.target : ''))].filter(Boolean).join(' · '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing this month yet.</td></tr>';
-    loadCost(mon);
+    loadCost(mon); loadCredits();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
+}
+// entry credits for Per entry companies (owner only)
+async function loadCredits(post) {
+  if (WHO.role !== 'owner') return;
+  try { const r = await api('adminCredits', post || null); drawCredits(r); $('#credCard').classList.remove('hide'); return r; }
+  catch (e) { if (post) throw e; $('#credCard').classList.add('hide'); }
+}
+function drawCredits(r) {
+  $('#credSq').innerHTML = !r.square ? '<b style="color:var(--red)">Card payments not set up</b>' : r.squareEnv === 'production' ? '<b>Card payments live</b>' : '<b>Card payments in test mode</b> (no real charges)';
+  const K = { card: 'card', bank: 'bank transfer', owner: 'added by you', welcome: 'welcome' };
+  $('#credRows').innerHTML = r.companies.length ? r.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="r"><b>${c.balance}</b></td><td class="r">${c.added}</td><td class="r">${c.used}</td>
+    <td class="muted" style="font-size:12px">${(c.history || []).slice(0, 3).map(h => `${h.qty > 0 ? '+' : ''}${h.qty} ${K[h.kind] || h.kind}, ${new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`).join('<br>') || '—'}</td>
+    <td><input type="number" data-cq="${esc(c.id)}" value="10" style="width:70px"> <select data-ck="${esc(c.id)}"><option value="bank">Bank transfer</option><option value="owner">Free / correction</option></select> <button class="btn sm" data-cadd="${esc(c.id)}">Add</button></td>
+    <td><input data-uw="${esc(c.id)}" placeholder="Waybill no." style="width:120px"> <button class="btn sec sm" data-unl="${esc(c.id)}" title="For a waybill typo locked in at the first download">Unlock</button></td></tr>`).join('')
+    : '<tr><td colspan="7" class="muted">No companies on the Per entry plan yet. Choose "Per entry (credits)" as a company\'s plan above.</td></tr>';
+  document.querySelectorAll('[data-cadd]').forEach(b => b.onclick = async () => { const id = b.dataset.cadd, qty = Math.trunc(Number(document.querySelector(`[data-cq="${id}"]`).value) || 0), kind = document.querySelector(`[data-ck="${id}"]`).value;
+    if (!qty) return; const name = (r.companies.find(c => c.id === id) || {}).name || id;
+    if (!confirm(`${qty > 0 ? 'Add' : 'Remove'} ${Math.abs(qty)} credit${Math.abs(qty) === 1 ? '' : 's'} ${qty > 0 ? 'to' : 'from'} ${name}?`)) return;
+    b.disabled = true; try { await loadCredits({ org: id, qty, kind }); } catch (e) { alert(e.message); b.disabled = false; } });
+  document.querySelectorAll('[data-unl]').forEach(b => b.onclick = async () => { const id = b.dataset.unl, wb = document.querySelector(`[data-uw="${id}"]`).value.trim(); if (!wb) return;
+    if (!confirm(`Unlock waybill ${wb}? The broker can then correct it and download the entry again.`)) return;
+    b.disabled = true; try { await loadCredits({ org: id, unlock: wb }); alert(`Waybill ${wb} unlocked.`); } catch (e) { alert(e.message); b.disabled = false; } });
 }
 // what the AI costs, per company and per entry (owner only; the server refuses anyone else)
 let COST = null;

@@ -201,6 +201,7 @@ async function createOrg(st, who, { name, plan, contact }) {
   const o = { id, name: String(name).trim().slice(0, 80), plan: String(plan || 'trial').slice(0, 30), contact: String(contact || '').slice(0, 120), active: true, created: new Date().toISOString() };
   if (o.plan === 'trial') o.trialEnds = trialEndsFrom(Date.now(), TRIAL_DAYS);
   await st.set('auth/org/' + id, o); await indexAdd(st, 'orgs', id);
+  if (o.plan === require('./greenlane-credits').PLAN) await require('./greenlane-credits').welcome(st, id);   // 3 welcome credits
   return { ok: true, org: o };
 }
 
@@ -213,7 +214,9 @@ async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDa
   if (active !== undefined) o.active = !!active;
   if (plan) { const was = o.plan; o.plan = String(plan).slice(0, 30);
     // put on a trial (again): a fresh 14 days, unless one is still running
-    if (o.plan === 'trial' && was !== 'trial' && !(o.trialEnds && Date.parse(o.trialEnds) > Date.now())) o.trialEnds = trialEndsFrom(Date.now(), TRIAL_DAYS); }
+    if (o.plan === 'trial' && was !== 'trial' && !(o.trialEnds && Date.parse(o.trialEnds) > Date.now())) o.trialEnds = trialEndsFrom(Date.now(), TRIAL_DAYS);
+    // first time on Per entry: 3 welcome credits (once per company, ever)
+    if (o.plan === require('./greenlane-credits').PLAN) await require('./greenlane-credits').welcome(st, id); }
   if (trialDays !== undefined && trialDays !== null && trialDays !== '') {   // extend: from today, or from the current end if that's later
     const n = Math.max(1, Math.min(60, Math.round(Number(trialDays) || 0)));
     o.trialEnds = trialEndsFrom(Math.max(Date.now(), Date.parse(o.trialEnds || 0) || 0), n); }

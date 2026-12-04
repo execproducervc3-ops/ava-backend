@@ -16,6 +16,9 @@ header nav button.on{background:#fff;color:var(--g)}
 @media(max-width:1000px){header{gap:8px;padding:10px 12px}header>.muted{display:none}header nav{gap:4px;align-items:center}header nav button{padding:5px 8px;font-size:13px}#whoBox{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:4px!important}}
 @media(max-width:620px){#whoBox{display:none}header nav{flex-wrap:wrap;justify-content:flex-end}}
 main{max-width:1100px;margin:0 auto;padding:14px}
+#creditBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#eef7f2;border-bottom:1px solid #cfe5d9;color:#1f3d30;font-size:13px;padding:7px 14px;text-align:center}#creditBar.hide{display:none}#creditBar.low{background:#fff7d6;border-color:#f0d77a;color:#4a3800}
+.buyq{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.buyq button.on{background:var(--g);color:#fff;border-color:var(--g)}.buyq input{width:84px}
+#sqCard{min-height:90px;margin-top:10px}.buytot{font-size:15px;margin:10px 0 0}.buytot b{font-size:18px}
 #trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.hide{display:none}#batchBar.hide{display:none!important}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
 #sad{position:fixed;left:0;right:0;bottom:0;top:var(--hh,48px);z-index:8;background:#eef3ee;overflow:auto;padding:10px 14px 30px}
 #sadBar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;position:sticky;top:-10px;background:#eef3ee;padding:6px 0;z-index:2}
@@ -80,6 +83,7 @@ details.more .menu .btn{text-align:left}
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">customs entries, done right</span>
 <nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<div id="creditBar" class="hide"><span id="creditTxt"></span><button type="button" class="btn sm" id="creditBuy">Buy credits</button></div>
 <div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
 <main>
 <section id="login">
@@ -250,6 +254,7 @@ let WHO = null;
 let S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] };
 
 async function api(action, body, q = '') {
+  if (S && S.ticket) { if (body && ['read', 'classifyA', 'classifyB'].includes(action)) body = { ...body, ticket: S.ticket }; if (action === 'tariff') q += '&t=' + encodeURIComponent(S.ticket); }
   let r;
   try { r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { return offlineApi(action, body, q); }   // no connection: carry on from this computer
@@ -471,6 +476,85 @@ function trialBar(t) {
   $('#trialCta').href = TRIAL.consult; el.classList.toggle('full', !!TRIAL_MSG || TRIAL.ended); el.classList.remove('hide');
 }
 function trialNotice(msg) { if (!TRIAL) return; TRIAL_MSG = msg; trialBar(); clearTimeout(trialNotice.t); trialNotice.t = setTimeout(() => { TRIAL_MSG = ''; trialBar(); }, 20000); }
+// ---------- Per entry plan: credits (1 credit = 1 entry = EC$11), bought by card through Square
+let CREDITS = null;
+const payg = () => !!(WHO && WHO.plan === 'per-entry' && WHO.role !== 'owner');
+function creditBar(n) {
+  if (n !== undefined && CREDITS) CREDITS.balance = n;
+  const el = $('#creditBar'); if (!payg() || !CREDITS) { el.classList.add('hide'); return; }
+  const b = CREDITS.balance;
+  $('#creditTxt').innerHTML = `<b>Per entry</b> · <b>${b} credit${b === 1 ? '' : 's'}</b> left · 1 credit = 1 entry (EC$${CREDITS.priceXCD})`;
+  el.classList.toggle('low', b < 3); el.classList.remove('hide');
+}
+async function creditRefresh() { if (!payg()) { creditBar(); return; } try { CREDITS = await api('credits'); } catch (e) {} creditBar(); }
+let SQ = null;   // Square's payments object, loaded once
+async function squareCard(cfg) {
+  if (!window.Square) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = cfg.sdk; sc.onload = res; sc.onerror = () => rej(new Error('The card form couldn\'t load. Check the connection and try again.')); document.head.appendChild(sc); });
+  if (!SQ) SQ = window.Square.payments(cfg.appId, cfg.locationId);
+  const card = await SQ.card(); await card.attach('#sqCard'); return card;
+}
+const usdFor = (n, C) => (Math.round(n * C.priceXCD / C.xcdPerUsd * 100) / 100).toFixed(2);
+async function buyCredits(why) {
+  if (!CREDITS) await creditRefresh(); if (!CREDITS) return false;
+  const C = CREDITS;
+  return new Promise(resolve => {
+    const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+    box.innerHTML = `<div class="card" style="max-width:480px;width:100%;margin:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)">
+      <h2>Buy entry credits</h2>${why ? `<p class="muted" style="margin-top:0">${esc2(why)}</p>` : ''}
+      <p style="margin-top:0">1 credit = 1 entry · EC$${C.priceXCD} each. You have <b>${C.balance}</b>.</p>
+      <div class="buyq" id="bqQ">${[1, 5, 10, 20, 50].map(n => `<button type="button" class="btn sec sm" data-n="${n}">${n}</button>`).join('')}<label class="muted">or <input type="number" id="bqN" min="1" max="${C.maxPerPurchase}" value="10" inputmode="numeric"></label></div>
+      <div class="buytot" id="bqTot"></div>
+      ${C.square ? `<div id="sqCard"></div><div id="bqMsg" class="small" role="status" style="min-height:18px;color:var(--red)"></div>${C.square.env === 'sandbox' ? '<p class="small muted" style="margin:4px 0 0">Test mode: no real card is charged.</p>' : ''}`
+        : '<p class="msg check" style="margin-top:12px">Card payments are not switched on yet.</p>'}
+      <p class="small muted" style="margin:10px 0 0">Paying by bank transfer instead? Email <a href="mailto:execproducervc3@gmail.com?subject=Green%20Lane%20credits">execproducervc3@gmail.com</a> and the credits are added when it arrives. Your card is handled by Square; Green Lane never sees the card number.</p>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="bqNo">Cancel</button>${C.square ? '<button class="btn" id="bqGo" disabled>Pay</button>' : ''}</div></div>`;
+    document.body.appendChild(box);
+    const q = () => Math.min(C.maxPerPurchase, Math.max(1, Math.trunc(Number(box.querySelector('#bqN').value) || 0)));
+    const draw = () => { const n = q(), ec = n * C.priceXCD;
+      box.querySelectorAll('#bqQ button').forEach(b => b.classList.toggle('on', Number(b.dataset.n) === n));
+      box.querySelector('#bqTot').innerHTML = `<b>EC$${ec.toLocaleString()}</b> for ${n} credit${n === 1 ? '' : 's'} <span class="muted">· charged as US$${usdFor(n, C)}</span>`;
+      const g = box.querySelector('#bqGo'); if (g && !busy) g.textContent = `Pay EC$${ec.toLocaleString()}`; };
+    let card = null, busy = false; const msg = t => { const m = box.querySelector('#bqMsg'); if (m) m.textContent = t || ''; };
+    box.querySelectorAll('#bqQ button').forEach(b => b.onclick = () => { box.querySelector('#bqN').value = b.dataset.n; draw(); });
+    box.querySelector('#bqN').oninput = draw; draw();
+    const close = v => { try { card && card.destroy(); } catch (e) {} box.remove(); resolve(v); };
+    box.querySelector('#bqNo').onclick = () => { if (!busy) close(false); };
+    if (C.square) squareCard(C.square).then(c => { card = c; box.querySelector('#bqGo').disabled = false; }).catch(e => msg(e.message));
+    const go = box.querySelector('#bqGo');
+    if (go) go.onclick = async () => {
+      if (busy || !card) return; busy = true; go.disabled = true; msg(''); const n = q(); go.textContent = 'Paying…';
+      try {
+        const t = await card.tokenize({ amount: usdFor(n, C), currencyCode: 'USD', intent: 'CHARGE', customerInitiated: true, sellerKeyedIn: false, billingContact: {} });
+        if (t.status !== 'OK') throw new Error((t.errors && t.errors[0] && t.errors[0].message) || 'Check the card details and try again.');
+        const idem = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + String(Math.random()).slice(2)).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 45);
+        const r = await api('buyCredits', { qty: n, sourceId: t.token, idem });
+        CREDITS.balance = r.balance; creditBar(); close(true);
+        await askChoice('Credits added', `<p>Thank you. ${n} credit${n === 1 ? '' : 's'} added: you now have <b>${r.balance}</b>.</p>${r.receiptUrl ? `<p><a href="${esc2(r.receiptUrl)}" target="_blank" rel="noopener">Your Square receipt</a></p>` : ''}`, 'OK', '', { plain: true, one: true });
+      } catch (e) { msg(e.message); busy = false; go.disabled = false; draw(); }
+    };
+  });
+}
+$('#creditBuy').onclick = () => buyCredits();
+// Starting an entry uses 1 credit: the first of reading its documents, its tariff suggestions, or its entry file
+async function ensureStarted() {
+  if (!payg() || S.ticket) return true;
+  if (!CREDITS) await creditRefresh();
+  const left = CREDITS ? CREDITS.balance : 0;
+  if (left < 1) { if (!await buyCredits('You have no credits left. Buy credits to start this entry.')) return false; }
+  else if (!await ask(`Start this entry?\nIt uses 1 credit (you have ${left}). Reading documents, tariff suggestions and the entry file are then all included for this shipment.`, 'Start entry')) return false;
+  try { const r = await api('creditStart', {}); S.ticket = r.ticket; creditBar(r.balance); return true; }
+  catch (e) { if (/no entry credits/i.test(e.message) && await buyCredits('You have no credits left. Buy credits to start this entry.')) return ensureStarted(); if (!/no entry credits/i.test(e.message)) alert(e.message); return false; }
+}
+async function creditXml() {
+  if (S.prep.stops && !await ask(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return;
+  if (!await ensureStarted()) return;
+  await $('#save').onclick(); if (!S.id) return;   // the save ties the credit to this entry
+  let r; try { r = await api('creditExport', { id: S.id }); } catch (e) { alert(e.message); return; }
+  creditBar(r.credits);
+  const lay = $('#xmlLayout').value;
+  download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (r.xmlUnctad || r.xml) : r.xml, 'application/xml');
+  if (lay !== 'unctad') api('markSent', { id: S.id, draft: S.draft }).then(() => renderCustoms(true)).catch(() => {});
+}
 async function trialRefresh() { if (TRIAL) try { trialBar((await api('trial')).trial); } catch (e) {} }
 
 async function login() {
@@ -482,7 +566,7 @@ async function login() {
       if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
       else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
-    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); loadRates();
+    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); creditRefresh(); loadRates();
     if (PW) sessionStorage.setItem('glpw', PW);
     $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
@@ -626,6 +710,7 @@ function askChoice(title, html, goLabel, stopLabel, opt = {}) {
 }
 $('#read').onclick = async () => {
   $('#read').disabled = true;
+  if (!await ensureStarted()) { $('#read').disabled = false; return; }
   const before = { draft: S.draft ? JSON.parse(JSON.stringify(S.draft)) : null, uncertain: S.uncertain, n: Math.min(S.readN || 0, S.photos.length) };
   try {
     let done = 0; $('#readState').innerHTML = `<span class="spin"></span> Reading ${S.photos.length} document${S.photos.length === 1 ? '' : 's'}…`;
@@ -794,6 +879,7 @@ function set(p, v) { const ks = p.split('.'); let o = S.draft; for (const k of k
 
 // ---------- classification
 $('#doCls').onclick = async () => {
+  if (!await ensureStarted()) return;
   const inv = S.draft.invoice; $('#doCls').disabled = true;
   try {
     const items = inv.lines.map(l => ({ description: l.description, origin: l.origin, unit: l.unit, quantity: l.quantity, unit_price: l.unit_price, hs_on_invoice: l.hs_on_invoice, supplier: inv.seller.name }));
@@ -1123,7 +1209,7 @@ async function trialXml() {
     if (lay !== 'unctad') api('markSent', { id: S.id, draft: S.draft }).then(() => renderCustoms(true)).catch(() => {});
   } catch (e) { if (!TRIAL_MSG) alert(e.message); }
 }
-$('#dlXml').onclick = async () => { if (S.prep.trialLocked) return trialXml(); if (S.prep.stops && !await ask(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
+$('#dlXml').onclick = async () => { if (S.prep.creditLocked) return creditXml(); if (S.prep.trialLocked) return trialXml(); if (S.prep.stops && !await ask(`There ${S.prep.stops === 1 ? 'is 1 stop' : 'are ' + S.prep.stops + ' stops'} to resolve. Download anyway?`)) return; const lay = $('#xmlLayout').value; api('logExport', { invoice: S.draft.invoice.number, lines: (S.draft.invoice.lines || []).length, totalDue: S.prep.assessment && S.prep.assessment.totalDue, layout: lay }).catch(() => {}); download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (S.prep.xmlUnctad || S.prep.xml) : S.prep.xml, 'application/xml'); if (lay !== 'unctad') (S.id ? Promise.resolve() : $('#save').onclick()).then(() => S.id && api('markSent', { id: S.id, draft: S.draft })).then(() => renderCustoms(true)).catch(() => {}); };
 try { const v = localStorage.getItem('gl.xmlLayout'); if (v) $('#xmlLayout').value = v; } catch (e) {}
 $('#xmlLayout').onchange = () => { try { localStorage.setItem('gl.xmlLayout', $('#xmlLayout').value); } catch (e) {} };
 // printable pages: the broker's company and name at the top, laid out for paper (Print or save as PDF)
@@ -1232,7 +1318,7 @@ $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.dra
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
 $('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
-  const r = await api('save', { entry: { id: S.id, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
+  const r = await api('save', { entry: { id: S.id, ticket: S.ticket || undefined, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
   $('#saveState').textContent = S.batch ? 'Saved in Green Lane (in the batch)' : 'Saved in Green Lane'; fileToFolder(); } catch (e) { $('#saveState').textContent = e.message; } };
 
@@ -1258,7 +1344,7 @@ function entryFiles() {
   d.fileMonth = d.fileMonth || new Date().toISOString().slice(0, 7);
   const client = fsafe(((d.invoice || {}).buyer || {}).name || (S.batch && S.batch.consignee), 'No importer yet'), base = entryBase(d), out = [];
   out.push({ name: `${base}.greenlane`, text: JSON.stringify(glEntryFile()) });
-  if (S.prep && S.prep.ready && !S.prep.stops && S.prep.xml && !S.prep.trialLocked) out.push({ name: `${base} - entry.xml`, text: S.prep.xml });
+  if (S.prep && S.prep.ready && !S.prep.stops && S.prep.xml && !S.prep.trialLocked && !S.prep.creditLocked) out.push({ name: `${base} - entry.xml`, text: S.prep.xml });
   if (S.prep && S.prep.assessment) try { out.push({ name: `${base} - valuation worksheet.html`, text: worksheetHtml(d, S.prep) }); } catch (e) {}
   S.photos.forEach((ph, i) => { if (ph.data) out.push({ name: `${base} - document ${i + 1}${ph.name ? ' (' + fsafe(ph.name.replace(/\.[^.]+$/, ''), '') + ')' : ''}.${(ph.mediaType || '').includes('pdf') ? 'pdf' : (ph.mediaType || '').includes('png') ? 'png' : /sheet|excel/.test(ph.mediaType || '') ? 'xlsx' : /csv/.test(ph.mediaType || '') ? 'csv' : 'jpg'}`, bytes: b64bytes(ph.data), doc: true }); });
   return { path: [client, d.fileMonth], files: out };
@@ -1567,7 +1653,7 @@ async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); dra
     try { await api('deleteEntry', { id: row.id }); b.closest('tr').remove(); if (S.id === row.id) S.id = null; } catch (e) { alert(e.message); } });
   // Open: straight into the entry; Status: the after-lodging panel (status, lane, Customs changes)
   $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { const e = await api('get', null, '&id=' + b.dataset.open); if (!e || !e.draft) return alert('Entry not found');
-    S = { id: e.id, photos: [], draft: e.draft, uncertain: e.draft._uncertain || [], prep: null, manifestBols: [], batch: e.batch && e.batch.id ? e.batch : undefined, readN: 0 };
+    S = { id: e.id, ticket: e.ticket || null, photos: [], draft: e.draft, uncertain: e.draft._uncertain || [], prep: null, manifestBols: [], batch: e.batch && e.batch.id ? e.batch : undefined, readN: 0 };
     if (S.batch && (!B || B.id !== S.batch.id)) { const bb = await api('batchGet', null, '&id=' + S.batch.id).catch(() => null); if (bb && !bb.error) B = bb; }
     drawThumbs(); show('new'); batchBar(); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh(); $('#readState').textContent = ''; $('#openOut').innerHTML = ''; window.scrollTo(0, 0); });
   $('#rows').querySelectorAll('[data-estat]').forEach(b => b.onclick = async () => { CUR = await api('get', null, '&id=' + b.dataset.estat); $('#after').classList.remove('hide'); setTimeout(() => $('#after').scrollIntoView({ behavior: 'smooth' }), 50); $('#afterWho').textContent = `${(CUR.draft.invoice.buyer || {}).name || ''} · invoice ${CUR.draft.invoice.number || ''}`; $('#aStatus').value = CUR.status || 'draft'; $('#aLane').value = CUR.lane || ''; $('#aMsg').textContent = ''; });
@@ -1580,7 +1666,7 @@ $('#eNext').onclick = () => { EL.page++; loadList(true); };
 $('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStatus').value, lane: $('#aLane').value || null };
   if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
   try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
-$('#aOpen').onclick = () => { S = { id: CUR.id, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
+$('#aOpen').onclick = () => { S = { id: CUR.id, ticket: CUR.ticket || null, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
 
 // ---------- batches: one manifest, one entry per house waybill
 let B = null, BPHOTOS = [];
