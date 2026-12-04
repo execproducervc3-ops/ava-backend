@@ -47,6 +47,15 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <div class="tiles" id="tiles" style="margin-top:10px"></div>
 </section>
 
+<section class="card hide" id="awCard">
+  <div class="row"><h2 style="margin:0">ASYCUDA availability</h2><span id="awPill"></span><span style="flex:1"></span><span class="muted" id="awSum"></span></div>
+  <p class="muted" style="margin:6px 0 0" id="awLast"></p>
+  <div id="awBars" style="display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:3px;margin:12px 0 4px"></div>
+  <div class="row" style="justify-content:space-between;font-size:12px" ><span class="muted" id="awFrom"></span><span class="muted">Today</span></div>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>When (SVG time)</th><th>How long</th><th>What failed</th><th class="r">Brokers who said down</th></tr></thead><tbody id="awRows"></tbody></table></div>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">Checked every 5 minutes from Green Lane's servers: the public ASYCUDA client file on customs.gov.vc, and one knock on the ASYCUDA port (no sign-in). Three misses in a row count as down.</p>
+</section>
+
 <section class="card hide" id="enqCard">
   <div class="row"><h2 style="margin:0">Enquiries <span class="muted" id="enqCount" style="font-size:14px;font-weight:600"></span></h2><span style="flex:1"></span>
     <select id="enqShow" aria-label="Show"><option value="open">Not handled yet</option><option value="handled">Handled</option><option value="all">All</option></select></div>
@@ -198,9 +207,33 @@ async function load() {
     $('#actOrg').innerHTML = '<option value="">All companies</option>' + ORGS.map(o => `<option value="${esc(o.id)}" ${ACTQ.org === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
     $('#actOrg').classList.toggle('hide', WHO.role !== 'owner');
     loadActivity(mon.month, 0);
-    loadCost(mon); loadCredits(); loadEnquiries();
+    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
+}
+// ASYCUDA availability (owner only)
+async function loadAsycuda() {
+  if (WHO.role !== 'owner') return;
+  let h; try { h = await api('adminAsycuda'); } catch (e) { return; }
+  $('#awCard').classList.remove('hide');
+  const S = h.state, svg = d => new Date(d).toLocaleString('en-GB', { timeZone: 'America/St_Vincent', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const pill = (bg, fg, t) => `<span style="background:var(${bg});color:var(${fg});font-size:12px;font-weight:700;padding:3px 10px;border-radius:8px;margin-left:8px">${t}</span>`;
+  $('#awPill').innerHTML = S.status === 'down' ? pill('--redl', '--red', 'Down now') : S.status === 'up' ? pill('--gl', '--g', 'Up now') : pill('--bg', '--mut', 'No checks yet');
+  const dur = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+  $('#awSum').textContent = h.uptime === null ? '' : `Last 30 days: up ${h.uptime}% · ${h.outages.length} outage${h.outages.length === 1 ? '' : 's'} · ${dur(h.downMinutes)} down`;
+  const L = S.last || {}; const parts = [];
+  if (S.lastCheck) parts.push('Last check ' + svg(S.lastCheck));
+  if (L.web) parts.push(L.web.ok ? `website answered in ${(L.web.ms / 1000).toFixed(1)} s` : `website: ${L.web.error || 'no answer'}`);
+  if (L.door) parts.push(L.door.ok ? `ASYCUDA answered in ${(L.door.ms / 1000).toFixed(1)} s` : `ASYCUDA: ${L.door.error || 'no answer'}`);
+  else if (S.lastCheck) parts.push('ASYCUDA port not found in the client file yet');
+  if (S.status !== 'down' && S.misses) parts.push(`${S.misses} miss${S.misses === 1 ? '' : 'es'} in a row`);
+  if (h.upReports) parts.push(`${h.upReports} broker report${h.upReports === 1 ? '' : 's'} while the checks said up`);
+  $('#awLast').textContent = parts.join(' · ') || 'The first check runs within 5 minutes of this going live.';
+  $('#awBars').innerHTML = h.days.map(d => { const c = !d.checks ? 'var(--line)' : d.downChecks ? (d.downChecks * 5 >= 60 ? 'var(--red)' : '#e0a33a') : 'var(--g)';
+    return `<div title="${esc(d.day)}: ${d.checks ? `${d.checks} checks, ${d.downChecks * 5} min down` : 'no checks'}" style="height:22px;border-radius:3px;background:${c}"></div>`; }).join('');
+  $('#awFrom').textContent = h.days.length ? new Date(h.days[0].day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  $('#awRows').innerHTML = h.outages.length ? h.outages.map(o => `<tr><td>${svg(o.start)}${o.ongoing ? ' <b style="color:var(--red)">(now)</b>' : ''}</td><td>${dur(o.minutes || 0)}</td><td>${esc(o.what === 'Website and ASYCUDA' ? 'Website and ASYCUDA' : o.what === 'Website' ? 'Website' : 'ASYCUDA server')}</td><td class="r">${o.reports}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="muted">No outages recorded.</td></tr>';
 }
 // enquiries from the demo page (owner only)
 let ENQ = { show: 'open', page: 0 };

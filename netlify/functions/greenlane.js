@@ -5,6 +5,7 @@ const L = require('./greenlane-local');
 const A = require('./greenlane-auth');
 const T = require('./greenlane-trial');
 const C = require('./greenlane-credits');
+const AW = require('./greenlane-asycuda');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -175,6 +176,8 @@ async function handle(event) {
     }
     const st = gl.store(getStore);
     // Email sign-in for company users (the owner keeps using the AVA admin password)
+    // is ASYCUDA reachable? (the 5-minute watch's latest reading; public, holds nothing private)
+    if (action === 'asycudaStatus') return out(200, await AW.status(gl.store(getStore)));
     if (action === 'signin') {
       const b = JSON.parse(event.body || '{}');
       const r = await A.signIn(st, b.email, b.password);
@@ -219,6 +222,7 @@ async function handle(event) {
         if (event.httpMethod === 'POST') { const u = await A.enquiryUpdate(st, who, b); if (u.error) return out(404, u); }
         r = await A.enquiries(st, { show: q.show || b.show, page: q.page || b.page });
       }
+      else if (action === 'adminAsycuda') { if (who.role !== 'owner') return out(403, { error: 'Owner only' }); r = await AW.history(st); }
       else if (action === 'adminActivity') r = await A.activity(st, who, { month: q.month, org: q.org, page: q.page });
       // entry credits: balances for Per entry companies, and adding credits for a bank transfer (owner only)
       else if (action === 'adminCredits') {
@@ -335,6 +339,7 @@ async function handle(event) {
       return out(200, { xml: p.xml, xmlUnctad: p.xmlUnctad || null, credits: (await C.balance(st, who.org)).balance });
     }
     if (action === 'credits') return out(200, await C.info(st, who));
+    if (action === 'asycudaReport') return out(200, await AW.report(st, who));   // a broker: "ASYCUDA is down for me too"
     if (action === 'creditStart') { const r = await C.start(st, who); if (r.ticket) await A.log(st, who, 'creditStart', { ticket: r.ticket }); return out(r.ok ? 200 : 402, r); }
     if (action === 'buyCredits') {
       const r = await C.buy(st, who, body || {});

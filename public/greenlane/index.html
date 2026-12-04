@@ -16,6 +16,7 @@ header nav button.on{background:#fff;color:var(--g)}
 @media(max-width:1000px){header{gap:8px;padding:10px 12px}header>.muted{display:none}header nav{gap:4px;align-items:center}header nav button{padding:5px 8px;font-size:13px}#whoBox{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:4px!important}}
 @media(max-width:620px){#whoBox{display:none}header nav{flex-wrap:wrap;justify-content:flex-end}}
 main{max-width:1100px;margin:0 auto;padding:14px}
+#awBar{position:sticky;top:var(--hh,48px);z-index:10;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;background:#fff4e5;border-bottom:1px solid #f3c27a;color:#6b3d00;font-size:13px;padding:8px 14px;text-align:center}#awBar.hide{display:none}#awBar .btn{background:#fff}
 #creditBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#eef7f2;border-bottom:1px solid #cfe5d9;color:#1f3d30;font-size:13px;padding:7px 14px;text-align:center}#creditBar.hide{display:none}#creditBar.low{background:#fff7d6;border-color:#f0d77a;color:#4a3800}
 .buyq{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.buyq button.on{background:var(--g);color:#fff;border-color:var(--g)}.buyq input{width:84px}
 #sqCard{min-height:90px;margin-top:10px}.buytot{font-size:15px;margin:10px 0 0}.buytot b{font-size:18px}
@@ -92,6 +93,7 @@ details.more .menu .btn{text-align:left}
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">Broker Assistant</span>
 <nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<div id="awBar" class="hide" role="status"><i aria-hidden="true">&#9888;</i><span id="awTxt"></span><button type="button" class="btn sm sec" id="awSame">Down for me too</button></div>
 <div id="creditBar" class="hide"><span id="creditTxt"></span><button type="button" class="btn sm" id="creditBuy">Buy entries</button></div>
 <div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
 <main>
@@ -565,6 +567,18 @@ async function creditXml() {
   download(`entry-${(S.draft.invoice.number || 'draft').replace(/\W+/g, '-')}${lay === 'unctad' ? '-unctad' : ''}${custOpen() ? '-AMENDED' : ''}.xml`, lay === 'unctad' ? (r.xmlUnctad || r.xml) : r.xml, 'application/xml');
   if (lay !== 'unctad') api('markSent', { id: S.id, draft: S.draft }).then(() => renderCustoms(true)).catch(() => {});
 }
+// ---------- ASYCUDA status: Green Lane's 5-minute watch says whether ASYCUDA answers; a banner while it doesn't
+let AW = null;
+async function awRefresh() {
+  try { const r = await fetch(`${API}?action=asycudaStatus`); if (!r.ok) return; AW = await r.json(); } catch (e) { return; }
+  const el = $('#awBar');
+  if (!AW || AW.status !== 'down') { el.classList.add('hide'); return; }
+  const t = AW.since ? new Date(AW.since).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/St_Vincent' }) : '';
+  $('#awTxt').textContent = `ASYCUDA isn't responding${t ? ' since ' + t : ''}. Your entries are saved here; lodge them when it's back.`;
+  el.classList.remove('hide');
+}
+$('#awSame').onclick = async () => { $('#awSame').disabled = true; try { await api('asycudaReport', {}); $('#awSame').textContent = 'Thanks, noted'; } catch (e) { $('#awSame').disabled = false; } };
+awRefresh(); setInterval(awRefresh, 5 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) awRefresh(); });
 async function trialRefresh() { if (TRIAL) try { trialBar((await api('trial')).trial); } catch (e) {} }
 
 async function login() {

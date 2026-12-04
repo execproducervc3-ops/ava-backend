@@ -58,6 +58,10 @@
 [functions."source-watch"]
   schedule = "0 */3 * * *"
 
+# Green Lane: is ASYCUDA World reachable? (public client file + one knock on its port; no sign-in)
+[functions."asycuda-watch"]
+  schedule = "*/5 * * * *"
+
 [functions."admin-landmarks"]
   timeout = 26
 
