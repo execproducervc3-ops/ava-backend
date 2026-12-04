@@ -12,6 +12,9 @@ header{background:var(--g);color:#fff;padding:12px 16px;display:flex;align-items
 header b{font-size:18px;letter-spacing:-.3px}header .dot{width:12px;height:12px;border-radius:50%;background:#7be3b0;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
 header nav{margin-left:auto;display:flex;gap:6px}header nav button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600}
 header nav button.on{background:#fff;color:var(--g)}
+#whoBox{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1000px){header{gap:8px;padding:10px 12px}header>.muted{display:none}header nav{gap:4px;align-items:center}header nav button{padding:5px 8px;font-size:13px}#whoBox{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:4px!important}}
+@media(max-width:620px){#whoBox{display:none}header nav{flex-wrap:wrap;justify-content:flex-end}}
 main{max-width:1100px;margin:0 auto;padding:14px}
 #trialBar{position:sticky;top:var(--hh,48px);z-index:9;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;background:#fff7d6;border-bottom:1px solid #f0d77a;color:#4a3800;font-size:13px;padding:8px 14px;text-align:center}#trialBar.hide{display:none}#batchBar.hide{display:none!important}#trialBar.full{background:#fde8c8;border-color:#f2b866}#trialBar a{background:#0b6b4c;color:#fff;border-radius:999px;padding:4px 12px;font-weight:700;text-decoration:none;white-space:nowrap}#trialBar b{font-weight:700}
 #sad{position:fixed;left:0;right:0;bottom:0;top:var(--hh,48px);z-index:8;background:#eef3ee;overflow:auto;padding:10px 14px 30px}
@@ -46,6 +49,7 @@ td input{padding:5px 6px}.r{text-align:right}
 .msg{padding:7px 10px;border-radius:8px;margin:5px 0;font-size:14px}.stop{background:var(--redl);color:var(--red)}.check{background:var(--ambl);color:var(--amb)}.ok{background:var(--gl);color:var(--g)}
 .cls{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}.cls .code{font:700 15px ui-monospace,Menlo,monospace}.badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:20px}
 .hi{background:var(--gl);color:var(--g)}.mid{background:var(--ambl);color:var(--amb)}.lo{background:var(--redl);color:var(--red)}.mem{background:#e8eefc;color:#2446a8}
+.doctools{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}.doctools .btn{flex:1 1 auto}@media(min-width:1001px){.doctools .btn{flex:0 0 auto}}
 .muted{color:var(--mut);font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{flex:1}
 .total{font:800 26px/1.1 -apple-system,Inter,sans-serif;color:var(--g)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--g);border-right-color:transparent;border-radius:50%;animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
@@ -104,7 +108,8 @@ details.more .menu .btn{text-align:left}
     <p class="muted">Take photos, or upload the documents themselves: PDF invoices and waybills, scans, or Excel/CSV invoices and packing lists.</p>
     <div class="row"><button class="btn sec" id="phone">Use my phone's camera</button><button class="btn sec" id="snap">Take photo</button><button class="btn sec" id="upl">Upload documents</button>
     <input type="file" id="camera" accept="image/*" capture="environment" multiple class="hide"><input type="file" id="files" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv,.xml,text/xml" multiple class="hide">
-    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="openEntry" title="Open an entry file again: a Green Lane file, or an IM 4 entry file (XML) Green Lane or ASYCUDA made. Choose several to open them all">Open entry file</button><input type="file" id="openFiles" accept=".greenlane,.xml,application/xml,text/xml,application/json" multiple class="hide"><button class="btn sec sm" id="sadNew" title="Type an entry in box by box, laid out like ASYCUDA's declaration">Type it in (ASYCUDA layout)</button><button class="btn sec sm" id="resetEntry" title="Clear this entry's documents and everything read from them, and start it again (a batch entry keeps its waybill details)">Reset entry</button><button class="btn sec sm" id="reset">Start a new entry</button></div>
+    <button class="btn" id="read" disabled>Read documents</button><span id="readState" class="muted"></span></div>
+    <div class="row doctools"><button class="btn sec sm" id="openEntry" title="Open an entry file again: a Green Lane file, or an IM 4 entry file (XML) Green Lane or ASYCUDA made. Choose several to open them all">Open entry file</button><input type="file" id="openFiles" accept=".greenlane,.xml,application/xml,text/xml,application/json" multiple class="hide"><button class="btn sec sm" id="sadNew" title="Type an entry in box by box, laid out like ASYCUDA's declaration">Type it in (ASYCUDA layout)</button><button class="btn sec sm" id="resetEntry" title="Clear this entry's documents and everything read from them, and start it again (a batch entry keeps its waybill details)">Reset entry</button><button class="btn sec sm" id="reset">Start a new entry</button></div>
     <div id="pairBox" style="display:none;margin-top:12px;gap:16px;align-items:center;flex-wrap:wrap;border:1px dashed var(--g);border-radius:12px;padding:12px">
       <img id="pairQr" alt="QR code" width="170" height="170" style="border-radius:8px">
       <div style="flex:1;min-width:220px"><b>Scan with your phone's camera</b><p class="muted" style="margin:4px 0">Photos you take on the phone appear here automatically. The link works for 45 minutes and only for this entry.</p>
@@ -219,7 +224,7 @@ details.more .menu .btn{text-align:left}
 </main>
 <div id="sad" class="hide"><div id="sadBar"><b>Detailed declaration</b><span class="muted" id="sadSub"></span><span class="sp"></span>
   <span id="sadNav"></span><button class="btn sec sm" id="sadAdd">Add item</button><button class="btn sec sm" id="sadDel">Remove item</button><button class="btn sm" id="sadClose">Close</button></div>
-  <div id="sadNarrow" class="msg check hide">The ASYCUDA layout is made for a computer screen. Open Green Lane on a desktop or laptop to use it.</div>
+  <div id="sadNarrow" class="muted hide" style="text-align:center;margin:0 0 6px">Tip: turn your tablet sideways, or zoom in, to see the form larger.</div>
   <div id="sadForm"></div><div id="sadTabs"></div><div id="sadMsgs"></div></div>
 <div id="zoom"><img alt=""></div>
 
@@ -1014,7 +1019,7 @@ function renderSad() {
     bx('2/14', '13/14', 44, 'Add. info / documents produced', `${docs.length ? docs.map(x => `<div class="sub">${esc2(x.code || '')} ${esc2(x.reference || x.ref || '')}</div>`).join('') : '<div class="sub">—</div>'}<div class="sub">Valuation note: ${esc2(a ? a.valuationFormula : '')}</div>`),
     bx('14/22', '13/14', 40, 'AWB / BL / Previous document', inp('manifest.bol_reference', { ph: 'Waybill / B/L number', up: 1 })),
     bx('22/26', '13/14', 43, 'V.M. code', ro('1')),
-    bx('14/18', '14/15', 41, 'Supplementary units', `${inp(`invoice.lines.${i}.quantity`, { num: 1 })}<div class="sub">${esc2(A && A.supUnits ? A.supUnits.code : 'NMB')}</div>`),
+    bx('14/18', '14/15', 41, 'Supplementary units', `${inp(`invoice.lines.${i}.quantity`, { num: 1 })}<div class="sub">${esc2(A && A.supUnits ? A.supUnits.code : 'NMB')}</div>${((A && A.supUnitsList) || []).slice(1).map(u => `<div class="sub"><b>${esc2(u.qty)}</b> ${esc2(u.code === 'AGE' ? 'AGE (years)' : u.code)}</div>`).join('')}`),
     bx('18/22', '14/15', 42, 'Item price', inp(`invoice.lines.${i}.amount`, { num: 1 })),
     bx('22/26', '14/15', 45, 'Adjustment', ro(a && a.priceXCD ? (a.customsValue / a.priceXCD).toFixed(3) : '')),
     bx('2/14', '14/16', 47, 'Calculation of taxes', a ? `<table><tr><th>Type</th><th>Tax base</th><th>Rate</th><th>Amount</th><th>MP</th></tr>${a.taxes.map(x => `<tr><td>${x.type}</td><td>${f2(x.base)}</td><td>${x.rate == null ? '' : x.unit ? x.rate + '/' + x.unit : Number(x.rate).toFixed(3)}</td><td>${f2(x.amount)}</td><td>1</td></tr>`).join('')}<tr><td colspan="3"><b>Total</b></td><td><b>${f2(a.total)}</b></td><td></td></tr></table>` : '<div class="sub">Appears once every item has a commodity code and the exchange rate is set.</div>'),
