@@ -190,7 +190,11 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
 <input type="hidden" name="plan" value="">
 <label class="fl">Your name<input name="name" autocomplete="name" required></label>
 <label class="fl">Company<input name="company" autocomplete="organization"></label>
-<label class="fl">Phone, WhatsApp or email<input name="contact" autocomplete="email" required></label>
+<label class="fl">Email<input name="email" type="email" autocomplete="email" inputmode="email" required></label>
+<div class="two">
+<label class="fl">Phone<input name="phone" type="tel" autocomplete="tel" inputmode="tel" required></label>
+<label class="fl">WhatsApp (optional)<input name="whatsapp" type="tel" inputmode="tel" placeholder="If different from phone"></label>
+</div>
 <div class="two">
 <label class="fl">You are<select name="kind"><option>A customs broker</option><option>A freight forwarder</option><option>An importer or business</option><option>Something else</option></select></label>
 <label class="fl">Entries a month<select name="perMonth"><option>1–10</option><option>10–50</option><option>50–200</option><option>200+</option></select></label>
@@ -241,7 +245,9 @@ footer{text-align:center;font-size:13px;color:var(--mut);padding:0 20px 40px}
   picks.forEach((b, i) => b.addEventListener('keydown', e => { if (!/Arrow(Up|Down|Left|Right)/.test(e.key)) return; e.preventDefault(); const n = picks[(i + (/Up|Left/.test(e.key) ? -1 : 1) + picks.length) % picks.length]; choose(n); n.focus(); }));
   f.onsubmit = async (e) => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f)); msg.style.color = '#b42318';
-    if (!d.name.trim() || !d.contact.trim()) { msg.textContent = 'Add your name and a phone number or email so we can reach you.'; return; }
+    if (!d.name.trim()) { msg.textContent = 'Add your name.'; f.name.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email.trim())) { msg.textContent = 'Add your email address.'; f.email.focus(); return; }
+    if (d.phone.replace(/\D/g, '').length < 7) { msg.textContent = 'Add your phone number.'; f.phone.focus(); return; }
     const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
     try {
       const r = await fetch('/.netlify/functions/greenlane?action=enquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...d, from: 'demo' }) });

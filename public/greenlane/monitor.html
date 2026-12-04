@@ -47,6 +47,14 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <div class="tiles" id="tiles" style="margin-top:10px"></div>
 </section>
 
+<section class="card hide" id="enqCard">
+  <div class="row"><h2 style="margin:0">Enquiries <span class="muted" id="enqCount" style="font-size:14px;font-weight:600"></span></h2><span style="flex:1"></span>
+    <select id="enqShow" aria-label="Show"><option value="open">Not handled yet</option><option value="handled">Handled</option><option value="all">All</option></select></div>
+  <p class="muted" style="margin:6px 0 0">From the "Get an account" form on the Green Lane demo page. Only you see these.</p>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>When</th><th>Name and company</th><th>Contact</th><th>Plan</th><th>They are</th><th>Message</th><th></th></tr></thead><tbody id="enqRows"></tbody></table></div>
+  <div class="row" id="enqPager" style="margin-top:10px;justify-content:space-between"><span class="muted" id="enqInfo"></span><span class="row" style="gap:6px"><button class="btn sec sm" id="enqNewer">Newer</button><button class="btn sec sm" id="enqOlder">Older</button></span></div>
+</section>
+
 <section class="card hide" id="credCard">
   <div class="row"><h2 style="margin:0">Entry credits</h2><span style="flex:1"></span><span class="muted" id="credSq"></span></div>
   <p class="muted" style="margin:6px 0 0">Per entry companies: 1 credit = 1 entry (EC$11). New Per entry companies get 3 welcome credits, once. Add credits here when a company pays by bank transfer.</p>
@@ -193,10 +201,32 @@ async function load() {
     $('#actOrg').innerHTML = '<option value="">All companies</option>' + ORGS.map(o => `<option value="${esc(o.id)}" ${ACTQ.org === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
     $('#actOrg').classList.toggle('hide', WHO.role !== 'owner');
     loadActivity(mon.month, 0);
-    loadCost(mon); loadCredits();
+    loadCost(mon); loadCredits(); loadEnquiries();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
+// enquiries from the demo page (owner only)
+let ENQ = { show: 'open', page: 0 };
+async function loadEnquiries(post) {
+  if (WHO.role !== 'owner') return;
+  try {
+    const r = post ? await api('adminEnquiries', { ...post, show: ENQ.show, page: ENQ.page }) : await api('adminEnquiries', null, `&show=${ENQ.show}&page=${ENQ.page}`);
+    ENQ.page = r.page; $('#enqCard').classList.remove('hide');
+    $('#enqCount').textContent = r.open ? `· ${r.open} not handled` : '';
+    const contact = c => /@/.test(c) ? `<a href="mailto:${esc(c)}?subject=Green%20Lane">${esc(c)}</a>` : /^[+\d][\d\s()-]{5,}$/.test(c) ? `<a href="https://wa.me/${esc(c.replace(/\D/g, '').replace(/^(\d{7})$/, '1784$1').replace(/^(784\d{7})$/, '1$1'))}" target="_blank" rel="noopener">${esc(c)}</a> <span class="muted">(WhatsApp)</span>` : esc(c);
+    $('#enqRows').innerHTML = r.rows.map(e => `<tr${e.handled ? ' class="muted"' : ''}><td>${when(e.at)}</td><td><b>${esc(e.name)}</b>${e.company ? '<br>' + esc(e.company) : ''}</td><td>${[e.email && contact(e.email), e.phone && `${esc(e.phone)} <span class="muted">(phone)</span>`, e.whatsapp && contact(e.whatsapp), e.contact && contact(e.contact)].filter(Boolean).join('<br>')}</td>
+      <td>${esc(e.plan || '—')}</td><td>${esc(e.kind || '')}${e.perMonth ? '<br><span class="muted">' + esc(e.perMonth) + ' a month</span>' : ''}</td><td style="max-width:280px;white-space:pre-wrap">${esc(e.message || '')}</td>
+      <td class="row" style="gap:6px;flex-wrap:nowrap">${e.handled ? `<span class="muted" style="font-size:12px">Handled ${when(e.handled)}</span><button class="btn sec sm" data-enq="${esc(e.id)}" data-h="0">Undo</button>` : `<button class="btn sm" data-enq="${esc(e.id)}" data-h="1">Handled</button>`}<button class="btn sec sm" data-enqdel="${esc(e.id)}" title="Remove (spam)">Remove</button></td></tr>`).join('')
+      || `<tr><td colspan="7" class="muted">${ENQ.show === 'open' ? 'Nothing waiting. New enquiries also come to you on Telegram.' : 'None.'}</td></tr>`;
+    $('#enqInfo').textContent = r.total ? `${r.page * r.pageSize + 1}–${Math.min(r.total, (r.page + 1) * r.pageSize)} of ${r.total}` : '';
+    $('#enqNewer').disabled = r.page === 0; $('#enqOlder').disabled = r.page >= r.pages - 1; $('#enqPager').classList.toggle('hide', r.pages <= 1);
+    document.querySelectorAll('[data-enq]').forEach(b => b.onclick = () => { b.disabled = true; loadEnquiries({ id: b.dataset.enq, handled: b.dataset.h === '1' }); });
+    document.querySelectorAll('[data-enqdel]').forEach(b => b.onclick = () => { if (confirm('Remove this enquiry? It can\'t be brought back.')) { b.disabled = true; loadEnquiries({ id: b.dataset.enqdel, remove: true }); } });
+  } catch (e) { if (post) alert(e.message); }
+}
+$('#enqShow').onchange = () => { ENQ = { show: $('#enqShow').value, page: 0 }; loadEnquiries(); };
+$('#enqNewer').onclick = () => { ENQ.page--; loadEnquiries(); };
+$('#enqOlder').onclick = () => { ENQ.page++; loadEnquiries(); };
 // entry credits for Per entry companies (owner only)
 async function loadCredits(post) {
   if (WHO.role !== 'owner') return;

@@ -149,8 +149,10 @@ async function handle(event) {
       const b = JSON.parse(event.body || '{}');
       if (b.website) return out(200, { ok: true });   // a form-filling robot filled the hidden field
       const s1 = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
-      const e = { name: s1(b.name, 80), company: s1(b.company, 100), contact: s1(b.contact, 120), kind: s1(b.kind, 40), plan: s1(b.plan, 30), perMonth: s1(b.perMonth, 30), message: String(b.message || '').trim().slice(0, 1000), from: s1(b.from, 40) || 'demo', at: new Date().toISOString() };
-      if (!e.name || !e.contact) return out(400, { error: 'Add your name and a phone number or email so we can reach you.' });
+      const e = { name: s1(b.name, 80), company: s1(b.company, 100), email: s1(b.email, 120).toLowerCase(), phone: s1(b.phone, 40), whatsapp: s1(b.whatsapp, 40), kind: s1(b.kind, 40), plan: s1(b.plan, 30), perMonth: s1(b.perMonth, 30), message: String(b.message || '').trim().slice(0, 1000), from: s1(b.from, 40) || 'demo', at: new Date().toISOString() };
+      if (!e.name) return out(400, { error: 'Add your name' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.email)) return out(400, { error: 'Add your email address' });
+      if (e.phone.replace(/\D/g, '').length < 7) return out(400, { error: 'Add your phone number' });
       const st0 = gl.store(getStore);
       const ip = s1((event.headers || {})['x-nf-client-connection-ip'] || (event.headers || {})['x-forwarded-for'] || 'x', 60).split(',')[0];
       const rk = 'enq-rl/' + require('crypto').createHash('sha256').update(ip).digest('hex').slice(0, 24);
@@ -165,7 +167,7 @@ async function handle(event) {
         if (token) {
           const W = require('./watch-core'), ws = W.blobStore(getStore), tg = W.telegram(token);
           const admins = (await Promise.all((await ws.list('user/')).map(async k => ({ id: k.slice(5), u: await ws.get(k) })))).filter(x => x.u && x.u.role === 'admin');
-          const msg = `🟢 <b>Green Lane enquiry</b>${e.plan ? ' · ' + W.esc(e.plan) : ''}\n<b>${W.esc(e.name)}</b>${e.company ? ' · ' + W.esc(e.company) : ''}\n${W.esc(e.contact)}${e.kind ? '\n' + W.esc(e.kind) : ''}${e.perMonth ? ' · about ' + W.esc(e.perMonth) + ' entries a month' : ''}${e.message ? '\n\n' + W.esc(e.message) : ''}`;
+          const msg = `🟢 <b>Green Lane enquiry</b>${e.plan ? ' · ' + W.esc(e.plan) : ''}\n<b>${W.esc(e.name)}</b>${e.company ? ' · ' + W.esc(e.company) : ''}\n📧 ${W.esc(e.email)}\n📞 ${W.esc(e.phone)}${e.whatsapp ? '\nWhatsApp ' + W.esc(e.whatsapp) : ''}${e.kind ? '\n' + W.esc(e.kind) : ''}${e.perMonth ? ' · about ' + W.esc(e.perMonth) + ' entries a month' : ''}${e.message ? '\n\n' + W.esc(e.message) : ''}`;
           for (const { id } of admins) { const r = await tg.send(id, msg); if (r && r.ok) told = true; }
         }
       } catch (err) { console.log('enquiry telegram', err.message); }
@@ -207,6 +209,11 @@ async function handle(event) {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      else if (action === 'adminEnquiries') {   // the demo page's enquiry form: owner only
+        if (who.role !== 'owner') return out(403, { error: 'Owner only' });
+        if (event.httpMethod === 'POST') { const u = await A.enquiryUpdate(st, who, b); if (u.error) return out(404, u); }
+        r = await A.enquiries(st, { show: q.show || b.show, page: q.page || b.page });
+      }
       else if (action === 'adminActivity') r = await A.activity(st, who, { month: q.month, org: q.org, page: q.page });
       // entry credits: balances for Per entry companies, and adding credits for a bank transfer (owner only)
       else if (action === 'adminCredits') {

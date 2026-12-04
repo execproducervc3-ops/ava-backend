@@ -283,6 +283,21 @@ async function deleteOrg(st, who, { id }) {
 }
 
 // Usage for a month: counts per company from the log keys; the latest events with their details.
+// Enquiries from the public demo page's form (owner only): newest first, a page at a time
+async function enquiries(st, { show, page } = {}) {
+  const keys = (await st.list('enquiry/')).sort().reverse();
+  const all = (await Promise.all(keys.map(async (k) => ({ id: k.slice(8), ...((await st.get(k)) || {}) })))).filter((e) => e.at);
+  const open = all.filter((e) => !e.handled).length;
+  const list = show === 'all' ? all : show === 'handled' ? all.filter((e) => e.handled) : all.filter((e) => !e.handled);
+  const pages = Math.max(1, Math.ceil(list.length / ACTIVITY_PAGE)), p = Math.min(Math.max(0, Math.trunc(Number(page) || 0)), pages - 1);
+  return { show: show || 'open', open, total: list.length, page: p, pages, pageSize: ACTIVITY_PAGE, rows: list.slice(p * ACTIVITY_PAGE, (p + 1) * ACTIVITY_PAGE) };
+}
+async function enquiryUpdate(st, who, { id, handled, remove }) {
+  const k = 'enquiry/' + String(id || '').replace(/[^a-zA-Z0-9-]/g, ''); const e = await st.get(k); if (!e) return { error: 'No such enquiry' };
+  if (remove) { await st.del(k); return { ok: true, removed: true }; }
+  if (handled) { e.handled = new Date().toISOString(); e.handledBy = who.name || who.email; } else { delete e.handled; delete e.handledBy; }
+  await st.set(k, e); return { ok: true };
+}
 // Recent activity, a page at a time (newest first), for one company or all; a company admin sees only their own
 const ACTIVITY_PAGE = 15;
 async function activity(st, who, { month, org, page } = {}) {
@@ -316,4 +331,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
