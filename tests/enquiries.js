@@ -34,5 +34,24 @@ const call = async (action, body, q = {}, h = { 'x-gl-pass': 'owner-test' }) => 
   let t = (await call('signin', { email: 'a@some.test', password: u.tempPassword }, {}, {})).token; await call('password', { old: u.tempPassword, new: 'some-co-password-1' }, {}, { 'x-gl-session': t });
   t = (await call('signin', { email: 'a@some.test', password: 'some-co-password-1' }, {}, {})).token;
   ok('a company admin cannot see enquiries', (await call('adminEnquiries', null, {}, { 'x-gl-session': t })).status === 403);
+  // ---- turning an enquiry into an account
+  const C = require('../netlify/functions/greenlane-credits.js');
+  let list = (await call('adminEnquiries', null)).rows, e1 = list.find(e => e.plan === 'Single entries');
+  let su = await call('adminEnquirySetup', { id: e1.id, orgName: 'Setup Brokers', plan: 'per-entry', name: e1.name, email: e1.email });
+  ok('Set up account: company, Company admin login, temporary password', su.status === 200 && su.org.id === 'setup-brokers' && su.org.plan === 'per-entry' && su.user.role === 'admin' && su.user.email === e1.email && su.tempPassword, JSON.stringify(su));
+  ok('the new Per entry company has its 3 welcome credits', (await C.balance(st, 'setup-brokers')).balance === 3);
+  const after = (await call('adminEnquiries', null, { show: 'all' })).rows.find(e => e.id === e1.id);
+  ok('the enquiry is marked handled, with the company it became', after.handled && after.setup && after.setup.org === 'setup-brokers');
+  const login = await call('signin', { email: e1.email, password: su.tempPassword }, {}, {});
+  ok('they can sign in with the temporary password (and must change it)', login.status === 200 && login.token && login.user && login.user.mustChange, JSON.stringify(login).slice(0, 200));
+  const e2 = list.find(e => e.id !== e1.id);
+  let dup = await call('adminEnquirySetup', { id: e2.id, orgName: 'Another Co', plan: 'trial', name: 'X', email: e1.email });
+  ok('an email that already has a login: refused, says where', dup.status === 409 && dup.userExists && /Setup Brokers/.test(dup.error), JSON.stringify(dup));
+  dup = await call('adminEnquirySetup', { id: e2.id, orgName: 'setup brokers', plan: 'trial', name: e2.name, email: e2.email });
+  ok('a company name that already exists: refused, says which', dup.status === 409 && dup.orgExists && dup.org.id === 'setup-brokers', JSON.stringify(dup));
+  su = await call('adminEnquirySetup', { id: e2.id, existingOrg: 'setup-brokers', name: e2.name, email: e2.email });
+  ok('…or the person is added to that company instead', su.status === 200 && su.org.id === 'setup-brokers' && su.user.org === 'setup-brokers', JSON.stringify(su));
+  ok('no second welcome credits for the same company', (await C.balance(st, 'setup-brokers')).balance === 3);
+  ok('a company admin cannot set up accounts', (await call('adminEnquirySetup', { id: e2.id, orgName: 'Z', email: 'z@z.test' }, {}, { 'x-gl-session': t })).status === 403);
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL crashed', e.stack); process.exit(1); });

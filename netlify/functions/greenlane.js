@@ -209,6 +209,11 @@ async function handle(event) {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      else if (action === 'adminEnquirySetup') {   // owner: an enquiry becomes a company and its admin login
+        const s = await A.enquirySetup(st, who, b); const { status, ...rest } = s;
+        if (s.ok) await A.log(st, who, 'admin', { what: 'OrgCreate', target: s.org.id, from: 'enquiry' });
+        return out(status, rest);
+      }
       else if (action === 'adminEnquiries') {   // the demo page's enquiry form: owner only
         if (who.role !== 'owner') return out(403, { error: 'Owner only' });
         if (event.httpMethod === 'POST') { const u = await A.enquiryUpdate(st, who, b); if (u.error) return out(404, u); }
