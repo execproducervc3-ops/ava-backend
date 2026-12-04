@@ -581,7 +581,9 @@ function checks(d) {
       const cc = num(l.engine_cc);
       if (cc !== null && VH.cc && (cc < VH.cc[0] || cc > VH.cc[1])) add('stop', `Line ${i + 1}: a ${cc}cc engine doesn't fit ${it.code} (${VH.label}). Choose the line for its engine size`, { go: 'line' + i, ack: 'The tariff line is right' });
       if (VH.fuel && l.fuel && !new RegExp(VH.fuel.replace('-', '.?'), 'i').test(l.fuel)) add('check', `Line ${i + 1}: the invoice says ${l.fuel}, but ${it.code} is for ${VH.fuel} vehicles`, { go: 'line' + i, ack: 'The tariff line is right' });
-      add('check', `Line ${i + 1}: in ASYCUDA, enter the vehicle's details (chassis/VIN, engine number, make, model, year, colour) as the declaration asks, and attach the valuation-approved bill of sight. ASYCUDA works out its own surcharge from them`, { id: 'veh' + i, ack: 'Will be entered' });
+      { const V = l.vehicle || {}, miss = [['chassis or VIN', V.chassis || V.vin], ['engine number', V.engineNo], ['make', V.make], ['model', V.model], ['colour', V.colour]].filter(x => !x[1]).map(x => x[0]);
+        if (miss.length) add('check', `Line ${i + 1}: in ASYCUDA, add the vehicle's ${miss.join(', ')} on its vehicle page, and attach the valuation-approved bill of sight. ASYCUDA works out its own surcharge from them`, { id: 'veh' + i, ack: 'Will be entered' });
+        else add('ok', `Line ${i + 1}: vehicle details go in the file (${[V.make, V.model, num(l.year)].filter(Boolean).join(' ')}, chassis ${V.chassis || V.vin}); attach the valuation-approved bill of sight in ASYCUDA`); }
     }
     // weight against the goods: a value per kg or weight per piece far from what such goods come to suggests the wrong tariff line, or a wrong quantity, weight or value
     if (T) { const kg = num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null);
@@ -748,7 +750,7 @@ function toEntry(d, costs) {
       // a motor vehicle: the rates Customs' vehicle calculator applies, and its age for the surcharge
       const VH = VEH.vehicle(it.code), pref = (d.acks || {})['pref' + i];
       return {
-        ...(VH ? { vehicle: { code: it.code, age: VEH.ageOf(l.year, d.entryDate) } } : {}),
+        ...(VH ? { vehicle: { code: it.code, age: VEH.ageOf(l.year, d.entryDate), year: num(l.year) || undefined, cc: num(l.engine_cc) || undefined, fuel: l.fuel || undefined, ...(l.vehicle || {}) } } : {}),
         ...(TV_LICENCE[it.code] && num(l.quantity) > 0 ? { tvLicence: { rate: TV_LICENCE[it.code], qty: num(l.quantity) } } : {}),
         documents: i === 0 ? attachedDocs(d) : undefined,
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
@@ -757,6 +759,8 @@ function toEntry(d, costs) {
         packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'), kindName: (() => { const k = (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'); return (codes().packages || {})[k] || t.packaging || undefined; })(), marks: String((d.manifest || {}).marks || '').trim().slice(0, 40) || 'AS ADDR.' },
         ...(() => { const p = packInfo(l), bev = T.dbl || T.exciseKind === 'per'; const nmb = bev && p.containers !== null ? p.containers : (num(l.quantity) || 0);
           const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : MEASURED[u] ? measure(l, u) : u === 'KGM' ? (W[i].net || null) : null }));
+          // a vehicle's second unit is its age in years, as on real SVG entries (AGE, rank 2)
+          if (VH && VEH.ageOf(l.year, d.entryDate) != null && !list.some(u => u.code === 'AGE')) list.splice(1, 0, { code: 'AGE', qty: VEH.ageOf(l.year, d.entryDate) });
           return { supUnits: list[0], supUnitsList: list,
             exciseSpecific: T.exciseKind === 'per' && T.exciseUnit === 'LTR' && p.litres !== null ? { rate: T.excise, qty: p.litres, unit: 'LTR' } : undefined,
             bottleLevy: T.dbl && p.containers !== null ? { rate: T.dbl, qty: p.containers } : undefined }; })(),

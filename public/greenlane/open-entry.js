@@ -142,7 +142,17 @@
     if (pk) d.manifest.packages = pk; if (pkCode) d.manifest.package_code = pkCode;
     const totW = num(R, 'Valuation/Weight/Gross_weight', 'Valuation/Total/Total_weight');
     if (totW || grossAny) d.transport.gross_kg = r2(totW || gross);
-    if (kids(R, 'Vehicle_List').some(v => v.kids.length)) notes.push(['check', 'The file lists vehicle details: check the year, engine size and fuel on the vehicle lines']);
+    // vehicle details (ASYCUDA's Vehicle_List, one per vehicle line, by item number): year, engine size, fuel and the rest come back
+    const VL = (at(R, 'Vehicle_List') || { kids: [] }).kids.filter(v => v.tag === 'Vehicle');
+    VL.forEach((v, k) => {
+      const n = (num(v, 'Item_number') || (k + 1)) - 1, l = d.invoice.lines[n]; if (!l) return;
+      const fuel = { G: 'gasoline', D: 'diesel', H: 'hybrid', E: 'electric' }[txt(v, 'Fuel_code').toUpperCase()] || txt(v, 'Fuel_name').toLowerCase() || undefined;
+      const yr = num(v, 'Manufacture_year'), cc = num(v, 'Engine_displacement');
+      if (yr) l.year = yr; if (cc) l.engine_cc = cc; if (fuel) l.fuel = fuel;
+      l.vehicle = { chassis: txt(v, 'Chassis_number') || undefined, vin: txt(v, 'Vin_number') || undefined, engineNo: txt(v, 'Engine_number') || undefined, make: txt(v, 'Make_name', 'Make_code') || undefined, model: txt(v, 'Model_name', 'Model_code') || undefined,
+        colour: txt(v, 'Color') || undefined, used: txt(v, 'Used_flag') === 'true', seats: num(v, 'Seating_capacity') || undefined, doors: num(v, 'Doors_number') || undefined, odometer: num(v, 'Odometer_reading') || undefined,
+        steering: txt(v, 'Seating_position_code') || undefined, fuelCode: txt(v, 'Fuel_code') || undefined, fuelName: txt(v, 'Fuel_name') || undefined, curbKg: num(v, 'Curb_weight') || undefined };
+    });
 
     // ---- what ASYCUDA said about it, to compare with
     const reg = at(R, 'Identification/Registration');

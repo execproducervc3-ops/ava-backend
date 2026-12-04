@@ -272,7 +272,7 @@ function itemA(e, it) {
       S('Extended_customs_procedure', it.cpc || '4000'), S('National_customs_procedure', it.nationalProcedure || '000'),
       G('Quota', [S('QuotaCode')]),
       ...[0, 1, 2].map((r) => G('Supplementary_unit', [N('Supplementary_unit_rank', r + 1), S('Suppplementary_unit_code', su[r]?.code),
-        S('Suppplementary_unit_name', su[r] ? ({ NMB: 'Number', KGM: 'Kilogram', LTR: 'Litre (1 dm3)', MTR: 'Metre', MTK: 'Square metre' }[su[r].code] || su[r].code) : undefined),
+        S('Suppplementary_unit_name', su[r] ? ({ NMB: 'Number', KGM: 'Kilogram', LTR: 'Litre (1 dm3)', MTR: 'Metre', MTK: 'Square metre', AGE: 'Vehicle age (years)' }[su[r].code] || su[r].code) : undefined),
         N('Suppplementary_unit_quantity', su[r]?.qty)])),
       S('Valuation_method_code', it.valuationMethod), S('A.I._code'),
     ]),
@@ -297,12 +297,26 @@ function itemA(e, it) {
   ]);
 }
 
+// The vehicle list at the end of the entry, one <Vehicle> per vehicle line, as real SVG entries carry it
+// (chassis, engine, year, make/model, colour, used, fuel, seats, doors, steering). Empty when there are no vehicles.
+function vehicleListA(e) {
+  const V = e.items.map((it, i) => ({ v: it.vehicle, n: i + 1 })).filter(x => x.v);
+  if (!V.length) return { tag: 'Vehicle_List', empty: true };
+  const fuelCode = (v) => v.fuelCode || ({ gasoline: 'G', petrol: 'G', diesel: 'D', hybrid: 'H', electric: 'E' }[String(v.fuel || '').toLowerCase()]);
+  const fuelName = (v) => v.fuelName || ({ G: 'GASOLINE', D: 'DIESEL', H: 'HYBRID', E: 'ELECTRIC' }[fuelCode(v)]);
+  return G('Vehicle_List', V.map(({ v, n }) => G('Vehicle', [N('Item_number', n), S('Vin_number', v.vin), S('Chassis_number', v.chassis), S('Engine_number', v.engineNo),
+    N('Engine_displacement', v.cc), N('Curb_weight', v.curbKg), N('Odometer_reading', v.odometer), N('Manufacture_year', v.year), S('Color', v.colour), S('Used_flag', v.used === false ? 'false' : 'true'),
+    N('Seating_capacity', v.seats), N('Doors_number', v.doors), S('Tyre_size'), S('Make_code', v.make && String(v.make).toUpperCase().slice(0, 17)), S('Make_name', v.make && String(v.make).toUpperCase()),
+    S('Model_code', v.model && String(v.model).toUpperCase().slice(0, 17)), S('Model_name', v.model && String(v.model).toUpperCase()),
+    S('Seating_position_code', v.steering), S('Seating_position_name', { RHD: 'RIGHT HAND DRIVE', LHD: 'LEFT HAND DRIVE' }[v.steering]), S('Fuel_code', fuelCode(v)), S('Fuel_name', fuelName(v)),
+    S('Import_license_number'), S('Concesionary_flag', 'false')])));
+}
 function buildSadXml(entry, layout) {
   const assessed = assessEntry(entry);
   const e = { ...entry, items: assessed.items };
   const c = e.costs || {};
   if ((layout || entry.xmlLayout || 'asycuda') === 'asycuda') {
-    const body = [...generalA(e), ...e.items.map((it) => itemA(e, it)), { tag: 'Vehicle_List', empty: true }];
+    const body = [...generalA(e), ...e.items.map((it) => itemA(e, it)), vehicleListA(e)];
     return { xml: `<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n${renderA({ tag: 'ASYCUDA', children: body })}\n`, assessment: assessed, layout: 'asycuda' };
   }
   const rk = (k) => (c.rate && c.rate[k]) || e.exchangeRate;
