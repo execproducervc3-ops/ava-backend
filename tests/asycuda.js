@@ -47,6 +47,7 @@ const jnlp = port => `<?xml version="1.0" encoding="utf-8"?><jnlp spec="1.0+" co
   // the banner data and broker reports, while down
   let s = await call('asycudaStatus', null, {}, {});
   ok('anyone can read the status (for the banner): down, since 10:05', s.status === 'down' && s.since === at(5) && s.what === 'ASYCUDA', JSON.stringify(s));
+  ok('…and whether the last check reached the website and the ASYCUDA port', s.website === true && s.asycuda === false, JSON.stringify(s));
   await A.createOrg(st, { email: 'owner', name: 'o', org: 'main', role: 'owner' }, { name: 'Report Co', plan: 'monthly' });
   const u = await A.createUser(st, { email: 'owner', name: 'o', org: 'main', role: 'owner' }, { org: 'report-co', email: 'b@report.test', name: 'B', role: 'admin' });
   let t = (await call('signin', { email: 'b@report.test', password: u.tempPassword }, {}, {})).token; await call('password', { old: u.tempPassword, new: 'report-co-password-1' }, {}, { 'x-gl-session': t });

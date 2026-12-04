@@ -106,7 +106,9 @@ const alertText = (ev) => ev.type === 'down'
 // what Green Lane shows: brokers see the status; the owner sees the history
 async function status(st) {
   const s = (await st.get('asycuda/state')) || { status: 'unknown' };
-  return { status: s.status, since: s.since || null, lastCheck: s.lastCheck || null, slow: !!s.slow, what: s.status === 'down' ? s.what : null };
+  const L = s.last || {};   // the last check, without any address: website answered? ASYCUDA port answered? (null = port not found yet)
+  return { status: s.status, since: s.since || null, lastCheck: s.lastCheck || null, slow: !!s.slow, what: s.status === 'down' ? s.what : null,
+    website: L.web ? !!L.web.ok : null, asycuda: L.door ? !!L.door.ok : null };
 }
 async function report(st, who) {
   const s = (await st.get('asycuda/state')) || {};
