@@ -71,10 +71,7 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
 <section class="card">
   <h2>Companies</h2>
   <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
-  <div id="addOrg" class="row hide" style="margin-top:12px">
-    <input id="oName" placeholder="Company name" style="min-width:220px"><select id="oPlan"><option value="trial">Trial</option><option value="per-entry">Per entry (credits)</option><option value="monthly">Monthly plan</option><option value="enterprise">Enterprise (cloud)</option><option value="enterprise-box">Enterprise + Green Lane Box</option></select>
-    <input id="oContact" placeholder="Contact (optional)"><button class="btn" id="oAdd">Add company</button>
-  </div>
+  <div id="addOrg" class="row hide" style="margin-top:12px"><button class="btn" id="oAdd">Add a company</button><span class="muted">Makes the company and its first login together.</span></div>
 </section>
 
 <section class="card">
@@ -216,59 +213,64 @@ async function loadEnquiries(post) {
     const contact = c => /@/.test(c) ? `<a href="mailto:${esc(c)}?subject=Green%20Lane">${esc(c)}</a>` : /^[+\d][\d\s()-]{5,}$/.test(c) ? `<a href="https://wa.me/${esc(c.replace(/\D/g, '').replace(/^(\d{7})$/, '1784$1').replace(/^(784\d{7})$/, '1$1'))}" target="_blank" rel="noopener">${esc(c)}</a> <span class="muted">(WhatsApp)</span>` : esc(c);
     $('#enqRows').innerHTML = r.rows.map(e => `<tr${e.handled ? ' class="muted"' : ''}><td>${when(e.at)}</td><td><b>${esc(e.name)}</b>${e.company ? '<br>' + esc(e.company) : ''}</td><td>${[e.email && contact(e.email), e.phone && `${esc(e.phone)} <span class="muted">(phone)</span>`, e.whatsapp && contact(e.whatsapp), e.contact && contact(e.contact)].filter(Boolean).join('<br>')}</td>
       <td>${esc(e.plan || '—')}</td><td>${esc(e.kind || '')}${e.perMonth ? '<br><span class="muted">' + esc(e.perMonth) + ' a month</span>' : ''}</td><td style="max-width:280px;white-space:pre-wrap">${esc(e.message || '')}</td>
-      <td><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${e.setup ? `<span class="muted" style="font-size:12px">Account set up: <b>${esc(e.setup.orgName)}</b></span>` : e.handled ? `<span class="muted" style="font-size:12px">Handled ${when(e.handled)}</span>` : `<button class="btn sm" data-enqsetup="${esc(e.id)}">Set up account</button>`}${e.handled ? `<button class="btn sec sm" data-enq="${esc(e.id)}" data-h="0">Undo</button>` : `<button class="btn sec sm" data-enq="${esc(e.id)}" data-h="1">Handled</button>`}<button class="btn sec sm" data-enqdel="${esc(e.id)}" title="Remove (spam)">Remove</button></div></td></tr>`).join('')
+      <td><div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-end">${e.setup ? `<span class="muted" style="font-size:12px">Account set up: <b>${esc(e.setup.orgName)}</b></span>` : e.handled ? `<span class="muted" style="font-size:12px">Handled ${when(e.handled)}</span>` : `<button class="btn sm" data-enqsetup="${esc(e.id)}">Set up account</button><button class="btn sec sm" data-enqedit="${esc(e.id)}">Edit first</button>`}${e.handled ? `<button class="btn sec sm" data-enq="${esc(e.id)}" data-h="0">Undo</button>` : `<button class="btn sec sm" data-enq="${esc(e.id)}" data-h="1">Handled</button>`}<button class="btn sec sm" data-enqdel="${esc(e.id)}" title="Remove (spam)">Remove</button></div></td></tr>`).join('')
       || `<tr><td colspan="7" class="muted">${ENQ.show === 'open' ? 'Nothing waiting. New enquiries also come to you on Telegram.' : 'None.'}</td></tr>`;
     $('#enqInfo').textContent = r.total ? `${r.page * r.pageSize + 1}–${Math.min(r.total, (r.page + 1) * r.pageSize)} of ${r.total}` : '';
     $('#enqNewer').disabled = r.page === 0; $('#enqOlder').disabled = r.page >= r.pages - 1; $('#enqPager').classList.toggle('hide', r.pages <= 1);
     document.querySelectorAll('[data-enq]').forEach(b => b.onclick = () => { b.disabled = true; loadEnquiries({ id: b.dataset.enq, handled: b.dataset.h === '1' }); });
     document.querySelectorAll('[data-enqsetup]').forEach(b => b.onclick = () => setupAccount(r.rows.find(e => e.id === b.dataset.enqsetup)));
+    document.querySelectorAll('[data-enqedit]').forEach(b => b.onclick = () => { const e = r.rows.find(x => x.id === b.dataset.enqedit); if (e) accountForm(fromEnq(e), e.id); });
     document.querySelectorAll('[data-enqdel]').forEach(b => b.onclick = () => { if (confirm('Remove this enquiry? It can\'t be brought back.')) { b.disabled = true; loadEnquiries({ id: b.dataset.enqdel, remove: true }); } });
   } catch (e) { if (post) alert(e.message); }
 }
-// An enquiry becomes a company and its Company admin login, filled in from what they sent
+// Setting up an account: one short form (company, plan, contact's name and email) makes the company and its
+// Company admin login together, then shows the temporary password and a welcome message to send.
 const PLAN_FROM_ENQ = { 'Single entries': 'per-entry', 'Enterprise': 'enterprise' };
-function setupAccount(e) {
-  if (!e) return;
-  const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
-  const plan = PLAN_FROM_ENQ[e.plan] || 'trial';
-  box.innerHTML = `<div class="card" style="max-width:520px;width:100%;margin:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)">
-    <h2 style="margin-top:0">Set up an account</h2><div id="suForm">
-    <p class="muted" style="margin-top:0">From ${esc(e.name)}'s enquiry. Check the details, then Create.</p>
-    <label class="muted" style="display:block;margin-top:8px">Company<br><input id="suOrg" style="width:100%" value="${esc(e.company || e.name || '')}"></label>
-    <label class="muted" style="display:block;margin-top:8px">Plan<br><select id="suPlan" style="width:100%">${PLANS.map(([v, n]) => `<option value="${v}" ${v === plan ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    <label class="muted" style="display:block;margin-top:8px">Their name<br><input id="suName" style="width:100%" value="${esc(e.name || '')}"></label>
-    <label class="muted" style="display:block;margin-top:8px">Their email (their username)<br><input id="suEmail" type="email" style="width:100%" value="${esc(e.email || (/@/.test(e.contact || '') ? e.contact : ''))}"></label>
-    <p class="small muted" style="margin:8px 0 0">They're set up as Company admin, so they can add their own brokers.</p>
-    <div id="suMsg" style="margin-top:10px;color:var(--red)"></div>
-    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="suNo">Cancel</button><button class="btn sec hide" id="suAdd">Add to that company</button><button class="btn" id="suGo">Create</button></div></div>
-    <div id="suDone" class="hide"></div></div>`;
-  document.body.appendChild(box);
-  const q = s => box.querySelector(s), close = () => { box.remove(); load(); };
+function modal(html) { const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+  box.innerHTML = `<div class="card" style="max-width:520px;width:100%;margin:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)">${html}</div>`; document.body.appendChild(box); return box; }
+function accountDone(box, r, name) {
+  const first = String(name || r.user.name || '').trim().split(/\s+/)[0] || 'there';
+  const msg = `Hi ${first}, your Green Lane account is ready.\n\nSign in: ${location.origin}/greenlane/\nEmail: ${r.user.email}\nTemporary password: ${r.tempPassword}\n\nYou'll choose your own password the first time you sign in.${r.org.plan === 'per-entry' ? '\nYour account comes with 3 free entries to get started.' : ''}`;
+  box.firstElementChild.innerHTML = `<h2 style="margin-top:0">Account ready</h2><p style="margin-top:0"><b>${esc(r.org.name)}</b> is set up, with <b>${esc(r.user.email)}</b> as its admin.</p>
+    <p>Temporary password: <code style="font-size:16px">${esc(r.tempPassword)}</code> <span class="muted">(shown once)</span></p>
+    <p class="muted" style="margin-bottom:4px">Welcome message to send them by WhatsApp or email:</p><textarea readonly rows="8" style="width:100%">${esc(msg)}</textarea>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="suCopy">Copy welcome message</button><button class="btn" id="suClose">Done</button></div>`;
+  box.querySelector('#suCopy').onclick = async () => { try { await navigator.clipboard.writeText(msg); box.querySelector('#suCopy').textContent = 'Copied'; } catch (x) { box.querySelector('textarea').select(); } };
+  box.querySelector('#suClose').onclick = () => { box.remove(); load(); };
+}
+// the form: empty for "Add a company", filled in from an enquiry for "Edit first"
+function accountForm(pre = {}, enqId = null, why = '') {
+  const box = modal(`<h2 style="margin-top:0">${enqId ? 'Set up an account' : 'Add a company'}</h2>
+    ${enqId ? `<p class="muted" style="margin-top:0">From ${esc(pre.name || '')}'s enquiry.</p>` : ''}
+    <label class="muted" style="display:block;margin-top:8px">Company name<br><input id="suOrg" style="width:100%" value="${esc(pre.org || '')}"></label>
+    <label class="muted" style="display:block;margin-top:8px">Plan<br><select id="suPlan" style="width:100%">${PLANS.map(([v, n]) => `<option value="${v}" ${v === (pre.plan || 'trial') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="muted" style="display:block;margin-top:8px">Contact's name<br><input id="suName" style="width:100%" value="${esc(pre.name || '')}"></label>
+    <label class="muted" style="display:block;margin-top:8px">Contact's email (their username)<br><input id="suEmail" type="email" style="width:100%" value="${esc(pre.email || '')}"></label>
+    <p class="small muted" style="margin:8px 0 0">They get a login straight away, as the company's admin. More people can be added under People.</p>
+    <div id="suMsg" style="margin-top:10px;color:var(--red)">${esc(why)}</div>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="suNo">Cancel</button><button class="btn sec hide" id="suAdd"></button><button class="btn" id="suGo">Create</button></div>`);
+  const q = x => box.querySelector(x); let existing = null;
   q('#suNo').onclick = () => box.remove();
-  let existing = null;
   const go = async () => {
     q('#suGo').disabled = q('#suAdd').disabled = true; q('#suMsg').textContent = '';
-    try {
-      const r = await api('adminEnquirySetup', { id: e.id, orgName: q('#suOrg').value, plan: q('#suPlan').value, name: q('#suName').value, email: q('#suEmail').value, existingOrg: existing || undefined });
-      const first = (q('#suName').value || e.name || '').trim().split(/\s+/)[0];
-      const msg = `Hi ${first}, your Green Lane account is ready.\n\nSign in: ${location.origin}/greenlane/\nEmail: ${r.user.email}\nTemporary password: ${r.tempPassword}\n\nYou'll choose your own password the first time you sign in.${r.org.plan === 'per-entry' ? '\nYour account comes with 3 free entries to get started.' : ''}`;
-      q('#suForm').classList.add('hide'); q('#suDone').classList.remove('hide');
-      q('#suDone').innerHTML = `<p style="margin-top:0"><b>${esc(r.org.name)}</b> is set up, with <b>${esc(r.user.email)}</b> as Company admin. The enquiry is marked handled.</p>
-        <p>Temporary password: <code style="font-size:16px">${esc(r.tempPassword)}</code> <span class="muted">(shown once)</span></p>
-        <p class="muted" style="margin-bottom:4px">Welcome message to send them by WhatsApp or email:</p><textarea readonly rows="8" style="width:100%">${esc(msg)}</textarea>
-        <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="suCopy">Copy welcome message</button><button class="btn" id="suClose">Done</button></div>`;
-      q('#suCopy').onclick = async () => { try { await navigator.clipboard.writeText(msg); q('#suCopy').textContent = 'Copied'; } catch (x) { q('#suDone textarea').select(); } };
-      q('#suClose').onclick = close;
-    } catch (x) {
-      q('#suGo').disabled = q('#suAdd').disabled = false;
-      q('#suMsg').textContent = x.message;
-      // a company with that name already exists: offer to add this person to it
-      const m = /A company called (.+) already exists/.exec(x.message);
+    try { const r = await api('adminAccountSetup', { id: enqId || undefined, orgName: q('#suOrg').value, plan: q('#suPlan').value, name: q('#suName').value, email: q('#suEmail').value, existingOrg: existing || undefined }); accountDone(box, r, q('#suName').value); }
+    catch (x) {
+      q('#suGo').disabled = q('#suAdd').disabled = false; q('#suMsg').textContent = x.message;
+      const m = /A company called (.+) already exists/.exec(x.message);   // offer to add this person to it instead
       if (m) { existing = (ORGS.find(o => o.name === m[1]) || {}).id || q('#suOrg').value; q('#suAdd').classList.remove('hide'); q('#suAdd').textContent = `Add to ${m[1]}`; q('#suMsg').textContent = x.message + ' Add this person to it, or change the company name.'; }
     }
   };
   q('#suGo').onclick = () => { existing = null; go(); };
   q('#suAdd').onclick = () => go();
+  setTimeout(() => q(pre.org ? '#suGo' : '#suOrg').focus(), 0);
+}
+// from an enquiry: one click, using what they sent; anything that needs a decision opens the form
+const fromEnq = e => ({ org: e.company || e.name || '', plan: PLAN_FROM_ENQ[e.plan] || 'trial', name: e.name || '', email: e.email || (/@/.test(e.contact || '') ? e.contact : '') });
+async function setupAccount(e) {
+  if (!e) return; const pre = fromEnq(e);
+  if (!confirm(`Set up ${pre.org} on ${(PLANS.find(p => p[0] === pre.plan) || [, pre.plan])[1]}, with ${pre.email} as its admin?`)) return;
+  try { const r = await api('adminAccountSetup', { id: e.id }); const box = modal(''); accountDone(box, r, pre.name); }
+  catch (x) { accountForm(pre, e.id, x.message); }
 }
 $('#enqShow').onchange = () => { ENQ = { show: $('#enqShow').value, page: 0 }; loadEnquiries(); };
 $('#enqNewer').onclick = () => { ENQ.page--; loadEnquiries(); };
@@ -347,10 +349,7 @@ $('#uAdd').onclick = async () => {
   try { const r = await api('adminUserCreate', { org: $('#uOrg').value, name: $('#uName').value, email: $('#uEmail').value, role: $('#uRole').value }); EXTRA.users.push({ ...r.user, active: true, mustChange: true, lastLogin: null }); showTemp(r.user.email, r.tempPassword); $('#uName').value = $('#uEmail').value = ''; load(); }
   catch (e) { alert(e.message); }
 };
-$('#oAdd').onclick = async () => {
-  try { const r = await api('adminOrgCreate', { name: $('#oName').value, plan: $('#oPlan').value, contact: $('#oContact').value }); EXTRA.orgs.push(r.org); $('#oName').value = $('#oContact').value = ''; load(); }
-  catch (e) { alert(e.message); }
-};
+$('#oAdd').onclick = () => accountForm();
 $('#uFilter').onchange = load; $('#reload').onclick = load; $('#month').onchange = load;
 (async () => {
   $('#month').value = new Date().toISOString().slice(0, 7);

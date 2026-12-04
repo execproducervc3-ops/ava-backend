@@ -298,11 +298,14 @@ async function enquiryUpdate(st, who, { id, handled, remove }) {
   if (handled) { e.handled = new Date().toISOString(); e.handledBy = who.name || who.email; } else { delete e.handled; delete e.handledBy; }
   await st.set(k, e); return { ok: true };
 }
-// Turning an enquiry into an account: the company (or an existing one), a Company admin login, the enquiry marked handled
-async function enquirySetup(st, who, { id, orgName, plan, existingOrg, name, email }) {
+// Setting up an account in one step: the company (or an existing one) and its Company admin login.
+// From an enquiry (id given) the details default to what they sent, and the enquiry is marked handled.
+async function setupAccount(st, who, { id, orgName, plan, existingOrg, name, email, phone }) {
   if (who.role !== 'owner') return { status: 403, error: 'Owner only' };
-  const k = 'enquiry/' + String(id || '').replace(/[^a-zA-Z0-9-]/g, ''); const e = await st.get(k); if (!e) return { status: 404, error: 'No such enquiry' };
-  email = norm(email || e.email || '');
+  let k = null, e = {};
+  if (id) { k = 'enquiry/' + String(id).replace(/[^a-zA-Z0-9-]/g, ''); e = await st.get(k); if (!e) return { status: 404, error: 'No such enquiry' }; }
+  if (!plan && e.plan) plan = { 'Single entries': 'per-entry', 'Enterprise': 'enterprise' }[e.plan];
+  email = norm(email || e.email || (/@/.test(e.contact || '') ? e.contact : '') || '');
   if (!validEmail(email)) return { status: 400, error: 'Enter a valid email address' };
   const had = await st.get('auth/user/' + email);
   if (had) { const o = await st.get('auth/org/' + had.org); return { status: 409, userExists: true, error: `${email} already has a login, at ${o ? o.name : had.org}.`, org: { id: had.org, name: o ? o.name : had.org } }; }
@@ -312,13 +315,12 @@ async function enquirySetup(st, who, { id, orgName, plan, existingOrg, name, ema
     const nm = String(orgName || e.company || e.name || '').trim(); if (!nm) return { status: 400, error: 'Give the company a name' };
     const same = await st.get('auth/org/' + slug(nm));
     if (same) return { status: 409, orgExists: true, error: `A company called ${same.name} already exists.`, org: { id: same.id, name: same.name } };
-    const c = await createOrg(st, who, { name: nm, plan: plan || 'trial', contact: [email, e.phone].filter(Boolean).join(' · ') });
+    const c = await createOrg(st, who, { name: nm, plan: plan || 'trial', contact: [email, phone || e.phone].filter(Boolean).join(' · ') });
     if (c.error) return { status: 400, error: c.error }; org = c.org;
   }
   const u = await createUser(st, who, { org: org.id, email, name: String(name || e.name || '').trim() || email, role: 'admin' });
   if (u.error) return { status: 400, error: u.error };
-  e.handled = new Date().toISOString(); e.handledBy = who.name || who.email; e.setup = { org: org.id, orgName: org.name, email, at: e.handled };
-  await st.set(k, e);
+  if (k) { e.handled = new Date().toISOString(); e.handledBy = who.name || who.email; e.setup = { org: org.id, orgName: org.name, email, at: e.handled }; await st.set(k, e); }
   return { status: 200, ok: true, org: { id: org.id, name: org.name, plan: org.plan }, user: u.user, tempPassword: u.tempPassword };
 }
 // Recent activity, a page at a time (newest first), for one company or all; a company admin sees only their own
@@ -354,4 +356,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { enquirySetup, enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { setupAccount, enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };

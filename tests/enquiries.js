@@ -53,5 +53,15 @@ const call = async (action, body, q = {}, h = { 'x-gl-pass': 'owner-test' }) => 
   ok('…or the person is added to that company instead', su.status === 200 && su.org.id === 'setup-brokers' && su.user.org === 'setup-brokers', JSON.stringify(su));
   ok('no second welcome credits for the same company', (await C.balance(st, 'setup-brokers')).balance === 3);
   ok('a company admin cannot set up accounts', (await call('adminEnquirySetup', { id: e2.id, orgName: 'Z', email: 'z@z.test' }, {}, { 'x-gl-session': t })).status === 403);
+  // ---- Add a company (no enquiry): the same one step
+  su = await call('adminAccountSetup', { orgName: 'Walk-in Brokers', plan: 'monthly', name: 'Walk In', email: 'walk@in.test' });
+  ok('Add a company: company and its admin login together', su.status === 200 && su.org.name === 'Walk-in Brokers' && su.org.plan === 'monthly' && su.user.role === 'admin' && su.user.org === su.org.id && su.tempPassword, JSON.stringify(su));
+  ok('Add a company needs a valid email', (await call('adminAccountSetup', { orgName: 'No Email Co', plan: 'trial', name: 'N', email: 'nope' })).status === 400);
+  ok('and a company name', (await call('adminAccountSetup', { orgName: '', plan: 'trial', name: 'N', email: 'n@n.test' })).status === 400);
+  // one click from an enquiry: everything from what they sent
+  await call('enquiry', { name: 'One Click', company: 'Click Co', email: 'one@click.test', phone: '784 400 0000', kind: 'A freight forwarder', plan: 'Enterprise' }, {}, { 'x-nf-client-connection-ip': '10.0.2.1' });
+  const oc = (await call('adminEnquiries', null)).rows.find(e => e.email === 'one@click.test');
+  su = await call('adminAccountSetup', { id: oc.id });
+  ok('one click from an enquiry: company, plan and login from what they sent', su.status === 200 && su.org.name === 'Click Co' && su.org.plan === 'enterprise' && su.user.email === 'one@click.test' && su.user.name === 'One Click', JSON.stringify(su));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL crashed', e.stack); process.exit(1); });
