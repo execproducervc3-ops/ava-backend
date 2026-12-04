@@ -813,7 +813,7 @@ const vehMissing = (l) => { const v = l.vehicle || {}; return ['year', 'chassis'
 const vehSummary = (m) => `Vehicle details ${m ? `<span class="muted">· ${m} still to fill</span>` : '<span class="muted">· complete</span>'}`;
 function vehPanel(it, l, i) {
   if (!l || !isVeh(it.code, l)) return '';
-  const v = l.vehicle || {}, f = (k, lab, val, type = 'text', w = '') => `<div${w}><label>${lab}</label><input data-vh="${i}.${k}" type="${type}" value="${esc2(val ?? '')}"></div>`;
+  const v = l.vehicle || {}, val = l.valuation || {}, f = (k, lab, val, type = 'text', w = '') => `<div${w}><label>${lab}</label><input data-vh="${i}.${k}" type="${type}" value="${esc2(val ?? '')}"></div>`;
   const miss = vehMissing(l);
   return `<details class="veh" ${miss ? 'open' : ''} style="margin-top:8px;border-top:1px dashed #d8e3dc;padding-top:8px"><summary style="cursor:pointer;font-weight:600">${vehSummary(miss)}</summary>
     <div class="grid" style="margin-top:6px">
@@ -825,6 +825,13 @@ function vehPanel(it, l, i) {
     <div><label>Steering</label><select data-vh="${i}.steering">${['', 'RHD', 'LHD'].map(x => `<option ${(v.steering || '') === x ? 'selected' : ''} value="${x}">${x === 'RHD' ? 'Right-hand drive' : x === 'LHD' ? 'Left-hand drive' : '—'}</option>`).join('')}</select></div>
     ${f('seats', 'Seats', v.seats, 'number')}${f('doors', 'Doors', v.doors, 'number')}
     <div><label>Condition</label><select data-vh="${i}.used"><option value="true" ${v.used !== false ? 'selected' : ''}>Used</option><option value="false" ${v.used === false ? 'selected' : ''}>New</option></select></div>
+    </div>
+    <div style="margin-top:10px;border-top:1px dashed #d8e3dc;padding-top:8px"><b>Bill of sight</b> <span class="muted">· valuation and inspection before the entry</span></div>
+    <div class="grid" style="margin-top:6px">
+      <div><label>Customs' answer</label><select data-val="${i}.status">${[['', 'Not submitted yet'], ['waiting', 'Waiting for inspection'], ['approved', 'Approved at the value declared'], ['revalued', 'Revalued by Customs']].map(([k, t]) => `<option value="${k}" ${(val.status || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div><label>Bill of sight reference</label><input data-val="${i}.ref" value="${esc2(val.ref || '')}"></div>
+      ${val.status === 'revalued' ? `<div><label>Customs value of the vehicle, EC$ (before freight and insurance)</label><input data-val="${i}.valueXCD" type="number" step="0.01" value="${esc2(val.valueXCD ?? '')}"></div>` : ''}
+      <div style="display:flex;align-items:flex-end"><button class="btn sec sm" type="button" data-bos="${i}">Print bill of sight</button></div>
     </div></details>`;
 }
 function renderCls() {
@@ -848,6 +855,15 @@ function renderCls() {
         ${it.cpc ? `<div><label>Approval reference</label><input data-lpf="${i}.ref" value="${esc2(it.ref || '')}"></div><div><label>Relief % (if the approval differs from the code)</label><input type="number" data-lpf="${i}.reliefPct" value="${esc2(it.reliefPct ?? '')}"></div><div><label>Taxes relieved (ICD EXC CSC VAT)</label><input data-lpf="${i}.reliefTaxes" value="${esc2(it.reliefTaxes || '')}"></div>` : ''}</div>
         <div id="lpr${i}"></div></div></div>`;
   }).join('');
+  $('#clsOut').querySelectorAll('[data-val]').forEach(el => el.onchange = () => {
+    const [i, k] = el.dataset.val.split('.'), l = S.draft.invoice.lines[+i]; if (!l) return;
+    l.valuation = l.valuation || {};
+    l.valuation[k] = k === 'valueXCD' ? (el.value === '' ? null : Number(el.value)) : el.value.trim() || undefined;
+    if (k === 'status' && el.value && el.value !== 'waiting' && !l.valuation.date) l.valuation.date = new Date().toISOString().slice(0, 10);
+    if (k === 'status') { renderCls(); }
+    refresh();
+  });
+  $('#clsOut').querySelectorAll('[data-bos]').forEach(b => b.onclick = () => printBillOfSight(+b.dataset.bos));
   $('#clsOut').querySelectorAll('[data-vh]').forEach(el => el.onchange = () => {
     const [i, k] = el.dataset.vh.split('.'), l = S.draft.invoice.lines[+i]; if (!l) return;
     const n = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value;
@@ -1115,6 +1131,36 @@ function printPage(title, body, sub) {
     .foot{margin-top:18px;color:#555;font-size:11px}@media print{body{margin:12mm}}</style></head><body>
     <div class="top"><div><div class="co">${esc2(who.orgName || 'Customs broker')}</div><div class="mut">${esc2(who.name && who.name !== 'owner' ? 'Prepared by ' + who.name : '')}</div></div><div class="mut" style="text-align:right">${today}</div></div>
     <h1>${esc2(title)}</h1>${sub ? `<div class="mut" style="margin-bottom:10px">${sub}</div>` : ''}${body}<div class="foot">Prepared with Green Lane.</div></body></html>`;
+}
+// the bill of sight: the broker's own submission to Customs for valuation and physical inspection of a vehicle
+function printBillOfSight(i) {
+  const d = S.draft, l = d.invoice.lines[i] || {}, v = l.vehicle || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {};
+  const A = S.prep && S.prep.assessment && S.prep.assessment.items[i] && S.prep.assessment.items[i].assessment;
+  const rate = Number(d.exchangeRate) || 0, cur = inv.currency || 'USD', f2 = x => (Number(x) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const c = (A && A.costsXCD) || {}, priceX = (Number(l.amount) || 0) * rate, cif = priceX + (c.externalFreight || 0) + (c.internalFreight || 0) + (c.insurance || 0) + (c.otherCost || 0) - (c.deduction || 0);
+  const age = l.year ? new Date().getFullYear() - Number(l.year) : null, it = (d.items || [])[i] || {};
+  const row = (a, b, c2, d2) => `<tr><th>${a}</th><td>${b || '—'}</td>${c2 !== undefined ? `<th>${c2}</th><td>${d2 || '—'}</td>` : '<td colspan="2"></td>'}</tr>`;
+  const body = `<div class="mut" style="margin:-4px 0 10px">To: Customs and Excise Department, Kingstown · submitted for valuation and physical inspection before the entry is lodged</div>
+    <table>${row('Importer', esc2((inv.buyer || {}).name), 'Importer code', esc2(d.consigneeCode || mf.consignee_code))}
+      ${row('Vessel / flight', esc2(t.flight_or_vessel || t.carrier || mf.voyage_or_flight), 'Manifest / B-L', esc2([mf.manifest_ref, mf.bol_reference || t.number].filter(Boolean).join(' · ')))}
+      ${row('Location of goods', esc2(mf.location_code), 'Our reference', esc2((l.valuation || {}).ref))}</table>
+    <h2 style="font-size:14px;margin:12px 0 4px">1. The vehicle</h2>
+    <table>${row('Make and model', esc2([v.make, v.model].filter(Boolean).join(' ')), 'Year', l.year ? `${esc2(l.year)}${age !== null ? ` (${age} years)` : ''}` : '')}
+      ${row('Chassis / frame no.', esc2(v.chassis), 'VIN', esc2(v.vin))}
+      ${row('Engine no.', esc2(v.engineNo), 'Engine size', l.engine_cc ? esc2(l.engine_cc) + ' cc' : '')}
+      ${row('Fuel', esc2(l.fuel ? String(l.fuel)[0].toUpperCase() + String(l.fuel).slice(1) : ''), 'Colour', esc2(v.colour))}
+      ${row('Mileage', v.odometer ? Number(v.odometer).toLocaleString('en-US') + ' km' : '', 'Steering', v.steering === 'RHD' ? 'Right-hand drive' : v.steering === 'LHD' ? 'Left-hand drive' : '')}
+      ${row('Seats / doors', [v.seats, v.doors].filter(x => x != null).join(' / '), 'Condition', v.used === false ? 'New' : 'Used')}
+      ${row('Tariff line', esc2(it.code || ''))}</table>
+    <h2 style="font-size:14px;margin:12px 0 4px">2. Value declared</h2>
+    <table>${row('Seller', esc2([(inv.seller || {}).name, inv.number && 'invoice ' + inv.number].filter(Boolean).join(' · ')), 'Terms', esc2(inv.incoterm))}
+      ${row('Invoice price', `${cur} ${f2(l.amount)} (EC$${f2(priceX)})`, 'Freight', c.externalFreight ? 'EC$' + f2(c.externalFreight) : (/^C(FR|IF|&F)/i.test(inv.incoterm || '') ? 'Included in the price' : '—'))}
+      ${row('Insurance', 'EC$' + f2(c.insurance), 'Rate', `EC$${rate} to ${cur} 1`)}
+      ${row('Value (CIF)', `<b>EC$${f2(cif)}</b>`)}</table>
+    <p class="mut">Documents attached: commercial invoice · ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}${(d.documents || []).some(x => /export/i.test(JSON.stringify(x))) ? ' · export certificate' : ''}</p>
+    <div class="note"><b>Declarant</b><br>I declare the particulars above are true and complete, and the vehicle is available for inspection.
+      <div style="display:flex;gap:24px;margin-top:28px;color:#555"><div style="flex:1;border-top:1px solid #777;padding-top:3px">Signature</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Name</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Date</div></div></div>`;
+  showOverlay('Bill of sight', printPage('Bill of sight: motor vehicle', body), `bill-of-sight-${String(v.chassis || inv.number || 'vehicle').replace(/\W+/g, '-')}.html`);
 }
 const entrySub = () => { const inv = S.draft.invoice || {}, t = S.draft.transport || {}; return esc2([((inv.buyer || {}).name) && 'Importer: ' + inv.buyer.name, inv.number && 'Invoice ' + inv.number + ((inv.seller || {}).name ? ' from ' + inv.seller.name : ''), t.number && 'Waybill ' + t.number].filter(Boolean).join(' · ')); };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text);

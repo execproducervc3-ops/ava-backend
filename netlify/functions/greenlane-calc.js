@@ -29,8 +29,9 @@ function allocateCosts(entry, item) {
   // An item can carry its own XCD cost lines (as ASYCUDA shows them in box 44);
   // otherwise its share of the general costs is worked out here.
   if (item.costsXCD) return COST_KEYS.map((k) => r2(item.costsXCD[k] || 0));
-  const total = entry.invoiceTotal || entry.items.reduce((s, it) => s + it.price, 0);
-  const share = total ? item.price / total : 0;
+  // freight and insurance are shared on the invoice amounts, even where Customs revalued a line (shareBase)
+  const total = entry.shareTotal || entry.invoiceTotal || entry.items.reduce((s, it) => s + (it.shareBase ?? it.price), 0);
+  const share = total ? (item.shareBase ?? item.price) / total : 0;
   const g = entry.costs || {};
   // each cost converted at its own currency's rate (freight in US$, insurance in EC$ ...), else the invoice rate
   return COST_KEYS.map((k) => r2((g[k] || 0) * share * (g.rate && g.rate[k] ? g.rate[k] : entry.exchangeRate)));
@@ -38,7 +39,7 @@ function allocateCosts(entry, item) {
 
 function assessItem(entry, item) {
   const rate = entry.exchangeRate;
-  const priceXCD = r2(item.price * rate);
+  const priceXCD = item.priceXCD != null ? r2(item.priceXCD) : r2(item.price * rate);   // a Customs value in EC$ is kept to the cent
   const [ef, inf, ins, oth, ded] = allocateCosts(entry, item);
   const value = r2(priceXCD + ef + inf + ins + oth - ded);
 

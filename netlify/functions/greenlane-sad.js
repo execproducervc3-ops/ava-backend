@@ -285,7 +285,7 @@ function itemA(e, it) {
       G('Weight_itm', [N('Gross_weight_itm', it.grossKg ?? 0, 2), N('Net_weight_itm', it.netKg ?? 0, 2)]),
       N('Total_cost_itm', r2((k.externalFreight || 0) + (k.internalFreight || 0) + (k.insurance || 0) + (k.otherCost || 0) - (k.deduction || 0)), 2),
       N('Total_CIF_itm', a.customsValue, 2), N('Rate_of_adjustement', it.adjustment ?? 1), N('Statistical_value', a.customsValue, 2),
-      N('Alpha_coeficient_of_apportionment', e.invoiceTotal ? Number((it.price / e.invoiceTotal).toFixed(14)) : undefined),   // full precision, as ASYCUDA writes it
+      N('Alpha_coeficient_of_apportionment', (e.shareTotal || e.invoiceTotal) ? Number(((it.shareBase ?? it.price) / (e.shareTotal || e.invoiceTotal)).toFixed(14)) : undefined),   // full precision, as ASYCUDA writes it
       moneyA('Item_Invoice', it.price, e),
       moneyA('item_external_freight', undefined, e, k.externalFreight || 0, curOf(e.costs, 'externalFreight')),
       moneyA('item_internal_freight', undefined, e, k.internalFreight || 0, curOf(e.costs, 'internalFreight')),

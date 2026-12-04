@@ -581,6 +581,12 @@ function checks(d) {
       const cc = num(l.engine_cc);
       if (cc !== null && VH.cc && (cc < VH.cc[0] || cc > VH.cc[1])) add('stop', `Line ${i + 1}: a ${cc}cc engine doesn't fit ${it.code} (${VH.label}). Choose the line for its engine size`, { go: 'line' + i, ack: 'The tariff line is right' });
       if (VH.fuel && l.fuel && !new RegExp(VH.fuel.replace('-', '.?'), 'i').test(l.fuel)) add('check', `Line ${i + 1}: the invoice says ${l.fuel}, but ${it.code} is for ${VH.fuel} vehicles`, { go: 'line' + i, ack: 'The tariff line is right' });
+      { const v = valuationOf(l), rate = num(d.exchangeRate), f2 = x => Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (v.status === 'approved') add('ok', `Line ${i + 1}: bill of sight${v.ref ? ' ' + v.ref : ''} approved at the value declared`);
+        else if (v.status === 'revalued' && num(v.valueXCD) > 0) add('check', `Line ${i + 1}: Customs revalued the vehicle at EC$${f2(v.valueXCD)} (invoice price EC$${f2((num(l.amount) || 0) * (rate || 0))}). Freight and insurance stay as they were. Where ASYCUDA wants a revalued price is still being confirmed: check the item value before lodging`, { id: 'reval' + i, go: 'line' + i, ack: 'Checked' });
+        else if (v.status === 'revalued') add('stop', `Line ${i + 1}: enter the value Customs gave the vehicle (EC$, before freight and insurance)`, { go: 'line' + i, fix: { path: `invoice.lines.${i}.valuation.valueXCD`, label: 'Customs value of the vehicle, EC$' } });
+        else add('check', `Line ${i + 1}: bill of sight ${v.status === 'waiting' ? 'is waiting for inspection' : 'not submitted yet'}. Print it from Vehicle details, submit it for inspection, then record Customs' answer there before lodging the entry`, { go: 'line' + i });
+        if ((v.status === 'approved' || v.status === 'revalued') && !v.ref) add('check', `Line ${i + 1}: add the bill of sight reference, so it goes on the entry as an attached document (BL01)`, { go: 'line' + i, fix: { path: `invoice.lines.${i}.valuation.ref`, label: 'Bill of sight reference', text: true } }); }
       { const V = l.vehicle || {}, miss = [['chassis or VIN', V.chassis || V.vin], ['engine number', V.engineNo], ['make', V.make], ['model', V.model], ['colour', V.colour]].filter(x => !x[1]).map(x => x[0]);
         if (miss.length) add('check', `Line ${i + 1}: in ASYCUDA, add the vehicle's ${miss.join(', ')} on its vehicle page, and attach the valuation-approved bill of sight. ASYCUDA works out its own surcharge from them`, { id: 'veh' + i, ack: 'Will be entered' });
         else add('ok', `Line ${i + 1}: vehicle details go in the file (${[V.make, V.model, num(l.year)].filter(Boolean).join(' ')}, chassis ${V.chassis || V.vin}); attach the valuation-approved bill of sight in ASYCUDA`); }
@@ -711,12 +717,24 @@ function loadingPlace(d) {
   const best = ranked.length && (ranked.length === 1 || score(ranked[0]) > score(ranked[1]) || (ctry && ranked[0][0].startsWith(ctry))) ? ranked[0] : null;
   return best ? { code: best[0], name: best[1], known: true, from: raw } : null;
 }
+// A motor vehicle goes through a bill of sight (valuation and physical inspection) before its entry. The broker
+// records the result on the line: l.valuation = { status: 'waiting' | 'approved' | 'revalued', ref, valueXCD }.
+// Revalued: Customs' value of the vehicle (EC$, before freight and insurance) replaces its invoice price; freight
+// and insurance stay as they were, shared out on the original invoice amounts. (Provisional: where ASYCUDA wants
+// a revalued price, invoice amount or the item's Market valuer group, is to be confirmed on a revalued entry.)
+const valuationOf = (l) => (l && l.valuation) || {};
+function priceAfterValuation(d, l) {
+  const v = valuationOf(l), rate = num(d.exchangeRate), amt = num(l.amount) || 0;
+  if (v.status === 'revalued' && num(v.valueXCD) > 0 && rate) return r2(num(v.valueXCD) / rate);
+  return amt;
+}
 function attachedDocs(d) {
   const inv = d.invoice || {}, t = d.transport || {}, out = [];
   if ((inv.parts || []).length > 1) for (const p of inv.parts) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(p.number || '').slice(0, 35), date: awDate(p.date || inv.date) });
   else if (inv.number) out.push({ code: 'IV05', name: 'COMMERCIAL INVOICE', reference: String(inv.number).slice(0, 35), date: awDate(inv.date) });
   if (t.number) out.push(t.kind === 'bl' ? { code: 'BL10', name: 'BILL OF LADING COPY', reference: String(t.number).slice(0, 35) } : (t.original ? { code: 'BL06', name: 'AIR WAY BILL', reference: String(t.number).slice(0, 35) } : { code: 'BL07', name: 'AIR WAY BILL COPY', reference: String(t.number).slice(0, 35) }));
   if (t.number) out[out.length - 1].date = awDate(t.date || (d.manifest || {}).arrival_date || inv.date);
+  for (const l of inv.lines || []) { const v = valuationOf(l); if (v.ref && (v.status === 'approved' || v.status === 'revalued')) out.push({ code: 'BL01', name: 'BILL OF SIGHT', reference: String(v.ref).slice(0, 35), date: awDate(v.date || inv.date) }); }
   for (const p of d.permits || []) if (p.number && /animal|livestock|poultry|chick/i.test(`${p.type} ${JSON.stringify(p.goods || [])}`)) out.push({ code: 'PM13', name: 'PERMIT TO IMPORT ANIMALS', reference: String(p.number).slice(0, 35), date: awDate(p.issued) });
   return out;
 }
@@ -750,7 +768,7 @@ function toEntry(d, costs) {
     countries: { trading: inv.seller && inv.seller.country, firstDestination: lastProvenance(d), export: { code: inv.seller && inv.seller.country } },
     transport: { borderMode: air ? '4' : '1', inlandMode: air ? '4' : '1', deliveryTerms: inv.incoterm, container: !!t.container, ...(() => { const m = meansOfTransport(d); return { arrivalIdentity: m.identity, arrivalNationality: m.nationality, borderIdentity: m.identity, borderNationality: m.nationality }; })(),
       locationOfGoods: locCode((d.manifest || {}).location_code) || undefined, ...(() => { const lp = loadingPlace(d); return lp ? { placeOfLoadingCode: lp.code, placeOfLoadingName: lp.name || undefined } : {}; })() },
-    currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
+    currency: inv.currency, exchangeRate: num(d.exchangeRate), invoiceTotal: r2((inv.lines || []).reduce((s, l) => s + priceAfterValuation(d, l), 0)), shareTotal: r2((inv.lines || []).reduce((s, l) => s + (num(l.amount) || 0), 0)),
     costs, billOfLading: (d.manifest || {}).bol_reference || t.number, manifestRef: (d.manifest || {}).manifest_ref || undefined,
     items: (inv.lines || []).map((l, i) => {
       const it = (d.items || [])[i] || {}; const T = line(it.code) || {};
@@ -762,7 +780,7 @@ function toEntry(d, costs) {
         documents: i === 0 ? attachedDocs(d) : undefined,
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
-        price: num(l.amount) || 0, grossKg: W[i].gross, netKg: W[i].net,
+        price: priceAfterValuation(d, l), shareBase: num(l.amount) || 0, priceXCD: valuationOf(l).status === 'revalued' && num(valuationOf(l).valueXCD) > 0 ? num(valuationOf(l).valueXCD) : undefined, grossKg: W[i].gross, netKg: W[i].net,
         packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'), kindName: (() => { const k = (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'); return (codes().packages || {})[k] || t.packaging || undefined; })(), marks: String((d.manifest || {}).marks || '').trim().slice(0, 40) || 'AS ADDR.' },
         ...(() => { const p = packInfo(l), bev = T.dbl || T.exciseKind === 'per'; const nmb = bev && p.containers !== null ? p.containers : (num(l.quantity) || 0);
           const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : MEASURED[u] ? measure(l, u) : u === 'KGM' ? (W[i].net || null) : null }));
