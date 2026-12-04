@@ -583,7 +583,7 @@ function checks(d) {
       if (VH.fuel && l.fuel && !new RegExp(VH.fuel.replace('-', '.?'), 'i').test(l.fuel)) add('check', `Line ${i + 1}: the invoice says ${l.fuel}, but ${it.code} is for ${VH.fuel} vehicles`, { go: 'line' + i, ack: 'The tariff line is right' });
       { const v = valuationOf(l), rate = num(d.exchangeRate), f2 = x => Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         if (v.status === 'approved') add('ok', `Line ${i + 1}: bill of sight${v.ref ? ' ' + v.ref : ''} approved at the value declared`);
-        else if (v.status === 'revalued' && num(v.valueXCD) > 0) add('check', `Line ${i + 1}: Customs revalued the vehicle at EC$${f2(v.valueXCD)} (invoice price EC$${f2((num(l.amount) || 0) * (rate || 0))}). Freight and insurance stay as they were. Where ASYCUDA wants a revalued price is still being confirmed: check the item value before lodging`, { id: 'reval' + i, go: 'line' + i, ack: 'Checked' });
+        else if (v.status === 'revalued' && num(v.valueXCD) > 0) add('ok', `Line ${i + 1}: Customs revalued the vehicle at EC$${f2(v.valueXCD)} (invoice price EC$${f2((num(l.amount) || 0) * (rate || 0))}). The entry uses the approved value; freight and insurance stay as they were`);
         else if (v.status === 'revalued') add('stop', `Line ${i + 1}: enter the value Customs gave the vehicle (EC$, before freight and insurance)`, { go: 'line' + i, fix: { path: `invoice.lines.${i}.valuation.valueXCD`, label: 'Customs value of the vehicle, EC$' } });
         else add('check', `Line ${i + 1}: bill of sight ${v.status === 'waiting' ? 'is waiting for inspection' : 'not submitted yet'}. Print it from Vehicle details, submit it for inspection, then record Customs' answer there before lodging the entry`, { go: 'line' + i });
         if ((v.status === 'approved' || v.status === 'revalued') && !v.ref) add('check', `Line ${i + 1}: add the bill of sight reference, so it goes on the entry as an attached document (BL01)`, { go: 'line' + i, fix: { path: `invoice.lines.${i}.valuation.ref`, label: 'Bill of sight reference', text: true } }); }
@@ -720,8 +720,8 @@ function loadingPlace(d) {
 // A motor vehicle goes through a bill of sight (valuation and physical inspection) before its entry. The broker
 // records the result on the line: l.valuation = { status: 'waiting' | 'approved' | 'revalued', ref, valueXCD }.
 // Revalued: Customs' value of the vehicle (EC$, before freight and insurance) replaces its invoice price; freight
-// and insurance stay as they were, shared out on the original invoice amounts. (Provisional: where ASYCUDA wants
-// a revalued price, invoice amount or the item's Market valuer group, is to be confirmed on a revalued entry.)
+// and insurance stay as they were, shared out on the original invoice amounts. ASYCUDA has no separate revaluation:
+// the broker enters the approved value on the entry itself, and lodges only once valuation has approved (a broker, Dec 2026).
 const valuationOf = (l) => (l && l.valuation) || {};
 function priceAfterValuation(d, l) {
   const v = valuationOf(l), rate = num(d.exchangeRate), amt = num(l.amount) || 0;
