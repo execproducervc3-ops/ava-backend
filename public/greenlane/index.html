@@ -1724,7 +1724,13 @@ async function loadBatches() {
     if ($('#bListPrev')) { $('#bListPrev').onclick = () => { BL.page--; loadBatches(); }; $('#bListNext').onclick = () => { BL.page++; loadBatches(); }; }
     $('#bRows').innerHTML = hit.slice(BL.page * size, BL.page * size + size).map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">${BL.all.length ? 'Nothing matches.' : 'No batches yet.'}</td></tr>`;
     $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } drawBatch(); });
-    $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { if (!await ask('Delete this batch? The entries made from it are kept under Entries.')) return; await api('batchDelete', { id: x.dataset.bdrop }); if (B && B.id === x.dataset.bdrop) B = null; drawBatch(); loadBatches(); });
+    $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { const id = x.dataset.bdrop, row = BL.all.find(r => r.id === id) || {}, n = row.started || 0;
+      if (!await ask(n ? `Delete this batch and the ${n} entr${n === 1 ? 'y' : 'ies'} made from it? This can't be undone.` : 'Delete this batch? This can\'t be undone.', 'Delete')) return;
+      const r = await api('batchDelete', { id }); if (B && B.id === id) B = null;
+      // an entry from this batch that's open on screen is no longer saved anywhere: a later save keeps it as a new entry
+      if (S.batch && S.batch.id === id) { S.batch = null; S.id = null; }
+      drawBatch(); loadBatches(); loadList(true);
+      if (r && r.entries) $('#bMsg').textContent = `Batch deleted, with its ${r.entries} entr${r.entries === 1 ? 'y' : 'ies'}.`; });
   } catch (e) { $('#bRows').innerHTML = `<tr><td colspan="7">${esc2(e.message)}</td></tr>`; }
 }
 $('#bRefresh').onclick = loadBatches;

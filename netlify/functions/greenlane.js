@@ -419,7 +419,19 @@ exports.handler = async (event) => {
       return out(200, { batches: rows });
     }
     if (action === 'batchGet') return out(200, (await os.get('batches/' + String(q.id || '').replace(/[^a-z0-9]/gi, ''))) || { error: 'not found' });
-    if (action === 'batchDelete') { const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); if (id) await os.del('batches/' + id); return out(200, { ok: true }); }
+    if (action === 'batchDelete') {
+      const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); if (!id) return out(200, { ok: true, entries: 0 });
+      // the entries made from the batch go with it (only ones that still belong to this batch)
+      const bt = await os.get('batches/' + id); let n = 0;
+      for (const h of (bt && bt.houses) || []) {
+        const eid = String(h.entryId || '').replace(/[^a-z0-9]/gi, ''); if (!eid) continue;
+        const e = await os.get('entries/' + eid); if (!e || !e.batch || e.batch.id !== id) continue;
+        await os.del('entries/' + eid); if (e._ix) await os.del(e._ix).catch(() => {}); n++;
+      }
+      await os.del('batches/' + id);
+      await A.log(st, who, 'delete', { batch: id, name: (bt && bt.name) || null, entries: n });
+      return out(200, { ok: true, entries: n });
+    }
     if (action === 'batchXml') {
       const b = await os.get('batches/' + String((body || {}).id || '').replace(/[^a-z0-9]/gi, '')); if (!b) return out(404, { error: 'Batch not found' });
       const want = new Set((body.keys || []).map(String)), files = [], ts = T.isTrial(who) ? await T.status(st, who) : null;

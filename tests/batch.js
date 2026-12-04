@@ -101,7 +101,7 @@ const settle = d => { let p = gl.prepare(d); for (const c of p.checks) if (c.lev
   const e1b = await call('save', { entry: { draft: sample(), totalDue: 1, status: 'draft', batch: { id: s1.id, key: 'BQN2503' }, batchStatus: 'ready' } });
   ok("another company can't delete it", (await call('deleteEntry', { id: e1b.id }, {}, { 'x-gl-session': tok })).status === 404 && !!(await call('get', null, { id: e1b.id })).draft);
   await call('batchDelete', { id: s1.id });
-  ok('batch deleted, entry kept', !(await call('batchGet', null, { id: s1.id })).houses && !!(await call('get', null, { id: e1b.id })).draft);
+  ok('batch deleted, with the entry made from it', !(await call('batchGet', null, { id: s1.id })).houses && !(await call('get', null, { id: e1b.id })).draft);
 
   console.log(out.join('\n')); console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
