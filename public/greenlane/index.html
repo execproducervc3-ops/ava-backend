@@ -807,6 +807,26 @@ $('#doCls').onclick = async () => {
   $('#doCls').disabled = false;
 };
 const conf = it => it.source === 'customs' || it.source === 'broker' ? `<span class="badge mem">${it.source === 'customs' ? 'Customs decision' : 'Broker confirmed'}</span>` : `<span class="badge ${it.confidence >= 0.85 ? 'hi' : it.confidence >= 0.6 ? 'mid' : 'lo'}">${Math.round((it.confidence || 0) * 100)}% sure</span>`;
+// a motor vehicle line: its details go on ASYCUDA's vehicle page (the Vehicle_List in the file)
+const isVeh = (code, l) => /^(8702|8703|8704|8705|8711)/.test(code || '') || !!(l && (l.year || l.vehicle));
+const vehMissing = (l) => { const v = l.vehicle || {}; return ['year', 'chassis', 'engineNo', 'make', 'model', 'colour'].filter(k => !(k === 'year' ? l.year : k === 'chassis' ? (v.chassis || v.vin) : v[k])).length; };
+const vehSummary = (m) => `Vehicle details ${m ? `<span class="muted">· ${m} still to fill</span>` : '<span class="muted">· complete</span>'}`;
+function vehPanel(it, l, i) {
+  if (!l || !isVeh(it.code, l)) return '';
+  const v = l.vehicle || {}, f = (k, lab, val, type = 'text', w = '') => `<div${w}><label>${lab}</label><input data-vh="${i}.${k}" type="${type}" value="${esc2(val ?? '')}"></div>`;
+  const miss = vehMissing(l);
+  return `<details class="veh" ${miss ? 'open' : ''} style="margin-top:8px;border-top:1px dashed #d8e3dc;padding-top:8px"><summary style="cursor:pointer;font-weight:600">${vehSummary(miss)}</summary>
+    <div class="grid" style="margin-top:6px">
+    ${f('year', 'Year of manufacture', l.year, 'number')}${f('engine_cc', 'Engine size (cc)', l.engine_cc, 'number')}
+    <div><label>Fuel</label><select data-vh="${i}.fuel">${['', 'gasoline', 'diesel', 'hybrid', 'electric'].map(x => `<option value="${x}" ${String(l.fuel || '').toLowerCase() === x ? 'selected' : ''}>${x ? x[0].toUpperCase() + x.slice(1) : '—'}</option>`).join('')}</select></div>
+    ${f('chassis', 'Chassis / frame number', v.chassis)}${f('vin', 'VIN (if any)', v.vin)}${f('engineNo', 'Engine number', v.engineNo)}
+    ${f('make', 'Make', v.make)}${f('model', 'Model', v.model)}${f('colour', 'Colour', v.colour)}
+    ${f('odometer', 'Mileage (km)', v.odometer, 'number')}
+    <div><label>Steering</label><select data-vh="${i}.steering">${['', 'RHD', 'LHD'].map(x => `<option ${(v.steering || '') === x ? 'selected' : ''} value="${x}">${x === 'RHD' ? 'Right-hand drive' : x === 'LHD' ? 'Left-hand drive' : '—'}</option>`).join('')}</select></div>
+    ${f('seats', 'Seats', v.seats, 'number')}${f('doors', 'Doors', v.doors, 'number')}
+    <div><label>Condition</label><select data-vh="${i}.used"><option value="true" ${v.used !== false ? 'selected' : ''}>Used</option><option value="false" ${v.used === false ? 'selected' : ''}>New</option></select></div>
+    </div></details>`;
+}
 function renderCls() {
   const L = S.draft.invoice.lines, A = (S.prep && S.prep.assessment) ? S.prep.assessment.items : [];
   $('#clsOut').innerHTML = S.draft.items.map((it, i) => {
@@ -820,6 +840,7 @@ function renderCls() {
       ${(it.questions || []).map((q, k) => `<div class="msg check">Question: ${q}<input data-ans="${i}" data-k="${k}" placeholder="Your answer (leave blank if unknown)" style="margin-top:6px"></div>`).join('')}
       ${(it.questions || []).length ? `<div class="row"><button class="btn sec sm" data-re="${i}">Recheck with my answers</button></div>` : ''}
       <div class="row" style="margin-top:6px"><button class="btn sm" data-ok="${i}" title="Optional: remembers this line for the next time these goods come in">Looks right</button><button class="btn sec sm" data-chg="${i}">Change</button><button class="btn sec sm" data-another="${i}">${it.source === 'broker' || it.source === 'customs' ? 'Suggest again' : 'Suggest another tariff line'}</button><span class="muted" id="cm${i}"></span></div>
+      ${vehPanel(it, L[i], i)}
       <div class="hide" id="pk${i}"><input placeholder="Search the SVG tariff: code or words" data-q="${i}"><div class="pick" id="pl${i}"></div></div>
       <div class="row" style="margin-top:8px;gap:8px;align-items:center;border-top:1px dashed #d8e3dc;padding-top:8px"><span class="muted">Procedure:</span> <b>${esc2(it.cpc ? `${it.cpc} ${it.nationalProcedure || '000'}` : entryProc())}</b><span class="muted">${esc2(it.cpc ? (it.procDesc || 'this line only') : '(same as the entry)')}</span><span class="sp"></span>
         <button class="btn sec sm" data-lp="${i}">${it.cpc ? 'Change' : 'Different procedure for this line'}</button>${it.cpc ? `<button class="btn sec sm" data-lpx="${i}">Same as the entry</button>` : ''}</div>
@@ -827,6 +848,14 @@ function renderCls() {
         ${it.cpc ? `<div><label>Approval reference</label><input data-lpf="${i}.ref" value="${esc2(it.ref || '')}"></div><div><label>Relief % (if the approval differs from the code)</label><input type="number" data-lpf="${i}.reliefPct" value="${esc2(it.reliefPct ?? '')}"></div><div><label>Taxes relieved (ICD EXC CSC VAT)</label><input data-lpf="${i}.reliefTaxes" value="${esc2(it.reliefTaxes || '')}"></div>` : ''}</div>
         <div id="lpr${i}"></div></div></div>`;
   }).join('');
+  $('#clsOut').querySelectorAll('[data-vh]').forEach(el => el.onchange = () => {
+    const [i, k] = el.dataset.vh.split('.'), l = S.draft.invoice.lines[+i]; if (!l) return;
+    const n = el.type === 'number' ? (el.value === '' ? null : Number(el.value)) : el.value;
+    if (['year', 'engine_cc', 'fuel'].includes(k)) l[k] = n || null;
+    else { l.vehicle = l.vehicle || {}; l.vehicle[k] = k === 'used' ? el.value !== 'false' : (typeof n === 'string' ? n.trim().toUpperCase() || undefined : n ?? undefined); }
+    const sm = el.closest('details.veh')?.querySelector('summary'); if (sm) sm.innerHTML = vehSummary(vehMissing(l));
+    refresh();
+  });
   S.draft.items.forEach((it, i) => it.code && api('tariff', null, '&ai=0&q=' + it.code).then(r => { const t = r.lines[0]; const el = document.querySelector(`[data-desc="${i}"]`); if (t && el) el.textContent = `${t.desc} · duty ${t.duty}% · CSC ${t.csc}% · VAT ${t.vat}%`; }).catch(() => {}));
   $('#clsOut').querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { const i = +b.dataset.ok, it = S.draft.items[i];
     try { await api('decide', { description: L[i].description, code: it.code, source: 'broker', answers: it.answers || it.confirmedOn || [] }); it.source = it.source === 'customs' ? 'customs' : 'broker'; it.confidence = 1; $('#cm' + i).textContent = 'Saved for next time'; renderCls(); refresh(); } catch (e) { $('#cm' + i).textContent = e.message; } });
