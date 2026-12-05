@@ -248,6 +248,7 @@ details.more .menu .btn{text-align:left}
 
 <script src="/greenlane/manifest-merge.js"></script>
 <script src="/greenlane/open-entry.js"></script>
+<script src="/greenlane/line-acks.js"></script>
 <script>
 // Buttons show they're working: any button whose click handler is still busy (saving, reading, downloading...)
 // shows a spinner and can't be pressed twice. Set up before any handler is attached.
@@ -2010,9 +2011,9 @@ function setParts(I, P) {
   if (!I.seller || !I.seller.name) I.seller = P[0].seller || {}; I.currency = I.currency || P[0].currency;
 }
 // the tariff lines already chosen stay with their invoice lines however the lines move
-const holdItems = d => { const it = d.items || []; (d.invoice.lines || []).forEach((l, i) => { l._it = it[i]; }); return it.length > 0; };
+const holdItems = d => { const it = d.items || []; (d.invoice.lines || []).forEach((l, i) => { l._it = it[i]; l._ix = i; }); return it.length > 0; };
 const NEW_ITEM = () => ({ code: null, confidence: 0, reason: 'Added from a dropped invoice: press "Suggest tariff lines"', source: 'suggested' });
-const placeItems = (d, had) => { d.items = had ? d.invoice.lines.map(l => l._it || NEW_ITEM()) : []; d.invoice.lines.forEach(l => { delete l._it; }); };
+const placeItems = (d, had) => { d.items = had ? d.invoice.lines.map(l => l._it || NEW_ITEM()) : []; d.acks = LineAcks.remap(d.acks, d.invoice.lines.map(l => l._ix)); d.invoice.lines.forEach(l => { delete l._it; delete l._ix; }); };   // confirmations follow their lines
 // add document g (already a draft of its own) to an entry's draft, keeping everything the broker has done
 function addToDraft(d, n, g, label) {
   const I = d.invoice = d.invoice || {}; I.lines = I.lines || []; I.charges = I.charges || {}; I.seller = I.seller || {}; I.buyer = I.buyer || {};

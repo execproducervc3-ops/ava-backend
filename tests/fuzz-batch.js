@@ -34,7 +34,8 @@ const src = [/function toNum\(v\) \{[^\n]*\n/, /function tidyNumbers\(r\) \{[\s\
   /const READ_NOISE = [^\n]*\n/, /function draftFromReads\(reads, prefill, useManifestList\) \{[\s\S]*?\n\}\n/,
   /const nkey = [^\n]*\n/, /const hasV = [^\n]*\n/, /const fillEmpty = [^\n]*\n/, /function partsOf\(I\) \{[\s\S]*?\n\}\n/, /function setParts\(I, P\) \{[\s\S]*?\n\}\n/,
   /const holdItems = [^\n]*\n/, /const NEW_ITEM = [^\n]*\n/, /const placeItems = [^\n]*\n/, /function addToDraft\(d, n, g, label\) \{[\s\S]*?\n\}\n/, /function removeGroup\(d, g\) \{[\s\S]*?\n\}\n/].map(grab).join('\n');
-const PG = new Function('B', src + ';return { draftFromReads, houseDraft, addToDraft, removeGroup }');
+const LineAcks = require('../public/greenlane/line-acks.js');
+const PG = B => new Function('B', 'LineAcks', src + ';return { draftFromReads, houseDraft, addToDraft, removeGroup }')(B, LineAcks);
 
 const N = +process.argv[2] || 300; let seed = +process.argv[3] || 20261202;
 const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

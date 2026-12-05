@@ -738,7 +738,8 @@ function loadingPlace(d) {
 // the broker enters the approved value on the entry itself, and lodges only once valuation has approved (a broker, Dec 2026).
 const valuationOf = (l) => (l && l.valuation) || {};
 function priceAfterValuation(d, l) {
-  const v = valuationOf(l), rate = num(d.exchangeRate), amt = num(l.amount) || 0;
+  // to the cent, as the entry file carries it: ASYCUDA works the duty out from the file's 2-decimal amounts
+  const v = valuationOf(l), rate = num(d.exchangeRate), amt = r2(num(l.amount) || 0);
   if (v.status === 'revalued' && num(v.valueXCD) > 0 && rate) return r2(num(v.valueXCD) / rate);
   return amt;
 }
@@ -794,7 +795,7 @@ function toEntry(d, costs) {
         documents: i === 0 ? attachedDocs(d) : undefined,
         hs: (it.code || '').slice(0, 8), hsPrecision: (it.code || '').slice(8), cpc: procFor(d, i).cpc, nationalProcedure: procFor(d, i).add, relief: reliefFor(d, i) || undefined,
         origin: l.origin, description: T.desc || l.description, commercialDescription: String(l.description || '').slice(0, 44),
-        price: priceAfterValuation(d, l), shareBase: num(l.amount) || 0, priceXCD: valuationOf(l).status === 'revalued' && num(valuationOf(l).valueXCD) > 0 ? num(valuationOf(l).valueXCD) : undefined, grossKg: W[i].gross, netKg: W[i].net,
+        price: priceAfterValuation(d, l), shareBase: r2(num(l.amount) || 0), priceXCD: valuationOf(l).status === 'revalued' && num(valuationOf(l).valueXCD) > 0 ? num(valuationOf(l).valueXCD) : undefined, grossKg: W[i].gross, netKg: W[i].net,
         packages: { number: i === 0 ? (num((d.manifest || {}).packages) ?? num(t.pieces) ?? 1) : 0, kind: (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'), kindName: (() => { const k = (d.manifest || {}).package_code ? String(d.manifest.package_code).toUpperCase() : (pkgCode(t.packaging) || 'PK'); return (codes().packages || {})[k] || t.packaging || undefined; })(), marks: String((d.manifest || {}).marks || '').trim().slice(0, 40) || 'AS ADDR.' },
         ...(() => { const p = packInfo(l), bev = T.dbl || T.exciseKind === 'per'; const nmb = bev && p.containers !== null ? p.containers : (num(l.quantity) || 0);
           const list = (T.units || ['NMB']).map((u) => ({ code: u, qty: u === 'NMB' ? nmb : u === 'LTR' ? p.litres : MEASURED[u] ? measure(l, u) : u === 'KGM' ? (W[i].net || null) : null }));

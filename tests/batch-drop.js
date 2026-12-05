@@ -19,7 +19,7 @@ const grab = re => { const m = page.match(re); if (!m) throw new Error('not foun
 const src = [/const nkey = [^\n]*\n/, /const hasV = [^\n]*\n/, /const fillEmpty = [^\n]*\n/, /function partsOf\(I\) \{[\s\S]*?\n\}\n/, /function setParts\(I, P\) \{[\s\S]*?\n\}\n/,
   /const holdItems = [^\n]*\n/, /const NEW_ITEM = [^\n]*\n/, /const placeItems = [^\n]*\n/, /function addToDraft\(d, n, g, label\) \{[\s\S]*?\n\}\n/, /function removeGroup\(d, g\) \{[\s\S]*?\n\}\n/,
   /function merge\(reads\) \{[\s\S]*?\n\}\n/].map(grab).join('\n');
-const P = new Function(src + ';return { addToDraft, removeGroup, merge, partsOf }')();
+const P = new Function('LineAcks', src + ';return { addToDraft, removeGroup, merge, partsOf }')(require('../public/greenlane/line-acks.js'));
 
 const houses = [
   { key: 'BQN2502', bol_reference: 'BQN2502', consignee: 'GIBSON BUILDING SUPPLIES LTD', consignee_code: 'C0002211', exporter: 'HOME DEPOT', gross_kg: 850 },

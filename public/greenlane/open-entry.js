@@ -63,7 +63,7 @@
     const consName = txt(R, 'Traders/Consignee/Consignee_name'), expName = txt(R, 'Traders/Exporter/Exporter_name');
     const invCost = cost(R, 'Valuation/Gs_Invoice', 'Valuation/Invoice');
     const invCur = (invCost && invCost.code) || txt(R, 'Valuation/Gs_Invoice/Currency_code', 'Valuation/Invoice/Currency_code').toUpperCase();
-    const invRate = (invCost && invCost.rate) || null;
+    const invRate = (invCost && invCost.rate) || num(R, 'Valuation/Gs_Invoice/Currency_rate', 'Valuation/Invoice/Currency_rate') || null;   // kept even when the invoice total is 0
     const bol = txt(items[0], 'Previous_doc/Summary_declaration', 'Previous_document/Summary_declaration') || (billDoc && billDoc.reference) || '';
     const term = txt(R, 'Transport/Delivery_terms/Code').toUpperCase() || txt(items[0], 'IncoTerms/Code').toUpperCase();
 
