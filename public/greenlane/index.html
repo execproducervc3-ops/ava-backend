@@ -248,6 +248,7 @@ details.more .menu .btn{text-align:left}
 
 <script src="/greenlane/manifest-merge.js"></script>
 <script src="/greenlane/open-entry.js"></script>
+<script src="/greenlane/manifest-xml.js"></script>
 <script src="/greenlane/line-acks.js"></script>
 <script>
 // Buttons show they're working: any button whose click handler is still busy (saving, reading, downloading...)
@@ -395,28 +396,17 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/greenlane/s
 // Merge per-photo readings into one draft: invoice from the photo with invoice lines, transport from the waybill/B-L, all permits.
 // Manifest or bill-of-lading XML (ASYCUDA Awmds / Awbolds, as carriers and consolidators send Customs): one entry per waybill.
 const BOLS = () => (S.manifestBols = S.manifestBols || []);
+// Read an ASYCUDA manifest (Awmds full-cargo or Awbolds degroupage) via the shared, unit-tested ManifestXml parser.
+// done(houses, filename, header) feeds the batch flow; without done it adds to the open entry's manifest list.
 function readManifestXml(f, done) {
   const rd = new FileReader();
   rd.onload = () => {
-    const x = new DOMParser().parseFromString(rd.result, 'application/xml');
-    const g = (el, tag) => { const n = el && el.getElementsByTagName(tag)[0]; return n ? n.textContent.trim() : ''; };
-    const gen = x.getElementsByTagName('General_segment_id')[0] || x.getElementsByTagName('Master_bol')[0];
-    const voy = g(gen, 'Voyage_number'), office = g(gen, 'Customs_office_code'), dep = g(gen, 'Date_of_departure');
-    const master = g(x.getElementsByTagName('Master_bol')[0], 'Reference_number');
-    const bols = [...x.getElementsByTagName('Bol_segment')].map(b => {
-      const goods = b.getElementsByTagName('Goods_segment')[0], fr = b.getElementsByTagName('Freight_segment')[0];
-      return { source: f.name, manifest_ref: '', office, voyage_or_flight: voy, arrival_date: g(gen, 'Date_of_arrival') || dep, bol_reference: g(b, 'Bol_reference'), line_number: Number(g(b, 'Line_number')) || null, bol_nature: g(b, 'Bol_nature'), master_bol: master || g(b, 'Master_bol_ref_number') || undefined,
-        consignee: g(b.getElementsByTagName('Consignee')[0], 'Consignee_name'), exporter: g(b.getElementsByTagName('Exporter')[0], 'Exporter_name'),
-        packages: Number(g(goods, 'Number_of_packages')) || null, package_code: g(goods, 'Package_type_code'), gross_kg: Number(g(goods, 'Gross_mass')) || null, marks: g(goods, 'Shipping_marks'), description: g(goods, 'Goods_description'),
-        location_code: g(b.getElementsByTagName('Location')[0], 'Location_code'), departure_code: g(b, 'Place_of_loading_code'), destination_code: g(b, 'Place_of_unloading_code'),
-        freight: Number(g(fr, 'Freight_value')) || null, freight_currency: g(fr, 'Freight_currency'), freight_terms: g(fr, 'PC_indicator') || null,
-        vehicles: [...b.getElementsByTagName('Vehicles_segment')].map(v => ({ chassis: g(v, 'Chassis_number'), engine: g(v, 'Engine_number'), make: g(v, 'Make_code'), year: g(v, 'Manufacturing_year'), color: g(v, 'Color'), condition: g(v, 'Condition') })) };
-    }).filter(b => b.bol_reference);
-    if (x.getElementsByTagName('Awamend').length) { alert(`${f.name} is a manifest amendment (changes to a registered manifest), not a manifest. Upload the manifest or bill-of-lading XML, or a photo of the ASYCUDA waybill.`); return; }
-    if (x.getElementsByTagName('parsererror').length || !bols.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
-    const mref = (() => { const y = g(gen, 'Registration_year') || g(x.documentElement, 'Registration_year'), n = g(gen, 'Registration_number') || g(x.documentElement, 'Registration_number'); return y && n ? `${y} ${n}` : ''; })();
-    if (mref) bols.forEach(b => b.manifest_ref = mref);
-    if (done) { done(bols, f.name); return; }
+    const text = String(rd.result || '');
+    if (/<Awamend[\s>]/.test(text)) { alert(`${f.name} is a manifest amendment (changes to a registered manifest), not a manifest. Upload the manifest or bill-of-lading XML, or a photo of the ASYCUDA waybill.`); return; }
+    const r = ManifestXml.parse(text);
+    if (r.error || !r.houses || !r.houses.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
+    const bols = r.houses.map(h => ({ ...h, source: f.name }));
+    if (done) { done(bols, f.name, r.header); return; }
     S.manifestBols = BOLS().concat(bols);
     $('#readState').textContent = `Manifest XML: ${bols.length} waybill(s) from ${f.name}.`;
     if (S.draft) { const m = pickManifest(S.draft.transport, S.draft.invoice); if (m) { S.draft.manifest = m; renderReview(); refresh(); } else renderReview(); }
@@ -1781,13 +1771,28 @@ function acctFromMarks(m) { const t = `${m.marks || ''} ${m.consignee || ''}`.to
 function addHouses(list) {
   if (!B) newBatch();
   for (const m of list) { const key = hkey(m.bol_reference); if (!key) continue;
-    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', account: m.account || acctFromMarks(m) || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', departure: m.departure || m.port_of_loading || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '', doubt: m.doubt || '', pages: m.pages || undefined };
+    const h = B.houses.find(x => x.key === key), rec = { key, bol_reference: m.bol_reference, master_bol: m.master_bol || '', line_number: m.line_number ?? null, consignee: m.consignee || '', consignee_code: m.consignee_code || '', account: m.account || acctFromMarks(m) || '', exporter: m.exporter || '', packages: m.packages ?? null, package_code: m.package_code || '', gross_kg: m.gross_kg ?? null, marks: m.marks || '', description: m.description || '', location_code: m.location_code || '', departure_code: m.departure_code || '', departure: m.departure || m.port_of_loading || '', freight: m.freight ?? null, freight_currency: m.freight_currency || '', freight_terms: m.freight_terms || '', office: m.office || '', arrival_date: m.arrival_date || '', kind: m.kind || '', vehicle: m.vehicle || undefined, doubt: m.doubt || '', pages: m.pages || undefined };
     if (h) { for (const [k, v] of Object.entries(rec)) if (v !== '' && v !== null && v !== undefined && (h[k] === '' || h[k] === null || h[k] === undefined)) h[k] = v; }
     else B.houses.push({ ...rec, status: 'waiting' });
     if (!B.manifestRef && m.manifest_ref) B.manifestRef = m.manifest_ref; if (!B.flight && m.voyage_or_flight) B.flight = m.voyage_or_flight; }
   B.houses.sort((a, b) => (a.line_number ?? 1e9) - (b.line_number ?? 1e9) || a.key.localeCompare(b.key));
   if (!B.name) B.name = [B.flight, B.manifestRef].filter(Boolean).join(' · ');
   drawBatch();
+}
+// box 21 (airline/vessel + nationality) and manifest reference from a full-cargo manifest header: set once per batch, don't overwrite
+function applyManifestHeader(h) {
+  if (!h) return; if (!B) newBatch();
+  if (!B.carrier && h.carrier) B.carrier = h.carrier;
+  if (!B.nationality && h.nationality) B.nationality = String(h.nationality).toUpperCase();
+  if (!B.manifestRef && h.manifest_ref) B.manifestRef = h.manifest_ref;
+  if (!B.flight && h.voyage_or_flight) B.flight = h.voyage_or_flight;
+}
+// one manifest XML -> houses added to the open batch, with its header carried into box 21 and a note on anything to check
+function importManifestHouses(got, name, header) {
+  addHouses(got); applyManifestHeader(header);
+  const flagged = got.filter(h => (h._unsure && h._unsure.length) || !h.consignee).length;
+  $('#bState').textContent = `${got.length} waybill(s) from ${name}` + (flagged ? ` — ${flagged} need a detail checked before lodging` : '');
+  drawBatch(); saveBatchQuiet();
 }
 const BP = { size: (() => { try { const v = localStorage.getItem('gl.bPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), page: 0, of: null, q: '' };
 function drawBatch() {
@@ -1872,7 +1877,7 @@ $('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () =>
 // a spreadsheet's type also contains "xml": go by the name, or an exact XML type
 $('#bXmlFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (/\.greenlane$/i.test(f.name)) return openFiles([f]);
-  if (!/\.xml$/i.test(f.name) && !/^(text|application)\/xml$/.test(f.type)) { BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; }); };
+  if (!/\.xml$/i.test(f.name) && !/^(text|application)\/xml$/.test(f.type)) { BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name, header) => importManifestHouses(got, name, header)); };
 $('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
 // Reading the manifest documents: a PDF is split into its pages here, and each page (or photo, or spreadsheet) is
 // read on its own in the background; the rows are then put back together and checked against the manifest's totals.
@@ -2106,7 +2111,7 @@ async function dropOnBatch(files, toKey) {
   files = [...files]; if (!files.length) return;
   const gl = files.filter(f => /\.greenlane$/i.test(f.name)); if (gl.length) { await openFiles(gl); files = files.filter(f => !gl.includes(f)); if (!files.length) return; }
   const xml = files.filter(f => /\.xml$/i.test(f.name) || f.type === 'text/xml'), rest = files.filter(f => !xml.includes(f));
-  for (const f of xml) readManifestXml(f, (got, name) => { addHouses(got); $('#bState').textContent = `${got.length} waybill(s) from ${name}`; });
+  for (const f of xml) readManifestXml(f, (got, name, header) => importManifestHouses(got, name, header));
   if (!rest.length) return;
   if (!B.houses.length && !xml.length) { $('#bDropState').textContent = 'Load the manifest first, so Green Lane knows the waybills.'; }
   const photos = [], tooBig = [];
