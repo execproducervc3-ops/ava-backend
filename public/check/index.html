@@ -14,7 +14,6 @@
   p{margin:6px 0}
   .mute{color:var(--mute);font-size:14px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
-  input#lnk{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}
   textarea{width:100%;min-height:110px;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
   button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 16px;border:1px solid var(--line);background:#fff;color:var(--ink)}
   button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
@@ -38,10 +37,9 @@
 
 <section id="s1">
   <h1>Check a message</h1>
-  <p class="mute">Paste it, add a screenshot or paste a link. AVA tells you what it is built to do to a reader. Nothing is saved.</p>
+  <p class="mute">Paste it or add a screenshot. AVA tells you what it is built to do to a reader. Nothing is saved.</p>
   <div class="card">
     <textarea id="txt" placeholder="Paste the message here" maxlength="4000"></textarea>
-    <input id="lnk" type="url" inputmode="url" autocomplete="off" placeholder="Or paste a link to a photo, post or video" maxlength="500">
     <div class="thumb hidden" id="thumb"><img id="timg" alt="Your picture"><span id="tname"></span><button id="tx" type="button" aria-label="Remove picture">Remove</button></div>
     <div class="row">
       <button id="add" type="button">Add image</button>
@@ -114,13 +112,11 @@
       if (img || shownText){
         var q = document.createElement('div'); q.className = 'quote'; q.textContent = shownText ? '"' + shownText.slice(0,160) + (shownText.length>160?'...':'') + '"' : 'Your picture'; card.appendChild(q);
       }
-      if (r.pull === 'none' && r.limits){ var lm = document.createElement('p'); lm.className = 'mute'; lm.textContent = r.limits; card.appendChild(lm); }
       if (r.pull === 'none'){
         var n = document.createElement('p'); n.textContent = 'Nothing to flag. This reads as plain information and asks nothing of you.'; card.appendChild(n);
       } else {
         if (r.aimed_at.length) card.appendChild(field('Aimed at', r.aimed_at.map(function(a){ return 'The ' + a.archetype + (a.because ? ': ' + a.because : ''); }).join(' ')));
         if (r.in_picture) card.appendChild(field('In the picture', r.in_picture));
-        if (r.limits) card.appendChild(field('What AVA could and could not see', r.limits));
         card.appendChild(field('Asks you to', r.asks));
         card.appendChild(field('Who gains', r.who_gains));
         card.appendChild(field('What you can check', r.checkable));
@@ -133,7 +129,7 @@
     }
     box.appendChild(card);
     var again = document.createElement('button'); again.className = 'link'; again.type = 'button'; again.textContent = 'Check another message';
-    again.onclick = function(){ box.classList.add('hidden'); $('s1').classList.remove('hidden'); $('txt').value=''; $('lnk').value=''; img=null; $('thumb').classList.add('hidden'); window.scrollTo(0,0); };
+    again.onclick = function(){ box.classList.add('hidden'); $('s1').classList.remove('hidden'); $('txt').value=''; img=null; $('thumb').classList.add('hidden'); window.scrollTo(0,0); };
     box.appendChild(again);
     $('s1').classList.add('hidden'); box.classList.remove('hidden'); window.scrollTo(0,0);
   }
@@ -141,16 +137,15 @@
   $('go').onclick = function(){
     showErr('');
     var text = $('txt').value.trim();
-    var link = $('lnk').value.trim();
-    if (!text && !img && !link){ showErr('Paste a message, add a picture or paste a link first.'); return; }
+    if (!text && !img){ showErr('Paste a message or add a picture first.'); return; }
     var btn = $('go'); btn.disabled = true; btn.textContent = 'Checking...';
-    var body = { text: text }; if (link) body.link = link; if (img) body.image = { media_type: img.media_type, data: img.data };
+    var body = { text: text }; if (img) body.image = { media_type: img.media_type, data: img.data };
     fetch('/.netlify/functions/pull-check', { method:'POST', headers:(function(){var h={'Content-Type':'application/json'}; if(key) h['x-pull-check-key']=key; return h;})(), body: JSON.stringify(body) })
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
       .then(function(x){
         if (x.status === 404) throw new Error('Check a message is not available yet.');
         if (!x.ok) throw new Error(x.j.error || 'Something went wrong. Try again.');
-        render(x.j, text || link);
+        render(x.j, text);
       })
       .catch(function(e){ showErr(e.message || 'Something went wrong. Try again.'); })
       .then(function(){ btn.disabled = false; btn.textContent = 'Check it'; });
