@@ -2,7 +2,10 @@
 // It never says whether something is true, never guesses who gains, and never judges whether a picture is real.
 // Nothing is saved: the text and picture are used for this one answer and dropped. Only a daily count is kept (a cost cap).
 // OFF by default. It answers only when the Netlify setting PULL_CHECK_ENABLED is "on".
+// Private preview: while PULL_CHECK_PREVIEW_KEY is set, only requests carrying that key (the page sends it from /check/?k=KEY) are answered;
+// everyone else gets the same "not enabled" as when it is off. Delete the setting to open it to everyone.
 // The page is /check/ ; this function is POST /.netlify/functions/pull-check
+const crypto = require('crypto');
 const { getStore, connectLambda } = require('@netlify/blobs');
 
 const MODEL = 'claude-sonnet-5-5';
@@ -41,6 +44,14 @@ Rules:
 
 Reply with ONE JSON object and nothing else, with exactly these keys:
 {"readable": true|false, "unreadable_reason": string|null, "pull": "none"|"low"|"medium"|"high", "aimed_at": [{"archetype": string, "because": string}], "in_picture": string|null, "asks": string, "who_gains": string, "checkable": string, "other_version": string|null, "one_step": string}`;
+
+function keyOk(event) {
+  const want = process.env.PULL_CHECK_PREVIEW_KEY;
+  if (!want) return true;
+  const got = String((event.headers || {})['x-pull-check-key'] || '');
+  const a = crypto.createHash('sha256').update(got).digest(), b = crypto.createHash('sha256').update(want).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 let deps = { fetch: (...a) => fetch(...a), store: null, now: () => new Date() };
 const json = (statusCode, obj) => ({ statusCode, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, body: JSON.stringify(obj) });
@@ -99,7 +110,7 @@ async function overDailyCap(store) {
 }
 
 exports.handler = async (event) => {
-  if (process.env.PULL_CHECK_ENABLED !== 'on') return json(404, { error: 'not_enabled' });
+  if (process.env.PULL_CHECK_ENABLED !== 'on' || !keyOk(event)) return json(404, { error: 'not_enabled' });
   if (event.httpMethod !== 'POST') return json(405, { error: 'Use POST.' });
   let body; try { body = JSON.parse(event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : (event.body || '')); } catch { return json(400, { error: 'Send some text or a picture.' }); }
   const v = validateInput(body);

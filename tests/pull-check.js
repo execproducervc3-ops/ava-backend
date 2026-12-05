@@ -24,6 +24,17 @@ const logs = []; const origErr = console.error; console.error = (...a) => logs.p
   ok('off: AI never called', sent === null);
   process.env.PULL_CHECK_ENABLED = 'on';
 
+  // private preview key
+  process.env.PULL_CHECK_PREVIEW_KEY = 'sekret'; sent = null;
+  r = await call({ text: 'hello' }); ok('key set, none sent → 404', r.statusCode === 404);
+  r = await call({ text: 'hello' }, 'POST', { headers: { 'x-pull-check-key': 'wrong' } }); ok('wrong key → 404', r.statusCode === 404);
+  r = await call({ text: 'hello' }, 'POST', { headers: { 'x-pull-check-key': '' } }); ok('empty key → 404', r.statusCode === 404);
+  ok('no/wrong key: AI never called', sent === null);
+  r = await call({ text: 'hello' }, 'POST', { headers: { 'x-pull-check-key': 'sekret' } }); ok('right key → 200', r.statusCode === 200, r.body);
+  delete process.env.PULL_CHECK_PREVIEW_KEY;
+  r = await call({ text: 'hello' }); ok('no key setting → open to all (when on)', r.statusCode === 200);
+  mem.clear(); sent = null;
+
   // method and input
   ok('GET refused', (await call('', 'GET')).statusCode === 405);
   ok('bad JSON → 400', (await call('{nope')).statusCode === 400);

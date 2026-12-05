@@ -58,6 +58,7 @@
 (function(){
   function $(id){return document.getElementById(id);}
   var img = null; // {media_type, data}
+  var key = ''; try { key = new URLSearchParams(location.search).get('k') || ''; if (key) history.replaceState(null, '', location.pathname); } catch(e){}
   var NAMES = {none:'Pull: none', low:'Pull: low', medium:'Pull: medium', high:'Pull: high'};
 
   function showErr(m){ var e=$('err'); e.textContent=m; e.classList.toggle('hidden', !m); }
@@ -139,7 +140,7 @@
     if (!text && !img){ showErr('Paste a message or add a picture first.'); return; }
     var btn = $('go'); btn.disabled = true; btn.textContent = 'Checking...';
     var body = { text: text }; if (img) body.image = { media_type: img.media_type, data: img.data };
-    fetch('/.netlify/functions/pull-check', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })
+    fetch('/.netlify/functions/pull-check', { method:'POST', headers:(function(){var h={'Content-Type':'application/json'}; if(key) h['x-pull-check-key']=key; return h;})(), body: JSON.stringify(body) })
       .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
       .then(function(x){
         if (x.status === 404) throw new Error('Check a message is not available yet.');
