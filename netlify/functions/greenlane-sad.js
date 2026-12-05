@@ -188,6 +188,11 @@ function generalA(e) {
   const t = e.transport || {}, c = e.costs || {}, rate = Number(e.exchangeRate) || 0;
   const gross = r2(e.items.reduce((s, i) => s + (i.grossKg || 0), 0));
   const costsF = ['externalFreight', 'internalFreight', 'insurance', 'otherCost'].reduce((s, k) => s + (c[k] || 0), 0) - (c.deduction || 0);
+  // header totals in EC$ are the sum of the items' own (each cost already at its own currency's rate): freight in US$ on a
+  // TT$ invoice with insurance in EC$ (a real entry, Dec 2026) can't be turned into EC$ at the invoice's rate
+  const assessed = e.items.length && e.items.every(i => i.assessment && i.assessment.costsXCD && i.assessment.customsValue !== undefined);
+  const costX = assessed ? r2(e.items.reduce((s, i) => { const k = i.assessment.costsXCD; return s + (k.externalFreight || 0) + (k.internalFreight || 0) + (k.insurance || 0) + (k.otherCost || 0) - (k.deduction || 0); }, 0)) : (rate ? r2(costsF * rate) : undefined);
+  const cifX = assessed ? r2(e.items.reduce((s, i) => s + (i.assessment.customsValue || 0), 0)) : (rate ? r2((e.invoiceTotal + costsF) * rate) : undefined);
   const nItems = e.items.length;
   return [
     G('Export_release', [N('Date_of_exit'), N('Time_of_exit'), S('Actual_office_of_exit_code'), S('Actual_office_of_exit_name'), S('Exit_reference'), S('Comments')]),
@@ -219,7 +224,7 @@ function generalA(e) {
         G('Destination', [S('Destination_country_code', e.countries?.destination?.code || 'VC'), S('Destination_country_name', e.countries?.destination?.name || 'Saint Vincent and the Grenadines'), S('Destination_country_region')]),
         S('Country_of_origin_name'),
       ]),
-      N('Value_details', rate ? r2(costsF * rate) : undefined, 2), S('CAP'), S('Additional_information'), S('Comments_free_text', e.comments),
+      N('Value_details', costX, 2), S('CAP'), S('Additional_information'), S('Comments_free_text', e.comments),
     ]),
     G('Transport', [
       G('Means_of_transport', [
@@ -247,8 +252,8 @@ function generalA(e) {
     G('Valuation', [
       N('Calculation_working_mode', e.calculationMode ?? '0'),
       G('Weight', [N('Gross_weight', gross, 2)]),
-      N('Total_cost', rate ? r2(costsF * rate) : undefined, 2),
-      N('Total_CIF', rate ? r2((e.invoiceTotal + costsF) * rate) : undefined, 2),
+      N('Total_cost', costX, 2),
+      N('Total_CIF', cifX, 2),
       moneyA('Gs_Invoice', e.invoiceTotal, e),
       ...['externalFreight', 'internalFreight', 'insurance', 'otherCost', 'deduction'].map((k) => moneyA({ externalFreight: 'Gs_external_freight', internalFreight: 'Gs_internal_freight', insurance: 'Gs_insurance', otherCost: 'Gs_other_cost', deduction: 'Gs_deduction' }[k], c[k], e, undefined, curOf(c, k))),
       G('Total', [N('Total_invoice', e.invoiceTotal, 2), N('Total_weight', gross, 2)]),

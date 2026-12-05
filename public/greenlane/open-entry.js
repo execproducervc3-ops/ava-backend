@@ -130,7 +130,7 @@
       const np = num(it, 'Packages/Number_of_packages'); if (np) pk += np; if (!pkCode) pkCode = txt(it, 'Packages/Kind_of_packages_code').toUpperCase();
       d.invoice.lines.push({ description: txt(it, 'Goods_description/Commercial_Description', 'Goods_description/Commercial_description', 'Goods_description/Description_of_goods'),
         quantity: qty, unit: 'EA', unit_price: null, amount, ...(nmb && nmb.qty ? { containers: nmb.qty } : {}), origin: txt(it, 'Goods_description/Country_of_origin_code').toUpperCase() || undefined,
-        net_kg: n ?? undefined, ...(ltr && ltr.qty ? { litres: ltr.qty } : {}), ...(mtk && mtk.qty ? { sqm: mtk.qty } : {}), ...(mtr && mtr.qty ? { metres: mtr.qty } : {}), ...(kgm && kgm.qty && n == null ? { net_kg: kgm.qty } : {}) });
+        net_kg: n ?? undefined, ...(g ? { gross_kg: g } : {}), ...(ltr && ltr.qty ? { litres: ltr.qty } : {}), ...(mtk && mtk.qty ? { sqm: mtk.qty } : {}), ...(mtr && mtr.qty ? { metres: mtr.qty } : {}), ...(kgm && kgm.qty && n == null ? { net_kg: kgm.qty } : {}) });
       const item = code ? { code, source: 'file', confidence: 1 } : { code: '' };
       if (`${cpc} ${add}` !== '4000 000') { item.cpc = cpc; item.add = add; }
       d.items.push(item);

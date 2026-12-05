@@ -664,6 +664,10 @@ function itemWeights(d) {
   const net = lines.map(l => num(l.net_kg) ?? (packKg(l.description) !== null && num(l.quantity) !== null ? r2(packKg(l.description) * num(l.quantity)) : null));
   const G = num((d.manifest || {}).gross_kg) ?? num(t.gross_kg) ?? num(inv.gross_kg), byNet = net.every(x => x), base = byNet ? net : lines.map(l => Math.max(num(l.amount) || 0, 0));
   const tot = base.reduce((a, b) => a + (b || 0), 0);
+  // each line's own gross weight, where every line has one that adds up to the manifest's (an entry opened from ASYCUDA):
+  // the broker's split is kept rather than shared out again by net weight
+  const own = lines.map(l => num(l.gross_kg)), ownTot = own.reduce((a, b) => a + (b || 0), 0);
+  if (lines.length && own.every(x => x > 0) && (!G || Math.abs(ownTot - G) <= Math.max(0.05, G * 0.01))) return lines.map((l, i) => ({ net: net[i] ?? undefined, gross: own[i] }));
   return lines.map((l, i) => ({ net: net[i] ?? undefined, gross: G && tot ? Math.round(G * (base[i] || 0) / tot * 1000) / 1000 : net[i] ?? undefined }));
 }
 // Official code lists: UN/ECE Rec 21 package codes, UN/LOCODE places, SVG procedure codes (customs.gov.vc).

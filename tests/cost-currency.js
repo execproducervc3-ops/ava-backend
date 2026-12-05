@@ -23,6 +23,20 @@ const gf = tag(p.xml, 'Gs_external_freight'), gi = tag(p.xml, 'Gs_insurance'), g
 ok('entry file: freight written as US$80 at 2.717', val(gf, 'Currency_code') === 'USD' && val(gf, 'Amount_foreign_currency') === '80.00' && val(gf, 'Currency_rate') === '2.717' && val(gf, 'Amount_national_currency') === '217.36', gf.replace(/\s+/g, ' '));
 ok('entry file: insurance written in EC$ at rate 1', val(gi, 'Currency_code') === 'XCD' && val(gi, 'Currency_rate') === '1', gi.replace(/\s+/g, ' '));
 ok('entry file: the invoice stays in TT$ at 0.4313', val(ginv, 'Currency_code') === 'TTD' && val(ginv, 'Currency_rate') === '0.4313');
+// header totals in EC$ add up the items' own costs, each at its own currency's rate (not the invoice's TT$ rate)
+{ const val2 = t => Number((p.xml.match(new RegExp(`<Valuation>[\\s\\S]*?<${t}>([^<]*)</${t}>`)) || [])[1]);
+  const k = v.costsXCD, costX = Math.round(((k.externalFreight || 0) + (k.internalFreight || 0) + (k.insurance || 0) + (k.otherCost || 0) - (k.deduction || 0)) * 100) / 100;
+  ok('entry file: Total_cost is the EC$ freight and insurance (US$80 at 2.717 + EC$ insurance)', Math.abs(val2('Total_cost') - costX) < 0.011 && Math.abs(costX - (217.36 + p.costs.insurance)) < 0.011, `${val2('Total_cost')} vs ${costX}`);
+  ok('entry file: Total_CIF is the customs value', Math.abs(val2('Total_CIF') - v.customsValue) < 0.011, `${val2('Total_CIF')} vs ${v.customsValue}`);
+  ok('entry file: Value_details matches Total_cost', Math.abs(Number(val(p.xml, 'Value_details')) - costX) < 0.011, val(p.xml, 'Value_details')); }
+// an entry opened from ASYCUDA keeps each line's own gross weight when they add up to the manifest's
+{ const d2 = base(); d2.invoice.lines = [{ description: 'A', quantity: 1, amount: 1000, origin: 'TT', net_kg: 10, gross_kg: 16 }, { description: 'B', quantity: 1, amount: 1228, origin: 'TT', net_kg: 5.82, gross_kg: 9 }];
+  d2.items = [{ code: '04061000000', source: 'broker', confidence: 1 }, { code: '04061000000', source: 'broker', confidence: 1 }];
+  const w = gl.prepare(d2).assessment.items.map(i => i.grossKg);
+  ok("each line's own gross weight kept (16 + 9 = the manifest's 25)", w[0] === 16 && w[1] === 9, JSON.stringify(w));
+  d2.invoice.lines[1].gross_kg = 3;   // doesn't add up: shared out by net weight as before
+  const w2 = gl.prepare(d2).assessment.items.map(i => i.grossKg);
+  ok('gross weights that don\'t add up to the manifest are shared out by net weight', Math.abs(w2[0] + w2[1] - 25) < 0.01 && w2[0] !== 16, JSON.stringify(w2)); }
 const itf = tag(p.xml, 'item_external_freight');
 ok('item freight in US$ too', val(itf, 'Currency_code') === 'USD' && val(itf, 'Currency_rate') === '2.717');
 // another currency needs its rate
