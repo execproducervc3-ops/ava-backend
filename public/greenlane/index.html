@@ -406,7 +406,7 @@ function readManifestXml(f, done) {
     const r = ManifestXml.parse(text);
     if (r.error || !r.houses || !r.houses.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
     const bols = r.houses.map(h => ({ ...h, source: f.name }));
-    if (done) { done(bols, f.name, r.header); return; }
+    if (done) { done(bols, f.name, r.header, r.notes || []); return; }
     S.manifestBols = BOLS().concat(bols);
     $('#readState').textContent = `Manifest XML: ${bols.length} waybill(s) from ${f.name}.`;
     if (S.draft) { const m = pickManifest(S.draft.transport, S.draft.invoice); if (m) { S.draft.manifest = m; renderReview(); refresh(); } else renderReview(); }
@@ -1788,10 +1788,11 @@ function applyManifestHeader(h) {
   if (!B.flight && h.voyage_or_flight) B.flight = h.voyage_or_flight;
 }
 // one manifest XML -> houses added to the open batch, with its header carried into box 21 and a note on anything to check
-function importManifestHouses(got, name, header) {
+function importManifestHouses(got, name, header, notes) {
   addHouses(got); applyManifestHeader(header);
   const flagged = got.filter(h => (h._unsure && h._unsure.length) || !h.consignee).length;
-  $('#bState').textContent = `${got.length} waybill(s) from ${name}` + (flagged ? ` — ${flagged} need a detail checked before lodging` : '');
+  const extra = (notes && notes.length) ? ' — ' + notes.join(' ') : (flagged ? ` — ${flagged} need a detail checked before lodging` : '');
+  $('#bState').textContent = `${got.length} waybill(s) from ${name}` + extra;
   drawBatch(); saveBatchQuiet();
 }
 const BP = { size: (() => { try { const v = localStorage.getItem('gl.bPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), page: 0, of: null, q: '' };
@@ -1877,7 +1878,7 @@ $('#bXml').onclick = () => $('#bXmlFile').click(); $('#bPhotos').onclick = () =>
 // a spreadsheet's type also contains "xml": go by the name, or an exact XML type
 $('#bXmlFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (/\.greenlane$/i.test(f.name)) return openFiles([f]);
-  if (!/\.xml$/i.test(f.name) && !/^(text|application)\/xml$/.test(f.type)) { BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name, header) => importManifestHouses(got, name, header)); };
+  if (!/\.xml$/i.test(f.name) && !/^(text|application)\/xml$/.test(f.type)) { BPHOTOS.push(await shrink(f)); drawBatch(); $('#bState').textContent = `${f.name} isn't an XML file: it's added as a manifest document. Press Read waybills.`; return; } readManifestXml(f, (got, name, header, notes) => importManifestHouses(got, name, header, notes)); };
 $('#bPhotoFiles').onchange = async e => { for (const f of [...e.target.files]) BPHOTOS.push(await shrink(f)); e.target.value = ''; drawBatch(); };
 // Reading the manifest documents: a PDF is split into its pages here, and each page (or photo, or spreadsheet) is
 // read on its own in the background; the rows are then put back together and checked against the manifest's totals.
@@ -2111,7 +2112,7 @@ async function dropOnBatch(files, toKey) {
   files = [...files]; if (!files.length) return;
   const gl = files.filter(f => /\.greenlane$/i.test(f.name)); if (gl.length) { await openFiles(gl); files = files.filter(f => !gl.includes(f)); if (!files.length) return; }
   const xml = files.filter(f => /\.xml$/i.test(f.name) || f.type === 'text/xml'), rest = files.filter(f => !xml.includes(f));
-  for (const f of xml) readManifestXml(f, (got, name, header) => importManifestHouses(got, name, header));
+  for (const f of xml) readManifestXml(f, (got, name, header, notes) => importManifestHouses(got, name, header, notes));
   if (!rest.length) return;
   if (!B.houses.length && !xml.length) { $('#bDropState').textContent = 'Load the manifest first, so Green Lane knows the waybills.'; }
   const photos = [], tooBig = [];

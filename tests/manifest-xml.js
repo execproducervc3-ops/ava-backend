@@ -52,4 +52,23 @@ ok('degroupage: office/voyage from master', d.header.office === 'VCKTN' && d.hea
 const keys = ['line_number', 'bol_reference', 'consignee', 'packages', 'gross_kg', 'freight', 'description', 'manifest_ref', 'voyage_or_flight', 'office'];
 ok('house has the batch keys', keys.every(k => k in h1), keys.filter(k => !(k in h1)).join());
 
+// ---- spec cases the published samples don't exercise (UNCTAD Cargo Manifest XML Message Description v1.60)
+// A consolidated house in a FULL manifest carries its own Master_bol_ref_number, and mixed Bol_nature (22 export / 24 transit).
+const mixed = `<?xml version="1.0"?><Awmds>
+ <General_segment><General_segment_id><Customs_office_code>VCKTN</Customs_office_code><Voyage_number>V1</Voyage_number><Date_of_arrival>2026-01-02</Date_of_arrival></General_segment_id>
+  <Transport_information><Mode_of_transport_code>4</Mode_of_transport_code><Identity_of_transporter>CAL</Identity_of_transporter><Nationality_of_transporter_code>tt</Nationality_of_transporter_code></Transport_information></General_segment>
+ <Bol_segment><Bol_id><Bol_reference>IMP1</Bol_reference><Line_number>1</Line_number><Bol_nature>23</Bol_nature><Master_bol_ref_number>MASTER9</Master_bol_ref_number></Bol_id>
+  <Traders_segment><Consignee><Consignee_name>IMPORTER CO</Consignee_name></Consignee></Traders_segment>
+  <Goods_segment><Number_of_packages>2</Number_of_packages><Gross_mass>50</Gross_mass></Goods_segment></Bol_segment>
+ <Bol_segment><Bol_id><Bol_reference>EXP1</Bol_reference><Line_number>2</Line_number><Bol_nature>22</Bol_nature></Bol_id>
+  <Traders_segment><Consignee><Consignee_name>SHIPPER CO</Consignee_name></Consignee></Traders_segment>
+  <Goods_segment><Number_of_packages>1</Number_of_packages><Gross_mass>10</Gross_mass></Goods_segment></Bol_segment></Awmds>`;
+const mx = MX.parse(mixed);
+ok('full: air manifest → kind awb', mx.houses[0].kind === 'awb');
+ok('full: header date prefers arrival', mx.header.date === '2026-01-02');
+ok('full: nationality upper-cased', mx.header.nationality === 'TT');
+ok('full: BOL-level Master_bol_ref_number read on a consolidated house', mx.houses[0].master_bol === 'MASTER9', JSON.stringify(mx.houses[0]));
+ok('full: Bol_nature captured', mx.houses[0].bol_nature === '23' && mx.houses[1].bol_nature === '22');
+ok('full: non-import BOL flagged in notes', mx.notes.some(n => /not marked as an import/i.test(n) && /export/i.test(n)), JSON.stringify(mx.notes));
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

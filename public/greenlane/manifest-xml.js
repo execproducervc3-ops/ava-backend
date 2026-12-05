@@ -32,10 +32,13 @@
     const unsure = [];
     if (!consignee) { consignee = txt(notify, 'Notify_name'); if (!consignee) unsure.push('consignee'); }   // a master/own BOL may carry no consignee name
     const vehNode = first(b, 'Vehicles_segment');
+    const nature = txt(id, 'Bol_nature');   // 22 export, 23 import, 24 transit, 28 transhipment
     const h = {
       line_number: num(txt(id, 'Line_number')),
       bol_reference: txt(id, 'Bol_reference'),
-      master_bol: hdr.master_ref || undefined,
+      // degroupage carries the master ref in the header; a consolidated house in a full manifest carries its own
+      master_bol: hdr.master_ref || txt(id, 'Master_bol_ref_number') || undefined,
+      bol_nature: nature || undefined,
       consignee,
       consignee_code: txt(cons, 'Consignee_code') || undefined,
       account: undefined,
@@ -87,7 +90,7 @@
       hdr = {
         office: txt(gid, 'Customs_office_code'),
         voyage_or_flight: voyage, manifest_ref: voyage,
-        date: txt(gid, 'Date_of_departure'),
+        date: txt(gid, 'Date_of_arrival') || txt(gid, 'Date_of_departure'),
         carrier: up(txt(ti, 'Identity_of_transporter')),
         nationality: up(txt(ti, 'Nationality_of_transporter_code')),
         departure: txt(first(gen, 'Load_unload_place'), 'Place_of_departure_code'),
@@ -110,6 +113,10 @@
     if (!houses.length) notes.push('No house waybills (Bol_segment) were found in this manifest.');
     const noConsignee = houses.filter(h => !h.consignee).length;
     if (noConsignee) notes.push(`${noConsignee} waybill${noConsignee === 1 ? '' : 's'} had no consignee name — fill it before lodging.`);
+    // Green Lane makes import entries (Bol_nature 23); flag any export/transit/transhipment BOL rather than silently treat it as an import
+    const NATURE = { '22': 'export', '24': 'transit', '28': 'transhipment' };
+    const notImport = houses.filter(h => h.bol_nature && h.bol_nature !== '23');
+    if (notImport.length) notes.push(`${notImport.length} waybill${notImport.length === 1 ? '' : 's'} not marked as an import (${[...new Set(notImport.map(h => NATURE[h.bol_nature] || `nature ${h.bol_nature}`))].join(', ')}) — check before making an entry.`);
     return {
       ok: true,
       kind,                       // 'full' | 'degroupage'
