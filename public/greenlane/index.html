@@ -196,7 +196,8 @@ details.more .menu .btn{text-align:left}
     <div id="bReadMsgs"></div>
   </div>
   <div class="card hide" id="bCur">
-    <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div></div>
+    <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div><div><label>Airline or vessel (box 21)</label><input id="bCarrier" placeholder="e.g. FEDEX" autocomplete="off"></div><div><label>Nationality (box 21)</label><input id="bNat" placeholder="2 letters, e.g. US" maxlength="2" autocomplete="off" style="text-transform:uppercase"></div></div>
+    <p class="muted" id="bCarrierMsg" style="margin:6px 0 0">The airline or vessel and its nationality go into box 21 of every entry in this batch, so you only type them once.</p>
     <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
     <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick every waybill that matches the search (on all pages)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
     <div class="row" id="bPager" style="margin-top:8px;gap:6px"></div>
@@ -283,7 +284,7 @@ async function api(action, body, q = '') {
 // worksheet and entry files work from the engine kept here; reading new documents waits for the connection.
 // Work saved offline is synced, with its activity, as soon as the connection is back.
 const OFF = { online: null }, OFF_CACHE = ['list', 'get', 'batchList', 'batchGet', 'memList', 'locations', 'stats', 'codes', 'rates'];
-const NEEDS_NET = { read: 'Reading documents', classifyA: 'Suggesting tariff lines', classifyB: 'Suggesting tariff lines', decide: 'Remembering a tariff line', procRemember: 'Remembering a procedure', batchSave: 'Saving a batch', batchXml: 'Downloading a batch', batchDelete: 'Deleting a batch', deleteEntry: 'Deleting an entry', lane: 'Recording the Customs lane', forget: 'Forgetting a remembered line', password: 'Changing your password', pairStart: 'Pairing a phone', pairPoll: 'Pairing a phone', signout: 'Signing out on the server' };
+const NEEDS_NET = { docList: 'Opening the documents kept online', docGet: 'Opening the documents kept online', docPut: 'Keeping documents online', docDel: 'Keeping documents online', read: 'Reading documents', classifyA: 'Suggesting tariff lines', classifyB: 'Suggesting tariff lines', decide: 'Remembering a tariff line', procRemember: 'Remembering a procedure', batchSave: 'Saving a batch', batchXml: 'Downloading a batch', batchDelete: 'Deleting a batch', deleteEntry: 'Deleting an entry', lane: 'Recording the Customs lane', forget: 'Forgetting a remembered line', password: 'Changing your password', pairStart: 'Pairing a phone', pairPoll: 'Pairing a phone', signout: 'Signing out on the server' };
 const offLS = { get(k) { try { return JSON.parse(localStorage.getItem('gl.off.' + k) || 'null'); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('gl.off.' + k, JSON.stringify(v)); return true; } catch (e) { return false; } }, del(k) { try { localStorage.removeItem('gl.off.' + k); } catch (e) {} } };
 function offPut(key, val) {
   const c = offLS.get('cache') || { order: [], data: {} };
@@ -709,6 +710,42 @@ function drawThumbs() { $('#thumbs').innerHTML = S.photos.map((p, i) => (p.url ?
   $('#thumbs').querySelectorAll('img[data-i]').forEach(im => im.style.cursor = 'pointer');
   if (!$('#docPanel').classList.contains('hide')) S.photos.length ? openDocs(Math.min(DOC_I, S.photos.length - 1)) : closeDocs(); }
 $('#zoom').onclick = () => $('#zoom').style.display = 'none';
+// ---------- an entry's documents are kept online with it, so it can be reopened later with its paperwork.
+// Each is named by the SHA-256 of its contents: saving again uploads only what's new, and drops what was removed.
+const DOC_MAX = 5.8e6;
+async function docHash(p) {
+  if (p.hash) return p.hash;
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p.data || ''));
+  return (p.hash = [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''));
+}
+// Removing from Green Lane only happens when this page holds the entry's full set (it was new here, or all its kept
+// documents came back when it was opened), so a failed download can never wipe what's kept.
+async function syncDocs(id, photos, mayRemove) {
+  const mine = photos.filter(p => p.data && p.data.length <= DOC_MAX);
+  for (const p of mine) await docHash(p);
+  const r = await api('docList', null, '&entry=' + id), have = new Set(r.docs.map(d => d.hash)), want = new Set(mine.map(p => p.hash));
+  for (const [k, p] of mine.entries()) if (!have.has(p.hash)) await api('docPut', { entry: id, hash: p.hash, name: p.name, mediaType: p.mediaType, data: p.data, order: k, group: p.group });
+  if (mayRemove) for (const d of r.docs) if (!want.has(d.hash)) await api('docDel', { entry: id, hash: d.hash });
+  return { kept: mine.length, tooBig: photos.length - mine.length };
+}
+// opening a saved entry: its documents come back into the thumbnails and the side panel
+async function loadDocs(id) {
+  if (!id) return;
+  let r; try { r = await api('docList', null, '&entry=' + id); } catch (e) { return; }
+  if (S.id !== id) return;
+  if (!r.docs.length) { S.docsFor = id; return; }
+  $('#readState').innerHTML = `<span class="spin"></span> Bringing back ${r.docs.length} document${r.docs.length === 1 ? '' : 's'}…`;
+  const got = [];
+  for (const d of r.docs) {
+    try { const x = await api('docGet', null, `&entry=${id}&hash=${d.hash}`); got.push({ name: x.name, mediaType: x.mediaType, data: x.data, hash: x.hash, group: x.group, url: (x.mediaType || '').startsWith('image/') ? `data:${x.mediaType};base64,${x.data}` : null }); } catch (e) {}
+    if (S.id !== id) return;   // the broker opened something else meanwhile
+  }
+  const known = new Set(S.photos.map(p => p.hash).filter(Boolean)), add = got.filter(p => !known.has(p.hash));
+  S.photos = [...add, ...S.photos]; S.readN = (S.readN || 0) + add.length;   // these were read when the entry was made
+  if (got.length === r.docs.length) S.docsFor = id;
+  drawThumbs();
+  $('#readState').textContent = add.length === r.docs.length ? `${add.length} document${add.length === 1 ? '' : 's'} kept with this entry. Tap one to compare figures.` : `${add.length} of ${r.docs.length} documents could be brought back. Check the connection and open the entry again.`;
+}
 // Reset entry: the entry is emptied for real, the saved copy too: documents, readings, lines, codes and confirmations go.
 // A batch entry stays on its waybill with the manifest details and goes back to "Needs invoice"; a single entry is removed.
 $('#resetEntry').onclick = async () => {
@@ -1377,10 +1414,15 @@ $('#dlSheet').onclick = () => {
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
-$('#save').onclick = async () => { try { const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
+$('#save').onclick = async () => { try { const wasNew = !S.id; const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
   const r = await api('save', { entry: { id: S.id, ticket: S.ticket || undefined, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
-  $('#saveState').textContent = S.batch ? 'Saved in Green Lane (in the batch)' : 'Saved in Green Lane'; fileToFolder(); } catch (e) { $('#saveState').textContent = e.message; } };
+  const base = S.batch ? 'Saved in Green Lane (in the batch)' : 'Saved in Green Lane'; $('#saveState').textContent = base; fileToFolder();
+  if (wasNew) S.docsFor = r.id;
+  if (S.photos.length || S.docsFor === r.id) { const id = r.id; $('#saveState').textContent = base + ' · keeping the documents…';
+    syncDocs(id, S.photos.slice(), wasNew || S.docsFor === id).then(k => { if (S.id === id) $('#saveState').textContent = `${base}${!k.kept ? '' : k.kept === 1 ? ', with its document' : `, with its ${k.kept} documents`}${k.tooBig ? ` (${k.tooBig} too large to keep online)` : ''}`; })
+      .catch(e => { if (S.id === id) $('#saveState').textContent = `${base}. The documents couldn't be kept online: ${e.message}`; }); }
+  } catch (e) { $('#saveState').textContent = e.message; } };
 
 
 document.querySelectorAll('#moreMenu .menu button').forEach(b => b.addEventListener('click', () => { $('#moreMenu').open = false; }));
@@ -1715,7 +1757,7 @@ async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); dra
   $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { const e = await api('get', null, '&id=' + b.dataset.open); if (!e || !e.draft) return alert('Entry not found');
     S = { id: e.id, ticket: e.ticket || null, photos: [], draft: e.draft, uncertain: e.draft._uncertain || [], prep: null, manifestBols: [], batch: e.batch && e.batch.id ? e.batch : undefined, readN: 0 };
     if (S.batch && (!B || B.id !== S.batch.id)) { const bb = await api('batchGet', null, '&id=' + S.batch.id).catch(() => null); if (bb && !bb.error) B = bb; }
-    drawThumbs(); show('new'); batchBar(); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh(); $('#readState').textContent = ''; $('#openOut').innerHTML = ''; window.scrollTo(0, 0); });
+    drawThumbs(); show('new'); batchBar(); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh(); $('#readState').textContent = ''; $('#openOut').innerHTML = ''; window.scrollTo(0, 0); loadDocs(e.id); });
   $('#rows').querySelectorAll('[data-estat]').forEach(b => b.onclick = async () => { CUR = await api('get', null, '&id=' + b.dataset.estat); $('#after').classList.remove('hide'); setTimeout(() => $('#after').scrollIntoView({ behavior: 'smooth' }), 50); $('#afterWho').textContent = `${(CUR.draft.invoice.buyer || {}).name || ''} · invoice ${CUR.draft.invoice.number || ''}`; $('#aStatus').value = CUR.status || 'draft'; $('#aLane').value = CUR.lane || ''; $('#aMsg').textContent = ''; });
 }
 $('#refresh').onclick = () => loadList();
@@ -1726,13 +1768,13 @@ $('#eNext').onclick = () => { EL.page++; loadList(true); };
 $('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStatus').value, lane: $('#aLane').value || null };
   if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
   try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
-$('#aOpen').onclick = () => { S = { id: CUR.id, ticket: CUR.ticket || null, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); };
+$('#aOpen').onclick = () => { S = { id: CUR.id, ticket: CUR.ticket || null, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); loadDocs(CUR.id); };
 
 // ---------- batches: one manifest, one entry per house waybill
 let B = null, BPHOTOS = [];
 const hkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const STATUS = { query: ['Customs query', 'stop'], amended: ['Amended in ASYCUDA', 'ok'], relodged: ['Re-lodged', 'ok'], waiting: ['Needs invoice', ''], invoice: ['Invoice in', 'check'], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
-function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', houses: [] }; }
+function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', carrier: '', nationality: '', houses: [] }; }
 // a forwarder's account / suite number in the manifest XML's shipping marks or consignee name ("SPX 1234", "ACCT 1234", "#1234")
 function acctFromMarks(m) { const t = `${m.marks || ''} ${m.consignee || ''}`.toUpperCase(), r = t.match(/\b(?:ACCT|ACCOUNT|SUITE|STE|BOX|A\/C)\s*[#:.-]?\s*([A-Z]{0,4}\s*-?\s*\d{3,7})\b/) || t.match(/#\s*([A-Z]{0,4}\d{3,7})\b/); return r ? r[1].replace(/\s+/g, '') : ''; }
 function addHouses(list) {
@@ -1753,7 +1795,7 @@ function drawBatch() {
   $('#bThumbs').innerHTML = BPHOTOS.map(p => p.url ? `<img src="${p.url}" title="${esc2(p.name)}">` : `<div class="cls" style="width:110px;height:110px;font-size:12px">${esc2(p.name)}</div>`).join('');
   $('#bRead').disabled = !BPHOTOS.length;
   if (!B) return;
-  $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || '';
+  $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || ''; $('#bCarrier').value = B.carrier || ''; $('#bNat').value = B.nationality || '';
   // search: every word typed must appear in the row (name, waybill, code, invoice, status)
   const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
   const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.account || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
@@ -1787,6 +1829,38 @@ function drawBatch() {
   if (TRIAL) trialBar();
 }
 for (const [id, k] of [['bName', 'name'], ['bRef', 'manifestRef'], ['bFlight', 'flight']]) $('#' + id).onchange = () => { if (B) B[k] = $('#' + id).value.trim(); };
+// Box 21 for the whole batch: typed once, filled into every entry already started that doesn't have it, and re-checked
+for (const [id, k] of [['bCarrier', 'carrier'], ['bNat', 'nationality']]) $('#' + id).onchange = () => batchBox21(k, $('#' + id).value);
+async function batchBox21(k, raw) {
+  if (!B) return;
+  const v = k === 'nationality' ? raw.trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) : raw.trim().toUpperCase().slice(0, 35);
+  const msg = $('#bCarrierMsg');
+  if (k === 'nationality' && v && v.length !== 2) { msg.textContent = 'Nationality is the 2-letter country code, e.g. US, TT, VC.'; return; }
+  B[k] = v; $('#' + (k === 'nationality' ? 'bNat' : 'bCarrier')).value = v;
+  if (!v) return;
+  await saveBatchQuiet();
+  const field = k === 'nationality' ? 'nationality' : 'identity', started = B.houses.filter(h => h.entryId);
+  let n = 0, done = 0;
+  msg.innerHTML = started.length ? `<span class="spin"></span> Putting it on the entries already started…` : '';
+  for (const h of started) {
+    try {
+      const e = await api('get', null, '&id=' + h.entryId); done++; if (!e || !e.draft) continue;
+      const t = e.draft.transport = e.draft.transport || {};
+      if (t[field]) continue;
+      t[field] = v; n++;
+      let status = h.status, totalDue = h.totalDue ?? null;
+      if (['ready', 'stops', 'draft'].includes(h.status) && (e.draft.items || []).length) {   // re-check it, so the batch shows the right state
+        const p = await api('prepare', { draft: e.draft, entryId: e.id }).catch(() => null);
+        if (p) { status = !p.ready ? 'draft' : p.stops ? 'stops' : 'ready'; totalDue = p.assessment ? p.assessment.totalDue : null; }
+      }
+      await api('save', { entry: { ...e, draft: e.draft, totalDue, batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: status } });
+      Object.assign(h, { status, totalDue });
+      if (S.id === e.id) { S.draft.transport = { ...(S.draft.transport || {}), [field]: v }; S.prep = null; refresh(); }
+    } catch (er) {}
+  }
+  msg.textContent = n ? `Box 21 ${field === 'nationality' ? 'nationality' : 'airline / vessel'} set to ${v} on ${n} entr${n === 1 ? 'y' : 'ies'} already started, and on every new one.` : `Box 21 ${field === 'nationality' ? 'nationality' : 'airline / vessel'} ${v} goes on every entry in this batch.`;
+  drawBatch();
+}
 // the header box ticks or clears only the rows the search shows; ticks on hidden rows stay as they were
 $('#bAll').onchange = () => { if (!B) return; const terms = String($('#bFind').value || '').toUpperCase().split(/\s+/).filter(Boolean);
   B.houses.forEach(h => { if (!terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t))) h.sel = $('#bAll').checked; }); drawBatch(); };
@@ -1884,7 +1958,7 @@ $('#bListQ').oninput = () => { clearTimeout(BL.t); BL.t = setTimeout(() => { BL.
 // the waybill's manifest details, as a starting draft for its entry
 function houseDraft(h) {
   const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');
-  return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, from: h.departure || undefined, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
+  return { consigneeCode: h.consignee_code || '', transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, from: h.departure || undefined, identity: B.carrier || undefined, nationality: B.nationality || undefined, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
     manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, departure: h.departure || undefined, consignee: h.consignee, consignee_code: h.consignee_code, account: h.account || undefined, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
 }
 function applyPrefill(d, pf) {
@@ -1900,7 +1974,7 @@ async function startHouse(h) {
   S = { id: h.entryId || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, prefill: houseDraft(h) };
   drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = '';
   show('new'); batchBar();
-  if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; S.uncertain = e.draft._uncertain || []; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); } }
+  if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; S.uncertain = e.draft._uncertain || []; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); loadDocs(h.entryId); } }
   else $('#readState').textContent = `Add ${h.consignee || 'the customer'}'s invoice (all pages; several invoices are fine), then Read documents. The manifest details for ${h.bol_reference} are filled in for you.`;
   if (h.entryId && S.draft) autoSuggest();
 }
@@ -2012,10 +2086,14 @@ async function putDrop(x, h, ask) {
   Object.assign(h, { entryId: r.id, status, totalDue: null, invoice: d.invoice.number || null });
   if (S.id === r.id) { S.draft = d; S.prep = null; }
   x.house = h.key;
+  // the dropped documents are kept online with the entry, tagged with this drop so taking it back out removes them too
+  for (const [k, p] of (x.files || []).entries()) { if (!p || !p.data || p.data.length > DOC_MAX) continue;
+    try { await api('docPut', { entry: r.id, hash: await docHash(p), name: p.name, mediaType: p.mediaType, data: p.data, order: Date.now() % 1e9 + k, group: x.g }); } catch (e) {} }
 }
 async function takeDrop(x) {
   const h = B.houses.find(y => y.key === x.house); x.house = null; if (!h || !h.entryId) return;
   const e = await api('get', null, '&id=' + h.entryId); if (!e || !e.draft) return;
+  api('docDel', { entry: h.entryId, group: x.g }).catch(() => {});
   removeGroup(e.draft, x.g);
   const left = (e.draft.invoice.lines || []).length > 0, status = !left && !(e.draft.items || []).length ? 'waiting' : h.status === 'invoice' ? 'invoice' : 'draft';
   await api('save', { entry: { ...e, draft: e.draft, totalDue: null, batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: status } });
@@ -2043,7 +2121,7 @@ async function dropOnBatch(files, toKey) {
     const names = grp.pages.map(i => photos[i].name);
     if (grp.kind === 'waybill') { const r = reads[grp.pages[0]], mm = r.manifest, t = r.transport;
       waybills.push(mm && mm.bol_reference ? { ...mm, kind: /air/i.test(`${mm.office} ${mm.voyage_or_flight}`) ? 'awb' : '' } : { bol_reference: t.number, consignee: t.consignee, packages: t.pieces, gross_kg: t.gross_kg, freight: t.freight, kind: t.kind, description: '' }); continue; }
-    const x = { g: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label: grp.label, names, reads: grp.pages.map(i => reads[i]), house: null, how: grp.how, candidates: grp.candidates || [], kind: grp.kind, state: '' };
+    const x = { g: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label: grp.label, names, reads: grp.pages.map(i => reads[i]), files: grp.pages.map(i => photos[i]), house: null, how: grp.how, candidates: grp.candidates || [], kind: grp.kind, state: '' };
     if (grp.kind === 'unread') { x.state = 'unread'; DROPS.unshift(x); continue; }
     const target = toKey || (grp.sure ? grp.house : null);
     if (toKey) x.how = 'dropped on its row';

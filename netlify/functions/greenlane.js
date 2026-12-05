@@ -6,6 +6,7 @@ const A = require('./greenlane-auth');
 const T = require('./greenlane-trial');
 const C = require('./greenlane-credits');
 const AW = require('./greenlane-asycuda');
+const D = require('./greenlane-docs');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -422,6 +423,13 @@ async function handle(event) {
       return out(200, { entries: rows.slice(page * size, page * size + size).map(({ key, month, lines, code, ...r }) => r), total: rows.length, all: all.length, page, size, months: Object.entries(months).sort((a, b) => b[0].localeCompare(a[0])).map(([m, n]) => ({ month: m, n })) });
     }
     if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
+    // an entry's documents, kept online with it (this company's own store only)
+    if (['docList', 'docGet', 'docPut', 'docDel'].includes(action)) {
+      const r = action === 'docList' ? await D.list(os, q.entry) : action === 'docGet' ? await D.get(os, q.entry, q.hash)
+        : action === 'docPut' ? await D.put(os, body || {}) : await D.del(os, body || {});
+      if (r.error) return out(r.status || 400, { error: r.error });
+      return out(200, r);
+    }
     // Sent to ASYCUDA, and Customs queries: the record of what was declared, the reason Customs pushed back, and how it was put right
     if (['markSent', 'customsInfo', 'customsQuery', 'customsResolve', 'compareSent'].includes(action)) {
       const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''), e = id && await os.get('entries/' + id);
@@ -466,6 +474,7 @@ async function handle(event) {
       if (e.batch && e.batch.id) { const bt = await os.get('batches/' + e.batch.id); const h = bt && (bt.houses || []).find(x => x.entryId === id);
         if (h) { delete h.entryId; delete h.totalDue; delete h.invoice; h.status = 'waiting'; bt.updated = new Date().toISOString(); await os.set('batches/' + bt.id, bt); } }
       await os.del('entries/' + id); if (e._ix) await os.del(e._ix).catch(() => {});
+      await D.delAll(os, id).catch(() => {});   // its documents go with it
       await A.log(st, who, 'delete', { entry: id, invoice: (((e.draft || {}).invoice) || {}).number || null });
       return out(200, { ok: true });
     }
@@ -497,7 +506,7 @@ async function handle(event) {
       for (const h of (bt && bt.houses) || []) {
         const eid = String(h.entryId || '').replace(/[^a-z0-9]/gi, ''); if (!eid) continue;
         const e = await os.get('entries/' + eid); if (!e || !e.batch || e.batch.id !== id) continue;
-        await os.del('entries/' + eid); if (e._ix) await os.del(e._ix).catch(() => {}); n++;
+        await os.del('entries/' + eid); if (e._ix) await os.del(e._ix).catch(() => {}); await D.delAll(os, eid).catch(() => {}); n++;
       }
       await os.del('batches/' + id);
       await A.log(st, who, 'delete', { batch: id, name: (bt && bt.name) || null, entries: n });
