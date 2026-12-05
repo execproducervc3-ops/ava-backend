@@ -225,7 +225,3 @@
 # Green Lane: photo reading and classification calls need the longer limit.
 [functions."greenlane"]
   timeout = 26
-
-# Pull Check ("Check a message", /check/): off unless PULL_CHECK_ENABLED is "on". Reading a picture with AI needs the longer limit.
-[functions."pull-check"]
-  timeout = 26
