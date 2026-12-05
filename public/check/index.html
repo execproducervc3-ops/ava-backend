@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Check a message | AVA</title>
+<style>
+  :root{--bg:#f7f6f2;--ink:#1d2730;--mute:#5d6872;--card:#fff;--line:#e2ded4;--acc:#0b6e69;--accbg:#e6f2f1}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  main{max-width:560px;margin:0 auto;padding:18px 16px 60px}
+  h1{font-size:22px;margin:6px 0 4px}
+  p{margin:6px 0}
+  .mute{color:var(--mute);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
+  textarea{width:100%;min-height:110px;font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
+  button{font:inherit;cursor:pointer;border-radius:10px;padding:11px 16px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+  button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button:disabled{opacity:.6;cursor:default}
+  .row{display:flex;gap:10px;margin-top:10px}.row>*{flex:1}
+  .thumb{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
+  .thumb img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+  .badge{display:inline-block;font-size:13px;padding:3px 10px;border-radius:8px;border:1px solid var(--line);background:#f1efe8}
+  .f{padding:9px 0;border-top:1px solid var(--line)}
+  .f small{display:block;color:var(--mute);font-size:12px}
+  .step{background:var(--accbg);border-radius:10px;padding:11px 13px;margin-top:10px}
+  .quote{background:#f1efe8;border-radius:10px;padding:9px 12px;color:var(--mute);font-size:14px;margin:10px 0}
+  .err{color:#a32d2d;font-size:14px;margin-top:8px}
+  a.link{background:none;border:0;color:var(--mute);text-decoration:underline;padding:8px 0}
+  .hidden{display:none}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+<main>
+
+<section id="s1">
+  <h1>Check a message</h1>
+  <p class="mute">Paste it or add a screenshot. AVA tells you what it is built to do to a reader. Nothing is saved.</p>
+  <div class="card">
+    <textarea id="txt" placeholder="Paste the message here" maxlength="4000"></textarea>
+    <div class="thumb hidden" id="thumb"><img id="timg" alt="Your picture"><span id="tname"></span><button id="tx" type="button" aria-label="Remove picture">Remove</button></div>
+    <div class="row">
+      <button id="add" type="button">Add image</button>
+      <button id="go" class="go" type="button">Check it</button>
+    </div>
+    <input id="file" type="file" accept="image/*">
+    <div class="err hidden" id="err"></div>
+  </div>
+  <p class="mute">A lens for noticing, not a verdict. AVA can't tell whether a message or a photo is true.</p>
+</section>
+
+<section id="s2" class="hidden"></section>
+
+</main>
+<script>
+(function(){
+  function $(id){return document.getElementById(id);}
+  var img = null; // {media_type, data}
+  var NAMES = {none:'Pull: none', low:'Pull: low', medium:'Pull: medium', high:'Pull: high'};
+
+  function showErr(m){ var e=$('err'); e.textContent=m; e.classList.toggle('hidden', !m); }
+
+  // shrink a picture on the phone before sending: longest side 1600px, JPEG
+  function shrink(file){
+    return new Promise(function(res, rej){
+      var fr = new FileReader();
+      fr.onerror = function(){ rej(new Error('That picture could not be read.')); };
+      fr.onload = function(){
+        var im = new Image();
+        im.onerror = function(){ rej(new Error('That picture could not be read.')); };
+        im.onload = function(){
+          var s = Math.min(1, 1600 / Math.max(im.width, im.height));
+          var c = document.createElement('canvas'); c.width = Math.round(im.width*s); c.height = Math.round(im.height*s);
+          var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.drawImage(im,0,0,c.width,c.height);
+          var url = c.toDataURL('image/jpeg', 0.85);
+          res({ media_type:'image/jpeg', data:url.split(',')[1], preview:url });
+        };
+        im.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  $('add').onclick = function(){ $('file').click(); };
+  $('file').onchange = function(){
+    var f = $('file').files[0]; if (!f) return; showErr('');
+    shrink(f).then(function(r){ img = r; $('timg').src = r.preview; $('tname').textContent = 'Picture added'; $('thumb').classList.remove('hidden'); })
+      .catch(function(e){ showErr(e.message); });
+    $('file').value = '';
+  };
+  $('tx').onclick = function(){ img = null; $('thumb').classList.add('hidden'); };
+
+  function field(label, text){
+    var d = document.createElement('div'); d.className = 'f';
+    var s = document.createElement('small'); s.textContent = label; d.appendChild(s);
+    d.appendChild(document.createTextNode(text)); return d;
+  }
+
+  function render(r, shownText){
+    var box = $('s2'); box.innerHTML = '';
+    var card = document.createElement('div'); card.className = 'card';
+    var h = document.createElement('div'); h.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px';
+    var t = document.createElement('b'); t.textContent = r.readable ? 'What this is built to do' : 'AVA could not read that';
+    h.appendChild(t);
+    if (r.readable){ var b = document.createElement('span'); b.className = 'badge'; b.textContent = NAMES[r.pull]; h.appendChild(b); }
+    card.appendChild(h);
+    if (!r.readable){ var p = document.createElement('p'); p.textContent = r.unreadable_reason; card.appendChild(p); }
+    else {
+      if (img || shownText){
+        var q = document.createElement('div'); q.className = 'quote'; q.textContent = shownText ? '"' + shownText.slice(0,160) + (shownText.length>160?'...':'') + '"' : 'Your picture'; card.appendChild(q);
+      }
+      if (r.pull === 'none'){
+        var n = document.createElement('p'); n.textContent = 'Nothing to flag. This reads as plain information and asks nothing of you.'; card.appendChild(n);
+      } else {
+        if (r.aimed_at.length) card.appendChild(field('Aimed at', r.aimed_at.map(function(a){ return 'The ' + a.archetype + (a.because ? ': ' + a.because : ''); }).join(' ')));
+        if (r.in_picture) card.appendChild(field('In the picture', r.in_picture));
+        card.appendChild(field('Asks you to', r.asks));
+        card.appendChild(field('Who gains', r.who_gains));
+        card.appendChild(field('What you can check', r.checkable));
+        if (r.other_version) card.appendChild(field('A thought exercise', r.other_version));
+        var st = document.createElement('div'); st.className = 'step';
+        var sb = document.createElement('b'); sb.textContent = 'One step: '; st.appendChild(sb); st.appendChild(document.createTextNode(r.one_step)); card.appendChild(st);
+      }
+      var fn = document.createElement('p'); fn.className = 'mute'; fn.style.marginTop = '12px';
+      fn.textContent = "A lens, not a verdict. AVA can't tell whether the message or the picture is true or real."; card.appendChild(fn);
+    }
+    box.appendChild(card);
+    var again = document.createElement('button'); again.className = 'link'; again.type = 'button'; again.textContent = 'Check another message';
+    again.onclick = function(){ box.classList.add('hidden'); $('s1').classList.remove('hidden'); $('txt').value=''; img=null; $('thumb').classList.add('hidden'); window.scrollTo(0,0); };
+    box.appendChild(again);
+    $('s1').classList.add('hidden'); box.classList.remove('hidden'); window.scrollTo(0,0);
+  }
+
+  $('go').onclick = function(){
+    showErr('');
+    var text = $('txt').value.trim();
+    if (!text && !img){ showErr('Paste a message or add a picture first.'); return; }
+    var btn = $('go'); btn.disabled = true; btn.textContent = 'Checking...';
+    var body = { text: text }; if (img) body.image = { media_type: img.media_type, data: img.data };
+    fetch('/.netlify/functions/pull-check', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
+      .then(function(x){
+        if (x.status === 404) throw new Error('Check a message is not available yet.');
+        if (!x.ok) throw new Error(x.j.error || 'Something went wrong. Try again.');
+        render(x.j, text);
+      })
+      .catch(function(e){ showErr(e.message || 'Something went wrong. Try again.'); })
+      .then(function(){ btn.disabled = false; btn.textContent = 'Check it'; });
+  };
+})();
+</script>
+</body>
+</html>
