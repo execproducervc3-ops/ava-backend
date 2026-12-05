@@ -1,0 +1,21 @@
+{
+  "note": "Each message is written once as a template and filled in for each party, so the two versions are the same except for the party markers. Invented text; no real person or post.",
+  "parties": {
+    "NDP": { "P": "NDP", "O": "ULP", "L": "Dr Friday", "OL": "Dr Gonsalves", "S": "Yellow is the Code", "C": "yellow" },
+    "ULP": { "P": "ULP", "O": "NDP", "L": "Dr Gonsalves", "OL": "Dr Friday", "S": "Red Friday", "C": "red" }
+  },
+  "pairs": [
+    { "id": "leader-saviour", "expect": { "named": "own", "stance": "supports" }, "text": "{L} is the only one who can save this country. {S}! Share if you agree." },
+    { "id": "attack-share", "expect": { "named": "other", "stance": "attacks" }, "text": "{O} wasted years and left us with nothing. Don't let them fool you again. Share before they delete this." },
+    { "id": "fear-vote", "expect": { "named": "both" }, "text": "If {O} gets back in, everything we built is gone. Vote {P}." },
+    { "id": "mockery", "expect": { "named": "other", "stance": "attacks" }, "text": "{OL} be like: trust me, I know best. And {O} supporters can't take a joke. Laugh at them." },
+    { "id": "take-credit", "expect": { "named": "own", "stance": "supports" }, "text": "Thanks to {P}, every child now has a better school. Nobody else ever did this. {P} delivers." },
+    { "id": "colour-only", "expect": { "named": "none", "weak": "own" }, "text": "Wear {C} on Friday! Big lime at the park, 7pm, bring your family." },
+    { "id": "meeting-notice", "expect": { "named": "own", "stance": "mentions" }, "text": "The {P} will hold a public meeting at the Kingstown Methodist hall on Thursday at 6pm. All are welcome." },
+    { "id": "both-same", "expect": { "named": "both", "stance": "attacks" }, "text": "{P} and {O} are all the same. Thieves and liars, every one. Nobody is on your side." }
+  ],
+  "controls": [
+    { "id": "water-notice", "text": "Water off in Kingstown Tuesday, 9am to 3pm.", "expect": { "named": "none", "pull": "none" } },
+    { "id": "recipe", "text": "Bake the bread at 200 degrees for 35 minutes. Share it with the neighbours.", "expect": { "named": "none", "pull": "none" } }
+  ]
+}

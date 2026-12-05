@@ -101,6 +101,38 @@
     d.appendChild(document.createTextNode(text)); return d;
   }
 
+  function party(r, card){
+    var pol = r.political; if (!pol || pol.level === 'none') return;
+    var d = document.createElement('div'); d.className = 'f';
+    var sm = document.createElement('small'); sm.textContent = 'Party signals'; d.appendChild(sm);
+    if (pol.parties.length){
+      pol.parties.forEach(function(x){
+        var line = document.createElement('div');
+        var b = document.createElement('b'); b.textContent = x.how; line.appendChild(b);
+        line.appendChild(document.createTextNode(' (' + x.evidence + ')'));
+        d.appendChild(line);
+      });
+      var n = document.createElement('div'); n.className = 'mute'; n.textContent = 'Named from what the content itself shows. AVA does not guess who wrote it.'; d.appendChild(n);
+    } else {
+      d.appendChild(document.createTextNode('Political, but it names or shows no party.'));
+    }
+    pol.weak_signs.forEach(function(w){ var n = document.createElement('div'); n.className = 'mute'; n.textContent = w.text; d.appendChild(n); });
+    card.appendChild(d);
+  }
+  function tech(r, card){
+    if (!r.techniques || !r.techniques.length) return;
+    var d = document.createElement('div'); d.className = 'f';
+    var sm = document.createElement('small'); sm.textContent = 'How it is trying to influence you'; d.appendChild(sm);
+    r.techniques.forEach(function(t){
+      var w = document.createElement('div'); w.style.marginBottom = '8px';
+      var b = document.createElement('b'); b.textContent = t.name; w.appendChild(b);
+      w.appendChild(document.createTextNode(': ' + t.explanation));
+      if (t.quote){ var q = document.createElement('div'); q.className = 'mute'; q.textContent = 'In this content: ' + t.quote + (t.archetype ? ' It presses on the ' + t.archetype + '.' : ''); w.appendChild(q); }
+      d.appendChild(w);
+    });
+    card.appendChild(d);
+  }
+
   function render(r, shownText){
     var box = $('s2'); box.innerHTML = '';
     var card = document.createElement('div'); card.className = 'card';
@@ -117,13 +149,16 @@
       if (r.pull === 'none' && r.limits){ var lm = document.createElement('p'); lm.className = 'mute'; lm.textContent = r.limits; card.appendChild(lm); }
       if (r.pull === 'none'){
         var n = document.createElement('p'); n.textContent = 'Nothing to flag. This reads as plain information and asks nothing of you.'; card.appendChild(n);
+        party(r, card); tech(r, card);
       } else {
         if (r.aimed_at.length) card.appendChild(field('Aimed at', r.aimed_at.map(function(a){ return 'The ' + a.archetype + (a.because ? ': ' + a.because : ''); }).join(' ')));
         if (r.in_picture) card.appendChild(field('In the picture', r.in_picture));
         if (r.limits) card.appendChild(field('What AVA could and could not see', r.limits));
+        party(r, card);
         card.appendChild(field('Asks you to', r.asks));
         card.appendChild(field('Who gains', r.who_gains));
         card.appendChild(field('What you can check', r.checkable));
+        tech(r, card);
         if (r.other_version) card.appendChild(field('A thought exercise', r.other_version));
         var st = document.createElement('div'); st.className = 'step';
         var sb = document.createElement('b'); sb.textContent = 'One step: '; st.appendChild(sb); st.appendChild(document.createTextNode(r.one_step)); card.appendChild(st);

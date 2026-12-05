@@ -7,6 +7,7 @@
 // The page is /check/ ; this function is POST /.netlify/functions/pull-check
 const crypto = require('crypto');
 const linkReader = require('./pull-check-link');
+const political = require('./pull-check-political');
 const { getStore, connectLambda } = require('@netlify/blobs');
 
 const MODEL = 'claude-sonnet-5-5';
@@ -44,9 +45,12 @@ Rules:
 - If there is nothing to flag, say so briefly. Do not look for a hook that is not there. Ordinary notices (a water cut, an event time) are pull none.
 - Screenshots may show other people's names, numbers or faces. Use them only to read the content. Quote no more than you need.
 - Keep every field under 300 characters.
+- Say so plainly when content is political: the card explains how it works on a reader, not whether its politics are right.
+
+${political.promptBlock()}
 
 Reply with ONE JSON object and nothing else, with exactly these keys:
-{"readable": true|false, "unreadable_reason": string|null, "pull": "none"|"low"|"medium"|"high", "aimed_at": [{"archetype": string, "because": string}], "in_picture": string|null, "asks": string, "who_gains": string, "checkable": string, "other_version": string|null, "one_step": string}`;
+{"readable": true|false, "unreadable_reason": string|null, "pull": "none"|"low"|"medium"|"high", "aimed_at": [{"archetype": string, "because": string}], "in_picture": string|null, "asks": string, "who_gains": string, "checkable": string, "other_version": string|null, "one_step": string, "political": "none"|"political", "parties": [{"party": "NDP"|"ULP", "stance": "speaks_for"|"supports"|"attacks"|"mentions", "evidence_type": "party_name"|"abbreviation"|"leader_name"|"slogan"|"logo"|"paid_for_by"|"website"|"hashtag", "evidence": string}], "colour_signs": [string], "techniques": [{"id": string, "quote": string, "archetype": string}]}`;
 
 function keyOk(event) {
   const want = process.env.PULL_CHECK_PREVIEW_KEY;
@@ -108,6 +112,7 @@ function parseResult(raw) {
     .map(a => ({ archetype: a.archetype, because: clip(a.because) }));
   const out = { readable: true, pull: j.pull, aimed_at: aimed, in_picture: clip(j.in_picture) || null, asks: clip(j.asks), who_gains: clip(j.who_gains), checkable: clip(j.checkable), other_version: clip(j.other_version) || null, one_step: clip(j.one_step) };
   if (j.pull !== 'none' && (!out.asks || !out.who_gains || !out.checkable || !out.one_step)) return null;
+  const pol = political.clean(j); out.political = pol.political; out.techniques = pol.techniques;
   return out;
 }
 
