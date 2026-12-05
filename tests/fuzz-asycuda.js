@@ -5,7 +5,7 @@
 // Run: node tests/fuzz-asycuda.js [cases] [seed]
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x';
 const gl = require('../netlify/functions/greenlane-core.js');
-let DOMParser; try { ({ DOMParser } = require('@xmldom/xmldom')); } catch (e) { ({ DOMParser } = require('/tmp/xd/node_modules/@xmldom/xmldom')); }
+const { DOMParser } = require('@xmldom/xmldom');   // dev dependency
 const SHAPE = require('./fixtures/asycuda-shape.json');
 const AW = require('../netlify/functions/greenlane-data/svg-tariff-asycuda.json');
 const HS = require('../netlify/functions/greenlane-data/svg-tariff-hs2022.json').lines;

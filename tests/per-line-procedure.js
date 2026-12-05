@@ -9,7 +9,7 @@ const ok = (n, c, info = '') => { c ? pass++ : fail++; out.push(`${c ? 'ok  ' : 
 const base = () => ({ consigneeCode: 'T0000001',
   invoice: { number: 'SPLIT-1', currency: 'USD', incoterm: 'FOB', seller: { name: 'TEST SUPPLIER', country: 'US' }, buyer: { name: 'TEST IMPORTER' }, charges: { external_freight: 300 },
     lines: [{ description: 'Hardware for sale', quantity: 10, unit: 'EA', amount: 1000, origin: 'US' }, { description: 'Farm tools', quantity: 5, unit: 'EA', amount: 2000, origin: 'US' }, { description: 'Paint', quantity: 20, unit: 'EA', amount: 500, origin: 'US' }] },
-  transport: { kind: 'awb', number: '000-11112222', from: 'Miami', pieces: 3, gross_kg: 300 },
+  transport: { kind: 'awb', identity: 'CARIBBEAN AIRLINES', nationality: 'TT', number: '000-11112222', from: 'Miami', pieces: 3, gross_kg: 300 },
   manifest: { manifest_ref: '2026 1', bol_reference: '000-11112222', packages: 3, gross_kg: 300, location_code: 'AIACS', bol_nature: '23' },
   exchangeRate: 2.717, acks: {}, overrides: {}, documents: [], procedure: {},
   items: ['82052000000', '82052000000', '32091010000'].map(code => ({ code, source: 'broker', confidence: 1 })) });

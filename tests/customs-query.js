@@ -11,7 +11,7 @@ const gl = require('../netlify/functions/greenlane-core.js'); gl.authed = async 
 const { handler } = require('../netlify/functions/greenlane.js');
 const call = async (action, body, q = {}) => { const r = await handler({ httpMethod: 'POST', queryStringParameters: { action, ...q }, headers: { 'x-gl-pass': 'owner-test' }, body: JSON.stringify(body || {}) }); return { status: r.statusCode, ...JSON.parse(r.body) }; };
 const draft = () => { const d = { invoice: { number: 'AMZ-114', date: '2026-11-20', currency: 'USD', incoterm: 'FOB', seller: { name: 'AMAZON.COM', country: 'US' }, buyer: { name: 'JOHN SMITH' }, charges: {}, lines: [{ description: 'Phone cases', quantity: 12, unit: 'EA', unit_price: 4, amount: 48, origin: 'CN', net_kg: 2 }, { description: 'Claw hammer', quantity: 2, unit: 'EA', unit_price: 9, amount: 18, origin: 'CN' }] },
-  transport: { kind: 'awb', number: 'BQN2506', from: 'Aguadilla', pieces: 1, gross_kg: 12, freight: 48 }, manifest: { manifest_ref: '2026 38', bol_reference: 'BQN2506', packages: 1, package_code: 'BX', gross_kg: 12, location_code: 'AIACS', bol_nature: '23' },
+  transport: { kind: 'awb', identity: 'CARIBBEAN AIRLINES', nationality: 'TT', number: 'BQN2506', from: 'Aguadilla', pieces: 1, gross_kg: 12, freight: 48 }, manifest: { manifest_ref: '2026 38', bol_reference: 'BQN2506', packages: 1, package_code: 'BX', gross_kg: 12, location_code: 'AIACS', bol_nature: '23' },
   consigneeCode: 'C0000006', exchangeRate: 2.717, acks: {}, overrides: {}, items: [{ code: '39269090900', source: 'broker', confidence: 1 }, { code: '82052000000', source: 'broker', confidence: 1 }] };
   let p = gl.prepare(d); for (const c of p.checks) if (c.level === 'check' && c.ack) d.acks[c.id] = true; return d; };
 

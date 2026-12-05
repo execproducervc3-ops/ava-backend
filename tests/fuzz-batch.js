@@ -16,7 +16,7 @@
 // Run: node tests/fuzz-batch.js [batches] [seed]
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'; process.env.GL_SESSION_SECRET ||= 'fuzz-batch';
 const fs = require('fs'), path = require('path');
-let DOMParser; try { ({ DOMParser } = require('@xmldom/xmldom')); } catch (e) { ({ DOMParser } = require('/tmp/xd/node_modules/@xmldom/xmldom')); }
+const { DOMParser } = require('@xmldom/xmldom');   // dev dependency
 const mem = new Map();
 const fakeStore = () => ({ get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null, setJSON: async (k, v) => mem.set(k, JSON.stringify(v)), delete: async k => mem.delete(k), list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) });
 const bp = require.resolve('@netlify/blobs'); require.cache[bp] = { id: bp, filename: bp, loaded: true, exports: { getStore: fakeStore, connectLambda: () => {} } };
@@ -193,7 +193,8 @@ for (let k = 0; k < N; k++) {
         if (pl >= 0) { const at = e.d.items.findIndex(it => it.cpc); pl = at; }
       }
 
-      // ---- prepare and check the entry
+      // ---- prepare and check the entry (the broker fills Box 21's nationality, which no manifest gives)
+      e.d.transport = { ...e.d.transport, nationality: 'US' };
       let p = gl.prepare(e.d); for (const c of p.checks) if (c.level === 'check' && c.ack) e.d.acks[c.id] = true; p = gl.prepare(e.d);
       const curs = new Set(mine.map(x => x.currency));
       if (curs.size > 1) { stat.mixedCur++; if (!p.checks.some(c => c.level === 'stop' && /currenc/i.test(c.msg))) fail('invoices in different currencies on one entry, not stopped', k, key); continue; }

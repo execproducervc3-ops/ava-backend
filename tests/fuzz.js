@@ -4,7 +4,7 @@
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x';
 const fs = require('fs'), path = require('path');
 const gl = require('../netlify/functions/greenlane-core.js');
-let DOMParser; try { ({ DOMParser } = require('@xmldom/xmldom')); } catch (e) { ({ DOMParser } = require('/tmp/xd/node_modules/@xmldom/xmldom')); }
+const { DOMParser } = require('@xmldom/xmldom');   // dev dependency
 
 // the page's merge(), taken from the page itself so the test runs exactly what brokers run
 const page = fs.readFileSync(path.join(__dirname, '../public/greenlane/index.html'), 'utf8');

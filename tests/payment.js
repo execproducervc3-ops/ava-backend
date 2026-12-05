@@ -5,7 +5,7 @@ const gl = require('../netlify/functions/greenlane-core.js');
 let pass = 0, fail = 0; const out = [];
 const ok = (n, c, info = '') => { c ? pass++ : fail++; out.push(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
 const base = () => ({ invoice: { number: 'T-1', date: '2026-11-20', currency: 'USD', incoterm: 'FOB', seller: { name: 'SUPPLIER', country: 'US' }, buyer: { name: 'TEST IMPORTER' }, charges: {}, lines: [{ description: 'Claw hammer', quantity: 24, unit: 'EA', unit_price: 9, amount: 216, origin: 'CN' }] },
-  transport: { kind: 'awb', number: 'BQN2504', from: 'Aguadilla', pieces: 3, gross_kg: 410, freight: 310 }, manifest: { manifest_ref: '2026 38', bol_reference: 'BQN2504', packages: 3, package_code: 'PK', gross_kg: 410, location_code: 'AIACS', bol_nature: '23', consignee_code: 'C0000001' },
+  transport: { kind: 'awb', identity: 'CARIBBEAN AIRLINES', nationality: 'TT', number: 'BQN2504', from: 'Aguadilla', pieces: 3, gross_kg: 410, freight: 310 }, manifest: { manifest_ref: '2026 38', bol_reference: 'BQN2504', packages: 3, package_code: 'PK', gross_kg: 410, location_code: 'AIACS', bol_nature: '23', consignee_code: 'C0000001' },
   consigneeCode: 'C0000001', exchangeRate: 2.717, acks: {}, overrides: {}, items: [{ code: '82052000000', source: 'broker', confidence: 1 }] });
 const settle = d => { let p = gl.prepare(d); for (const c of p.checks) if (c.level === 'check' && c.ack) d.acks[c.id] = true; return gl.prepare(d); };
 const tag = (xml, t) => (xml.match(new RegExp(`<${t}>([^<]*)</${t}>`)) || [])[1];
