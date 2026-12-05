@@ -79,9 +79,18 @@
   // ASYCUDA mode of transport -> Green Lane transport kind (1 sea, 4 air are the common SVG codes)
   const kindFromMode = m => (m === '4' || m === '40' ? 'awb' : 'bl');
 
+  // known ASYCUDA roots we don't import, with a message that says what to send instead
+  const UNSUPPORTED = {
+    awamend: 'This is a manifest amendment (Awamend) — changes to a registered manifest, not a manifest itself. Import the Awmds (full cargo) or Awbolds (degroupage) file, or a photo of the ASYCUDA waybill.',
+    awmcds: 'This is a co-loader consolidation manifest (Awmcds), not a cargo manifest or degroupage. Import the Awmds (full cargo) or Awbolds (degroupage) file instead.',
+  };
+
   function parse(xmlText) {
+    const r0 = parseXml(xmlText);
+    const root = r0 ? String(r0.tag || '').toLowerCase() : '';
+    if (UNSUPPORTED[root]) return { error: UNSUPPORTED[root], root };
     const kind = detect(xmlText);
-    if (!kind) return { error: 'This file is not an ASYCUDA manifest (expected an Awmds or Awbolds file).' };
+    if (!kind) return { error: 'This file is not an ASYCUDA manifest (expected an Awmds full-cargo or Awbolds degroupage file).' };
     const r = parseXml(xmlText);
     let hdr;
     if (kind === 'full') {

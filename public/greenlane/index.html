@@ -402,9 +402,9 @@ function readManifestXml(f, done) {
   const rd = new FileReader();
   rd.onload = () => {
     const text = String(rd.result || '');
-    if (/<Awamend[\s>]/.test(text)) { alert(`${f.name} is a manifest amendment (changes to a registered manifest), not a manifest. Upload the manifest or bill-of-lading XML, or a photo of the ASYCUDA waybill.`); return; }
     const r = ManifestXml.parse(text);
-    if (r.error || !r.houses || !r.houses.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
+    if (r.error) { alert(`${f.name}: ${r.error}`); return; }
+    if (!r.houses || !r.houses.length) { alert(`${f.name}: no waybills found — is it an ASYCUDA manifest (Awmds) or bill-of-lading (Awbolds) XML?`); return; }
     const bols = r.houses.map(h => ({ ...h, source: f.name }));
     if (done) { done(bols, f.name, r.header, r.notes || []); return; }
     S.manifestBols = BOLS().concat(bols);

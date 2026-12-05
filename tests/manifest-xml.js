@@ -71,4 +71,11 @@ ok('full: BOL-level Master_bol_ref_number read on a consolidated house', mx.hous
 ok('full: Bol_nature captured', mx.houses[0].bol_nature === '23' && mx.houses[1].bol_nature === '22');
 ok('full: non-import BOL flagged in notes', mx.notes.some(n => /not marked as an import/i.test(n) && /export/i.test(n)), JSON.stringify(mx.notes));
 
+// ---- known-but-unsupported roots get a clear message (not the generic "no waybills")
+const amend = MX.parse('<?xml version="1.0"?><Awamend><Manifest_identification><Voyage_number>V1</Voyage_number></Manifest_identification></Awamend>');
+ok('Awamend rejected with an amendment message', !!amend.error && /amendment/i.test(amend.error) && amend.root === 'awamend', JSON.stringify(amend));
+const mcds = MX.parse('<?xml version="1.0"?><Awmcds><Manifest_identification><Voyage_number>V1</Voyage_number></Manifest_identification><Bol_segment><Bol_id><Bol_reference>X</Bol_reference></Bol_id></Bol_segment></Awmcds>');
+ok('Awmcds rejected with a co-loader message', !!mcds.error && /co-loader|consolidation/i.test(mcds.error) && mcds.root === 'awmcds', JSON.stringify(mcds));
+ok('unknown root gets the generic message', /not an ASYCUDA manifest/i.test(MX.parse('<Foo/>').error));
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
