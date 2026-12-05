@@ -104,10 +104,15 @@ function assessEntry(entry) {
   const items = entry.items.map((it) => ({ ...it, assessment: assessItem(entry, it) }));
   const byType = {};
   for (const it of items) for (const t of it.assessment.taxes) byType[t.type] = r2((byType[t.type] || 0) + t.amount);
+  const computed = r2(items.reduce((s, it) => s + it.assessment.total, 0));
+  // IM7 (warehousing): the duty is worked out in full so the bond's duty-at-risk is known, but nothing is payable now
+  // — it is assessed when the goods leave the bond on a WH4. entry.suspended marks that.
   return {
     items,
     totals: byType,
-    totalDue: r2(items.reduce((s, it) => s + it.assessment.total, 0)),
+    totalDue: entry.suspended ? 0 : computed,
+    totalSuspended: entry.suspended ? computed : undefined,
+    suspended: !!entry.suspended,
     totalRelieved: r2(items.reduce((s, it) => s + (it.assessment.relieved || 0), 0)),
     currency: 'XCD',
   };

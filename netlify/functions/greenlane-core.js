@@ -769,12 +769,29 @@ function lastProvenance(d) {
   const c = /^[A-Z]{2}$/.test(own) ? own : /^[A-Z]{2}$/.test(seller) ? seller : (lp && /^[A-Z]{2}/.test(lp.code || '') ? lp.code.slice(0, 2) : '');
   return c || undefined;
 }
+// Warehouse regime of an entry, from its procedure code (box 37): first digit = general procedure.
+// 7xxx = entry for warehousing (IM7, duty suspended); 4070/4071/3070/3071 = after warehousing (WH4 removal / EXW3 re-export).
+function warehouseRegime(d) {
+  const P = d.procedure || {};
+  const cpc = String(P.cpc || '4000'), add = String(P.add || '000');
+  const gp = cpc[0] || '4';
+  const regime = (rules()[`${cpc} ${add}`] || {}).regime;
+  const intoWarehouse = regime === 'warehousing' || /^7/.test(cpc);         // IM7
+  const exWarehouse = /^[34]07[01]$/.test(cpc);                              // WH4 (4070/4071) or EXW3 (3070/3071)
+  return { gp, intoWarehouse, exWarehouse, warehouse: P.warehouse || d.warehouse || undefined, previousDoc: P.previousDoc || undefined };
+}
 function toEntry(d, costs) {
   const inv = d.invoice || {}, t = d.transport || {}, W = itemWeights(d);
   const air = t.kind !== 'bl';
+  const wh = warehouseRegime(d);
   return {
     office: d.office || (air ? { code: 'VCAIA', name: 'ARGYLE INTERNATIONAL AIRPORT' } : { code: d.seaOffice || 'VCKTN', name: 'KINGSTOWN' }),
-    type: 'IM', generalProcedure: '4', totalPackages: num((d.manifest || {}).packages) ?? (num(t.pieces) || undefined),
+    type: ['1', '2', '3'].includes(wh.gp) ? 'EX' : 'IM', generalProcedure: wh.gp,
+    suspended: wh.intoWarehouse || undefined,
+    warehouse: (wh.intoWarehouse || wh.exWarehouse) ? wh.warehouse : undefined,
+    previousDoc: wh.exWarehouse ? wh.previousDoc : undefined,
+    previousWarehouse: wh.exWarehouse ? wh.warehouse : undefined,
+    totalPackages: num((d.manifest || {}).packages) ?? (num(t.pieces) || undefined),
     exporter: { name: inv.seller && inv.seller.name },
     consignee: { code: consigneeCodeOf(d), name: inv.buyer && inv.buyer.name },
     declarant: { code: d.declarantCode, name: d.declarantName },
@@ -884,8 +901,8 @@ function lineProcedureChecks(d, add) {
     if (needsRef(p.code) && !it.ref) add('stop', `Line ${i + 1}: ${p.code} needs the approval reference`, { fix: { path: `items.${i}.ref`, label: `Approval reference for line ${i + 1}`, text: true }, go: 'line' + i });
     if (needsRef(p.code) && it.ref && !(d.approvals || []).some(a => norm(a.reference) === norm(it.ref))) add('check', `Line ${i + 1}: approval ${it.ref} isn't among the documents read: Customs will ask for it`, { id: 'lref' + i, go: 'docs', ack: 'It will be presented' });
     if (isConcession(p.code) && !reliefFor(d, i) && !(r.regime === 'warehousing' || /^7|^8/.test(p.cpc))) add('stop', `Line ${i + 1}: what ${p.code} relieves isn't known from the law: enter the percentage and the taxes from the approval on that line`, { go: 'line' + i });
-    // a broker (Dec 2026): IM7 (warehousing) entries are always done separately, never as a line on an IM4 entry
-    if (r.regime === 'warehousing' || /^7/.test(p.cpc)) add('stop', `Line ${i + 1}: ${p.code} is a warehousing (IM7) procedure. IM7 goods go on their own entry, not on this IM4 entry: take this line off and enter it separately`, { go: 'line' + i });
+    // IM7 (warehousing) lines can't be mixed onto a home-use entry — but a whole-entry IM7 is fine (handled in entryProcedureChecks)
+    if ((r.regime === 'warehousing' || /^7/.test(p.cpc)) && !warehouseRegime(d).intoWarehouse) add('stop', `Line ${i + 1}: ${p.code} is a warehousing (IM7) procedure. IM7 goods go on their own entry, not on this home-use entry: take this line off and make the whole entry an IM7`, { go: 'line' + i });
     const rel = reliefFor(d, i); if (rel && Object.values(rel).some(v => v > 0 && v < 100)) add('check', `Line ${i + 1}: ${p.code} is a partial relief: each tax is worked out in full and the relieved share taken off`, { id: 'lpartial' + i, ack: 'Understood' });
   }
 }
@@ -905,7 +922,19 @@ function entryProcedureChecks(d, add) {
   if (!validCpc(P.cpc, P.add || '000')) return add('stop', `Procedure ${code} isn't on Customs' procedure code list`, { go: 'procedure' });
   if (code === '4000 000') return;
   const r = rules()[code] || {};
-  if (r.regime === 'warehousing' || /^7/.test(P.cpc)) add('stop', `${code} is a warehousing (IM7) procedure. Green Lane prepares IM4 entries; an IM7 entry is done on its own in ASYCUDA`, { go: 'procedure' });
+  const wh = warehouseRegime(d);
+  if (wh.intoWarehouse) {
+    add('ok', `Procedure ${code}: ${r.description || 'warehousing'} — this is an IM7 (general procedure 7). The duty is worked out so the bond's duty-at-risk is known, but nothing is payable now; it is assessed when the goods leave on a WH4 (4070).`);
+    if (!wh.warehouse) add('stop', 'IM7 needs the bonded warehouse identification (box 49)', { fix: { path: 'procedure.warehouse', label: 'Bonded warehouse code (box 49)', text: true }, go: 'procedure' });
+    else add('ok', `Bonded warehouse ${wh.warehouse} (box 49)`);
+    return;
+  }
+  if (wh.exWarehouse) {
+    add('ok', `Procedure ${code}: ${r.description || 'ex-warehouse'} — this is a WH4 removal (general procedure 4, previous regime 70). Duty is assessed and payable now, drawn from the IM7 that put the goods into bond.`);
+    if (!wh.previousDoc) add('stop', 'WH4 needs the IM7 it draws from, cited as the previous document (office, year, serial and number of the warehousing entry)', { fix: { path: 'procedure.previousDoc', label: 'Previous IM7 (e.g. VCKTN 2026 C 1234)', text: true }, go: 'procedure' });
+    else add('ok', `Draws down IM7 ${wh.previousDoc}${wh.warehouse ? ` from warehouse ${wh.warehouse}` : ''}`);
+    return;
+  }
   add('ok', `Procedure ${code}: ${r.description || ''}`);
   if (needsRef(code) && !P.ref) add('stop', `${code} needs the approval reference (Cabinet decision, order, permit or concession letter number)`, { fix: { path: 'procedure.ref', label: 'Approval reference', text: true }, go: 'procedure' });
   if (needsRef(code) && P.ref && !(d.approvals || []).some(a => norm(a.reference) === norm(P.ref))) add('check', `Approval ${P.ref} isn't among the documents read: Customs will ask for it`, { go: 'docs', ack: 'It will be presented' });

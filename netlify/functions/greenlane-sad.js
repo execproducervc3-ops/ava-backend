@@ -282,7 +282,9 @@ function itemA(e, it) {
       S('Valuation_method_code', it.valuationMethod), S('A.I._code'),
     ]),
     G('Goods_description', [S('Country_of_origin_code', it.origin), S('Country_of_origin_region'), S('Description_of_goods', it.description), S('Commercial_Description', it.commercialDescription)]),
-    G('Previous_doc', [S('Summary_declaration', it.billOfLading || e.billOfLading), S('Summary_declaration_sl'), S('Previous_document_reference'), S('Previous_warehouse_code')]),
+    // Previous document: the manifest/BOL (Summary_declaration); on a WH4 removal, also the IM7 it draws from
+    // (Previous_document_reference) and the bonded warehouse (Previous_warehouse_code).
+    G('Previous_doc', [S('Summary_declaration', it.billOfLading || e.billOfLading), S('Summary_declaration_sl'), S('Previous_document_reference', it.previousDoc || e.previousDoc), S('Previous_warehouse_code', it.previousWarehouse || e.previousWarehouse)]),
     S('Licence_number', it.licence), N('Amount_deducted_from_licence'), N('Quantity_deducted_from_licence'),
     S('Free_text_1', it.freeText1), S('Free_text_2', it.freeText2),
     G('Taxation', [N('Item_taxes_amount'), N('Item_taxes_guaranted_amount'), S('Item_taxes_mode_of_payment'), N('Counter_of_normal_mode_of_payment'), N('Displayed_item_taxes_amount'), ...Array.from({ length: 8 }, taxLine)]),
