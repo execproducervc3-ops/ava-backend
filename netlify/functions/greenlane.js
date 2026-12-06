@@ -7,48 +7,12 @@ const T = require('./greenlane-trial');
 const C = require('./greenlane-credits');
 const AW = require('./greenlane-asycuda');
 const D = require('./greenlane-docs');
+const DB = require('./greenlane-db');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
 
-// Store an entry; an entry made from a batch also marks its waybill in the batch
-// The Entries list reads one small key per entry instead of opening every entry: the key itself carries what the list
-// shows and searches (ix/<month created>/<id>~<updated>~<status>~...). Saving an entry swaps its key.
-const IXF = ['id', 'updated', 'status', 'lane', 'total', 'lines', 'changes', 'importer', 'supplier', 'invoice', 'waybill', 'batch', 'code'];
-const ixEnc = v => encodeURIComponent(String(v ?? '').slice(0, 40)).replace(/~/g, '%7E');
-function ixRow(e) {
-  const d = e.draft || {}, inv = d.invoice || {}, t = d.transport || {};
-  return { id: e.id, updated: e.updated || e.created || '', status: e.status || 'draft', lane: e.lane || '', total: e.totalDue ?? '', lines: (d.items || []).length, changes: (e.customsChanges || []).length,
-    importer: (inv.buyer && inv.buyer.name) || (e.batch && e.batch.consignee) || '', supplier: (inv.seller && inv.seller.name) || '', invoice: inv.number || '',
-    waybill: t.number || (e.batch && e.batch.bol) || '', batch: (e.batch && e.batch.name) || '', code: e.customs && e.customs.status === 'query' ? 'query' : '' };
-}
-const ixKey = e => `ix/${String(e.created || e.updated || new Date().toISOString()).slice(0, 7)}/` + IXF.map(f => ixEnc(ixRow(e)[f])).join('~');
-function ixParse(k) {
-  const m = k.match(/^ix\/(\d{4}-\d{2})\/(.*)$/); if (!m) return null;
-  const v = m[2].split('~').map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } }), r = { month: m[1], key: k };
-  IXF.forEach((f, i) => r[f] = v[i] ?? '');
-  r.total = r.total === '' ? null : Number(r.total); r.lines = Number(r.lines) || 0; r.changes = Number(r.changes) || 0; r.lane = r.lane || null;
-  return r;
-}
-// every save of an entry goes through here, so the list never falls behind
-async function putEntry(os, e) {
-  const k = ixKey(e);
-  if (e._ix !== k) { await os.set(k, 1); if (e._ix) await os.del(e._ix).catch(() => {}); e._ix = k; }
-  await os.set('entries/' + e.id, e);
-}
-// all of a company's index rows (built once from the entries if this company's index predates it)
-async function ixRows(os) {
-  if (!(await os.get('ix-ready'))) {
-    const keys = await os.list('entries/');
-    for (let i = 0; i < keys.length; i += 10) await Promise.all(keys.slice(i, i + 10).map(async k => { const e = await os.get(k); if (e && e.id) await putEntry(os, e); }));
-    await os.set('ix-ready', { at: new Date().toISOString(), n: keys.length });
-  }
-  const byId = new Map(), stale = [];
-  for (const k of await os.list('ix/')) { const r = ixParse(k); if (!r) continue; const o = byId.get(r.id);
-    if (!o) byId.set(r.id, r); else if (String(r.updated) > String(o.updated)) { stale.push(o.key); byId.set(r.id, r); } else stale.push(r.key); }
-  for (const k of stale.slice(0, 20)) await os.del(k).catch(() => {});   // left over from two saves at the same moment
-  return [...byId.values()];
-}
+// Entries and batches go through the company's wrapped store (greenlane-db.js): Blobs, Postgres, or both, by the current mode.
 
 async function saveEntry(os, st, who, e) {
   e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
@@ -61,7 +25,7 @@ async function saveEntry(os, st, who, e) {
   e.created = e.created || e.updated;
   if (e.customs && e.customs.status === 'query') e.batchStatus = 'query';   // stays flagged on the batch until resolved
   else if (e.customs && e.customs.status === 'resolved' && ['ready', 'downloaded'].includes(e.batchStatus)) e.batchStatus = e.customs.how;   // and shows how it was resolved
-  await putEntry(os, e); DUPE_CACHE.delete(who.org || 'main');
+  await os.putEntry(e);
   await rememberRates(os, who, e.draft).catch(() => {});
   await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null, ...(e.offlineSavedAt ? { offline: true } : {}) });
   if (e.batch && e.batch.id && e.batch.key) {
@@ -74,14 +38,10 @@ async function saveEntry(os, st, who, e) {
 }
 
 // Invoices already on this company's other entries (from the Entries list keys), for "already on another entry"
-const DUPE_CACHE = new Map();
 async function dupesFor(os, org, draft, entryId) {
   const inv = draft.invoice || {}, nums = [...(inv.parts || []).map(p => p.number), inv.number].filter(Boolean).flatMap(n => String(n).split(' / ')).map(n => n.replace(/[^A-Za-z0-9]/g, '').toUpperCase()).filter(n => n.length >= 3);
   if (!nums.length) return [];
-  let c = DUPE_CACHE.get(org || 'main');
-  if (!c || Date.now() - c.at > 5000) { c = { at: Date.now(), rows: await ixRows(os) }; DUPE_CACHE.set(org || 'main', c); }
-  return c.rows.filter(r => r.id !== entryId && String(r.invoice || '').split(' / ').some(n => nums.includes(n.replace(/[^A-Za-z0-9]/g, '').toUpperCase())))
-    .slice(0, 5).map(r => ({ id: r.id, invoice: r.invoice, importer: r.importer, waybill: r.waybill }));
+  return os.dupes(nums, entryId);
 }
 // prepare as the page normally gets it (learned location codes included)
 async function prepareFull(st, body) {
@@ -190,7 +150,7 @@ async function handle(event) {
     }
     const who = await A.identify(event, st, gl);
     if (!who) return out(401, { error: 'Wrong password, or your session has ended — sign in again' });
-    const os = A.scoped(st, who.org);   // this company's own entries, memory and choices
+    const os = DB.wrap(A.scoped(st, who.org), who.org, st);   // this company's own entries, memory and choices
     const meter = gl.meterHere(); if (meter) Object.assign(meter, { st, org: who.org, action });
     if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who, trial: await T.status(st, who) });
     if (action === 'signout') { await A.signOut(st, event); return out(200, { ok: true }); }
@@ -224,6 +184,15 @@ async function handle(event) {
         r = await A.enquiries(st, { show: q.show || b.show, page: q.page || b.page });
       }
       else if (action === 'adminAsycuda') { if (who.role !== 'owner') return out(403, { error: 'Owner only' }); r = await AW.history(st); }
+      // the entries database (Postgres): where entries are read and written, copying them across, and checking both sides agree (owner only)
+      else if (['adminDb', 'adminDbMode', 'adminDbBackfill', 'adminDbParity'].includes(action)) {
+        if (who.role !== 'owner') return out(403, { error: 'Owner only' });
+        if (action === 'adminDb') r = await DB.status(st);
+        else if (action === 'adminDbMode') { r = await DB.setMode(st, who, b.mode); if (!r.error) await A.log(st, who, 'dbmode', { mode: b.mode }); }
+        else if (action === 'adminDbBackfill') r = await DB.backfill(A, st, b.cursor || {});
+        else r = await DB.parity(A, st);
+        if (r.error) return out(400, r);
+      }
       else if (action === 'adminActivity') r = await A.activity(st, who, { month: q.month, org: q.org, page: q.page });
       // entry credits: balances for Per entry companies, and adding credits for a bank transfer (owner only)
       else if (action === 'adminCredits') {
@@ -412,16 +381,7 @@ async function handle(event) {
       return out(200, { ok: true, saved, events });
     }
     // Entries: newest first, 50 at a time; q searches importer, supplier, invoice, waybill, batch, status and date
-    if (action === 'list') {
-      const all = await ixRows(os), months = {};
-      for (const r of all) months[r.month] = (months[r.month] || 0) + 1;
-      const words = String(q.q || '').toLowerCase().split(/\s+/).filter(Boolean), month = String(q.month || ''), status = String(q.status || '');
-      let rows = all.filter(r => (!month || r.month === month) && (!status || r.status === status || r.code === status) &&
-        words.every(w => [r.importer, r.supplier, r.invoice, r.waybill, r.batch, r.status, r.id, String(r.updated).slice(0, 10), r.total != null ? Number(r.total).toFixed(2) : ''].join(' ').toLowerCase().includes(w)));
-      rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
-      const size = Math.min(200, Math.max(10, Number(q.size) || 50)), page = Math.max(0, Number(q.page) || 0);
-      return out(200, { entries: rows.slice(page * size, page * size + size).map(({ key, month, lines, code, ...r }) => r), total: rows.length, all: all.length, page, size, months: Object.entries(months).sort((a, b) => b[0].localeCompare(a[0])).map(([m, n]) => ({ month: m, n })) });
-    }
+    if (action === 'list') return out(200, await os.listEntries(q));
     if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
     // an entry's documents, kept online with it (this company's own store only)
     if (['docList', 'docGet', 'docPut', 'docDel'].includes(action)) {
@@ -441,14 +401,14 @@ async function handle(event) {
       if (action === 'customsInfo') return out(200, info());
       if (action === 'markSent') {
         const p = gl.prepare(body.draft || e.draft); if (!p.ready) return out(400, { error: 'The entry is not complete' });
-        keepSent(e, gl.snapshotOf(body.draft || e.draft, p)); await putEntry(os, e);
+        keepSent(e, gl.snapshotOf(body.draft || e.draft, p)); await os.putEntry(e);
         if (!(e.customs && e.customs.status === 'query')) await setBatchRow(os, e, 'downloaded');
         return out(200, info());
       }
       if (action === 'customsQuery') {
         const reason = String(body.reason || '').trim().slice(0, 500); if (!reason) return out(400, { error: 'Say what Customs queried' });
         const h = [...((e.customs || {}).history || []), { at: now, what: 'query', reason, ref: String(body.ref || '').slice(0, 60) || undefined }];
-        e.customs = { status: 'query', reason, ref: String(body.ref || '').slice(0, 60) || null, at: now, history: h }; await putEntry(os, e);
+        e.customs = { status: 'query', reason, ref: String(body.ref || '').slice(0, 60) || null, at: now, history: h }; await os.putEntry(e);
         await setBatchRow(os, e, 'query'); await A.log(st, who, 'customsquery', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null });
         return out(200, info());
       }
@@ -457,7 +417,7 @@ async function handle(event) {
         if (!e.customs || e.customs.status !== 'query') return out(400, { error: 'There is no open Customs query on this entry' });
         const p = gl.prepare(e.draft); if (p.ready) { keepSent(e, gl.snapshotOf(e.draft, p)); e.sent[e.sent.length - 1].resolution = how; }
         e.customs = { ...e.customs, status: 'resolved', how, resolvedAt: now, note: String(body.note || '').slice(0, 300) || null, history: [...(e.customs.history || []), { at: now, what: how, note: String(body.note || '').slice(0, 300) || undefined }] };
-        await putEntry(os, e); await setBatchRow(os, e, how); await A.log(st, who, 'customsresolve', { entry: e.id, how });
+        await os.putEntry(e); await setBatchRow(os, e, how); await A.log(st, who, 'customsresolve', { entry: e.id, how });
         return out(200, info());
       }
       if (action === 'compareSent') {
@@ -493,7 +453,7 @@ async function handle(event) {
     }
     if (action === 'batchList') {
       const rows = [];
-      for (const k of (await os.list('batches/')).slice(-100)) { const b = await os.get(k); if (!b) continue;
+      for (const b of await os.batchesAll()) {
         const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, started: H.filter(h => h.entryId).length }); }
       rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       return out(200, { batches: rows });
@@ -523,7 +483,7 @@ async function handle(event) {
         if (ts && p.ready && !p.stops) { const m = await T.mayExport(st, who, { ...e, batch: { id: b.id, key: h.key } }, ts);
           if (!m.ok) { files.push({ locked: true, key: h.key, bol: h.bol_reference, consignee: h.consignee, invoice: ((e.draft.invoice || {}).number) || '', ready: true, stops: 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: null }); continue; } }
         if (ts && p.ready && p.stops) { files.push({ key: h.key, bol: h.bol_reference, consignee: h.consignee, invoice: ((e.draft.invoice || {}).number) || '', ready: true, stops: p.stops, totalDue: null, xml: null }); continue; }
-        if (p.ready && !p.stops) { keepSent(e, gl.snapshotOf(e.draft, p)); await putEntry(os, e); }
+        if (p.ready && !p.stops) { keepSent(e, gl.snapshotOf(e.draft, p)); await os.putEntry(e); }
         files.push({ amended: !!(e.customs && e.customs.status === 'query'), key: h.key, bol: h.bol_reference, consignee: h.consignee, consigneeCode: gl.consigneeCodeOf(e.draft) || h.consignee_code || '', invoice: ((e.draft.invoice || {}).number) || '', ready: p.ready, stops: p.stops || 0, totalDue: p.assessment ? p.assessment.totalDue : null, xml: p.ready ? p.xml : null });
         if (p.ready) await A.log(st, who, 'export', { invoice: (((e.draft || {}).invoice) || {}).number || null, lines: ((e.draft.invoice || {}).lines || []).length, totalDue: p.assessment.totalDue, layout: 'asycuda', batch: b.id });
       }
@@ -578,13 +538,11 @@ async function handle(event) {
         if (l && gl.line(body.change.code)) await os.set(gl.memKey(l.description), { description: l.description, code: body.change.code, source: 'customs', note: body.change.note || '', at: new Date().toISOString() });
       }
       e.updated = new Date().toISOString();
-      await putEntry(os, e);
+      await os.putEntry(e);
       return out(200, { ok: true });
     }
     if (action === 'stats') {
-      const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
-      for (const r of await ixRows(os)) { s.entries++; if (r.lane) s.lanes[r.lane] = (s.lanes[r.lane] || 0) + 1; s.lines += r.lines; s.linesChanged += r.changes; }
-      return out(200, s);
+      return out(200, await os.stats());
     }
     return out(400, { error: 'unknown action' });
   } catch (e) { return out(500, { error: e.message }); }

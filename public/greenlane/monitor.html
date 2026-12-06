@@ -56,6 +56,17 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <p class="muted" style="margin:8px 0 0;font-size:12px">Checked every 5 minutes from Green Lane's servers: the public ASYCUDA client file on customs.gov.vc, and one knock on the ASYCUDA port (no sign-in). Three misses in a row count as down.</p>
 </section>
 
+<section class="card hide" id="dbCard">
+  <div class="row"><h2 style="margin:0">Entries database</h2><span id="dbPill"></span><span style="flex:1"></span><span class="muted" id="dbRows"></span></div>
+  <p class="muted" style="margin:6px 0 0" id="dbWhat"></p>
+  <div class="row" style="margin-top:10px;gap:8px">
+    <button class="btn sec sm" data-dbmode="blobs">Blobs only</button><button class="btn sec sm" data-dbmode="dual">Write both, read Blobs</button><button class="btn sec sm" data-dbmode="pg">Write both, read Postgres</button>
+    <span style="flex:1"></span><button class="btn sec sm" id="dbFill">Copy everything to Postgres</button><button class="btn sec sm" id="dbCheck">Check both sides agree</button>
+  </div>
+  <div id="dbOut" class="muted" style="margin-top:10px;font-size:13px"></div>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">The order: <b>Write both</b> &rarr; <b>Copy everything</b> &rarr; <b>Check</b> (clean) &rarr; <b>Read Postgres</b>. Blobs keeps every save throughout, so going back to Blobs is instant and loses nothing. Documents stay in Blobs either way.</p>
+</section>
+
 <section class="card hide" id="enqCard">
   <div class="row"><h2 style="margin:0">Enquiries <span class="muted" id="enqCount" style="font-size:14px;font-weight:600"></span></h2><span style="flex:1"></span>
     <select id="enqShow" aria-label="Show"><option value="open">Not handled yet</option><option value="handled">Handled</option><option value="all">All</option></select></div>
@@ -207,7 +218,7 @@ async function load() {
     $('#actOrg').innerHTML = '<option value="">All companies</option>' + ORGS.map(o => `<option value="${esc(o.id)}" ${ACTQ.org === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
     $('#actOrg').classList.toggle('hide', WHO.role !== 'owner');
     loadActivity(mon.month, 0);
-    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda();
+    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda(); loadDb();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
@@ -235,6 +246,43 @@ async function loadAsycuda() {
   $('#awRows').innerHTML = h.outages.length ? h.outages.map(o => `<tr><td>${svg(o.start)}${o.ongoing ? ' <b style="color:var(--red)">(now)</b>' : ''}</td><td>${dur(o.minutes || 0)}</td><td>${esc(o.what === 'Website and ASYCUDA' ? 'Website and ASYCUDA' : o.what === 'Website' ? 'Website' : 'ASYCUDA server')}</td><td class="r">${o.reports}</td></tr>`).join('')
     : '<tr><td colspan="4" class="muted">No outages recorded.</td></tr>';
 }
+// the entries database (owner only): Blobs, both, or Postgres, copying across and checking
+const DBMODE = { blobs: 'Blobs only — Postgres not used', dual: 'Writing to both · reading from Blobs', pg: 'Writing to both · reading from Postgres' };
+async function loadDb() {
+  if (WHO.role !== 'owner') return;
+  let d; try { d = await api('adminDb'); } catch (e) { return; }
+  $('#dbCard').classList.remove('hide');
+  const pill = (bg, fg, t) => `<span style="background:var(${bg});color:var(${fg});font-size:12px;font-weight:700;padding:3px 10px;border-radius:8px;margin-left:8px">${t}</span>`;
+  $('#dbPill').innerHTML = !d.connected ? pill('--ambl', '--amb', 'Not connected') : d.mode === 'pg' ? pill('--gl', '--g', 'Reading Postgres') : d.mode === 'dual' ? pill('--ambl', '--amb', 'Writing both') : pill('--bg', '--mut', 'Blobs only');
+  $('#dbRows').textContent = d.rows && !d.rows.error ? `Postgres: ${d.rows.entries} entries · ${d.rows.batches} batches` : d.rows && d.rows.error ? 'Postgres: ' + d.rows.error : '';
+  $('#dbWhat').textContent = !d.connected ? 'Set GL_DATABASE_URL on Netlify (the Supabase "Green Lane" transaction pooler connection string) and redeploy to connect.'
+    : DBMODE[d.mode] + (d.setAt ? ` · set ${new Date(d.setAt).toLocaleString('en-GB', { timeZone: 'America/St_Vincent', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '') + (d.lag ? ` · ${d.lag} Postgres write${d.lag === 1 ? '' : 's'} missed (Copy everything catches them up)` : '');
+  document.querySelectorAll('[data-dbmode]').forEach(b => { b.disabled = !d.connected || b.dataset.dbmode === d.mode; });
+  $('#dbFill').disabled = $('#dbCheck').disabled = !d.connected;
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest('[data-dbmode]'); if (!b) return;
+  const m = b.dataset.dbmode;
+  if (m === 'pg' && !confirm('Read entries from Postgres? Only do this after "Check both sides agree" comes back clean.')) return;
+  try { await api('adminDbMode', { mode: m }); $('#dbOut').textContent = 'Switched. Every server picks it up within 15 seconds.'; } catch (e) { $('#dbOut').textContent = e.message; }
+  loadDb();
+});
+$('#dbFill').onclick = async () => {
+  const btn = $('#dbFill'); btn.disabled = true; let cur = {}, copied = 0, failed = 0;
+  try { for (;;) { const r = await api('adminDbBackfill', { cursor: cur }); copied += r.copied; failed += r.failed;
+      $('#dbOut').textContent = `Copying… ${copied} copied${failed ? `, ${failed} failed` : ''}${r.company ? ' · now: ' + r.company : ''}`;
+      if (r.done) break; cur = r.cursor; }
+    $('#dbOut').textContent = `Done: ${copied} copied${failed ? `, ${failed} failed — run it again` : ''}. Now check both sides agree.`;
+  } catch (e) { $('#dbOut').textContent = 'Stopped: ' + e.message + ' — run it again; it carries on safely.'; }
+  btn.disabled = false; loadDb();
+};
+$('#dbCheck').onclick = async () => {
+  $('#dbOut').textContent = 'Checking…';
+  try { const r = await api('adminDbParity');
+    $('#dbOut').innerHTML = (r.clean ? '<b style="color:var(--g)">Both sides agree.</b> Safe to read from Postgres.' : '<b style="color:var(--amb)">Not yet the same</b> — run Copy everything, then check again.') +
+      '<br>' + r.companies.map(c => `${esc(c.company)}: entries ${c.entries.blobs} in Blobs / ${c.entries.pg} in Postgres${c.entries.nMissing ? `, ${c.entries.nMissing} missing` : ''}${c.entries.nDiffer ? `, ${c.entries.nDiffer} out of date` : ''}${c.entries.nExtra ? `, ${c.entries.nExtra} only in Postgres` : ''} · batches ${c.batches.blobs} / ${c.batches.pg}`).join('<br>');
+  } catch (e) { $('#dbOut').textContent = e.message; }
+};
 // enquiries from the demo page (owner only)
 let ENQ = { show: 'open', page: 0 };
 async function loadEnquiries(post) {
