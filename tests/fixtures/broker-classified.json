@@ -1,0 +1,701 @@
+{
+ "_note": "Item descriptions and the SVG tariff line a licensed broker used for them, taken from real ASYCUDA entry exports (Dec 2026). No names, TINs or references. Ground truth for measuring Green Lane tariff suggestions.",
+ "items": [
+  {
+   "description": "USED TOYOTA VITZ 2019 YR - PEARL",
+   "origin": "TT",
+   "broker_code": "87032190000",
+   "set": "vehicle"
+  },
+  {
+   "description": "USED TEREX TA9 9 TON DUMPER",
+   "origin": "US",
+   "broker_code": "87041000200",
+   "set": "export"
+  },
+  {
+   "description": "CREAM CHEESE",
+   "origin": "TT",
+   "broker_code": "04069000900",
+   "set": "drinks"
+  },
+  {
+   "description": "KOOL KIDS",
+   "origin": "TT",
+   "broker_code": "22021090900",
+   "set": "drinks"
+  },
+  {
+   "description": "MILO",
+   "origin": "TT",
+   "broker_code": "18061000000",
+   "set": "drinks"
+  },
+  {
+   "description": "YOGURT",
+   "origin": "TT",
+   "broker_code": "04032000000",
+   "set": "drinks"
+  },
+  {
+   "description": "RUDEBOY",
+   "origin": "JM",
+   "broker_code": "22089000100",
+   "set": "drinks"
+  },
+  {
+   "description": "HEINEKEN",
+   "origin": "TT",
+   "broker_code": "22030010200",
+   "set": "drinks"
+  },
+  {
+   "description": "COCO COLA",
+   "origin": "TT",
+   "broker_code": "22021010300",
+   "set": "drinks"
+  },
+  {
+   "description": "SPRITE",
+   "origin": "TT",
+   "broker_code": "22021010300",
+   "set": "drinks"
+  },
+  {
+   "description": "BLU WATER",
+   "origin": "TT",
+   "broker_code": "22019010300",
+   "set": "drinks"
+  },
+  {
+   "description": "BLU WATER 500ML",
+   "origin": "TT",
+   "broker_code": "22019010300",
+   "set": "drinks"
+  },
+  {
+   "description": "BLU WATER 1.5L",
+   "origin": "TT",
+   "broker_code": "22019010300",
+   "set": "drinks"
+  },
+  {
+   "description": "SPARKLING WATER",
+   "origin": "TT",
+   "broker_code": "22011020300",
+   "set": "drinks"
+  },
+  {
+   "description": "SOFTENER",
+   "origin": "TT",
+   "broker_code": "38099100000",
+   "set": "drinks"
+  },
+  {
+   "description": "BABY CHICKS ( BROILERS)",
+   "origin": "BB",
+   "broker_code": "01051120000",
+   "set": "live animals"
+  },
+  {
+   "description": "TURKEY POULTS",
+   "origin": "BB",
+   "broker_code": "01051220000",
+   "set": "live animals"
+  },
+  {
+   "description": "REMAN TURBO",
+   "origin": "US",
+   "broker_code": "84099990000",
+   "set": "parts"
+  },
+  {
+   "description": "SENSORS",
+   "origin": "US",
+   "broker_code": "90328900000",
+   "set": "parts"
+  },
+  {
+   "description": "LEATHERMAN MULTI TOOL",
+   "origin": "US",
+   "broker_code": "82059000000",
+   "set": "parts"
+  },
+  {
+   "description": "CONCH (FROZEN)",
+   "origin": "VC",
+   "broker_code": "03079200000",
+   "set": "export"
+  },
+  {
+   "description": "NON-WOVEN POLYPROPYLENE GEOTEXTILE",
+   "origin": "US",
+   "broker_code": "56031400000",
+   "set": "export"
+  },
+  {
+   "description": "BEETROOT",
+   "origin": "TT",
+   "broker_code": "07069010000",
+   "set": "groceries"
+  },
+  {
+   "description": "BODI",
+   "origin": "TT",
+   "broker_code": "07082020000",
+   "set": "groceries"
+  },
+  {
+   "description": "CABBAGES",
+   "origin": "TT",
+   "broker_code": "07049010000",
+   "set": "groceries"
+  },
+  {
+   "description": "CARROTS",
+   "origin": "CR",
+   "broker_code": "07061010000",
+   "set": "groceries"
+  },
+  {
+   "description": "CELERY",
+   "origin": "TT",
+   "broker_code": "07094000000",
+   "set": "groceries"
+  },
+  {
+   "description": "CUCUMBERS",
+   "origin": "TT",
+   "broker_code": "07070010000",
+   "set": "groceries"
+  },
+  {
+   "description": "EGG PLANTS",
+   "origin": "TT",
+   "broker_code": "07093000000",
+   "set": "groceries"
+  },
+  {
+   "description": "GARLIC",
+   "origin": "CA",
+   "broker_code": "07032000000",
+   "set": "groceries"
+  },
+  {
+   "description": "OCHROS",
+   "origin": "TT",
+   "broker_code": "07099920000",
+   "set": "groceries"
+  },
+  {
+   "description": "ONIONS",
+   "origin": "CA",
+   "broker_code": "07031010000",
+   "set": "groceries"
+  },
+  {
+   "description": "PIMENTO / CHILLI",
+   "origin": "TT",
+   "broker_code": "07096090000",
+   "set": "groceries"
+  },
+  {
+   "description": "PINEAPPLES",
+   "origin": "TT",
+   "broker_code": "08043000000",
+   "set": "groceries"
+  },
+  {
+   "description": "POTATOES",
+   "origin": "CA",
+   "broker_code": "07019000000",
+   "set": "groceries"
+  },
+  {
+   "description": "PUMKINS",
+   "origin": "TT",
+   "broker_code": "07099310000",
+   "set": "groceries"
+  },
+  {
+   "description": "SHADOW BENNY / LOKI",
+   "origin": "TT",
+   "broker_code": "07099990000",
+   "set": "groceries"
+  },
+  {
+   "description": "SWEET PEPPERS",
+   "origin": "TT",
+   "broker_code": "07096010000",
+   "set": "groceries"
+  },
+  {
+   "description": "TOMATOES",
+   "origin": "TT",
+   "broker_code": "07020000000",
+   "set": "groceries"
+  },
+  {
+   "description": "TOMATO GRAVY",
+   "origin": "TT",
+   "broker_code": "21032020000",
+   "set": "groceries"
+  },
+  {
+   "description": "RASMALI",
+   "origin": "TT",
+   "broker_code": "19059090000",
+   "set": "groceries"
+  },
+  {
+   "description": "TOMATO KETCHUP",
+   "origin": "TT",
+   "broker_code": "21032010000",
+   "set": "groceries"
+  },
+  {
+   "description": "POWDER MILK",
+   "origin": "TT",
+   "broker_code": "04022100100",
+   "set": "groceries"
+  },
+  {
+   "description": "PINEAPPLE SLICES",
+   "origin": "TT",
+   "broker_code": "20082000000",
+   "set": "groceries"
+  },
+  {
+   "description": "SPAGHETTI",
+   "origin": "TT",
+   "broker_code": "19023000000",
+   "set": "groceries"
+  },
+  {
+   "description": "BASMATI / SUSHI RICE",
+   "origin": "TT",
+   "broker_code": "10063041000",
+   "set": "groceries"
+  },
+  {
+   "description": "ATTA 'FLOUR",
+   "origin": "TT",
+   "broker_code": "11061000000",
+   "set": "groceries"
+  },
+  {
+   "description": "INDIAN TEA POWDER",
+   "origin": "TT",
+   "broker_code": "21012000000",
+   "set": "groceries"
+  },
+  {
+   "description": "SESAME SEEDS",
+   "origin": "TT",
+   "broker_code": "12074090000",
+   "set": "groceries"
+  },
+  {
+   "description": "KEG OIL",
+   "origin": "TT",
+   "broker_code": "15159090000",
+   "set": "groceries"
+  },
+  {
+   "description": "shredded coconut",
+   "origin": "TT",
+   "broker_code": "08011100000",
+   "set": "groceries"
+  },
+  {
+   "description": "PAPRIKA",
+   "origin": "TT",
+   "broker_code": "09042210000",
+   "set": "groceries"
+  },
+  {
+   "description": "BLACK CARDAMON",
+   "origin": "TT",
+   "broker_code": "09083200000",
+   "set": "groceries"
+  },
+  {
+   "description": "KASTOORI METHI",
+   "origin": "TT",
+   "broker_code": "09109990000",
+   "set": "groceries"
+  },
+  {
+   "description": "DHANIA POWDER",
+   "origin": "TT",
+   "broker_code": "09092200000",
+   "set": "groceries"
+  },
+  {
+   "description": "WHOLE JEERA",
+   "origin": "TT",
+   "broker_code": "09093100000",
+   "set": "groceries"
+  },
+  {
+   "description": "STAR ANISEED",
+   "origin": "TT",
+   "broker_code": "09096100000",
+   "set": "groceries"
+  },
+  {
+   "description": "MELON SEEDS",
+   "origin": "TT",
+   "broker_code": "12077090000",
+   "set": "groceries"
+  },
+  {
+   "description": "MOONG DHAL",
+   "origin": "TT",
+   "broker_code": "07133990000",
+   "set": "groceries"
+  },
+  {
+   "description": "CINNAMON STICK",
+   "origin": "TT",
+   "broker_code": "09061100000",
+   "set": "groceries"
+  },
+  {
+   "description": "MUSTARD SEEDS",
+   "origin": "TT",
+   "broker_code": "12075090000",
+   "set": "groceries"
+  },
+  {
+   "description": "GINGER POWDER",
+   "origin": "TT",
+   "broker_code": "09101200000",
+   "set": "groceries"
+  },
+  {
+   "description": "BLACK PEPPER",
+   "origin": "TT",
+   "broker_code": "09041200000",
+   "set": "groceries"
+  },
+  {
+   "description": "WHOLE ELACHI",
+   "origin": "TT",
+   "broker_code": "09083100000",
+   "set": "groceries"
+  },
+  {
+   "description": "TAMARIND",
+   "origin": "TT",
+   "broker_code": "08134000000",
+   "set": "groceries"
+  },
+  {
+   "description": "BLACK EYE",
+   "origin": "TT",
+   "broker_code": "07133910000",
+   "set": "groceries"
+  },
+  {
+   "description": "MUSTARD OIL",
+   "origin": "TT",
+   "broker_code": "15149900000",
+   "set": "groceries"
+  },
+  {
+   "description": "VINCEGAR",
+   "origin": "TT",
+   "broker_code": "22090000000",
+   "set": "groceries"
+  },
+  {
+   "description": "MOZZARELLA ECT",
+   "origin": "TT",
+   "broker_code": "04069000900",
+   "set": "groceries"
+  },
+  {
+   "description": "LENTILS",
+   "origin": "TT",
+   "broker_code": "07134000000",
+   "set": "groceries"
+  },
+  {
+   "description": "ALL PURPOSE",
+   "origin": "TT",
+   "broker_code": "21039090000",
+   "set": "groceries"
+  },
+  {
+   "description": "MIXE VEG",
+   "origin": "TT",
+   "broker_code": "07109090000",
+   "set": "groceries"
+  },
+  {
+   "description": "GREEN PEAS",
+   "origin": "TT",
+   "broker_code": "07102190000",
+   "set": "groceries"
+  },
+  {
+   "description": "SPINACH",
+   "origin": "TT",
+   "broker_code": "07103090000",
+   "set": "groceries"
+  },
+  {
+   "description": "SWEET CORN",
+   "origin": "TT",
+   "broker_code": "07104090000",
+   "set": "groceries"
+  },
+  {
+   "description": "POTATO WEDGES",
+   "origin": "TT",
+   "broker_code": "20041090000",
+   "set": "groceries"
+  },
+  {
+   "description": "CHERRIES W/STEM",
+   "origin": "TT",
+   "broker_code": "20086010000",
+   "set": "groceries"
+  },
+  {
+   "description": "COOKEEN",
+   "origin": "TT",
+   "broker_code": "15179090000",
+   "set": "groceries"
+  },
+  {
+   "description": "FOIL",
+   "origin": "TT",
+   "broker_code": "76071900000",
+   "set": "groceries"
+  },
+  {
+   "description": "PLASTIC FOOD WRAP",
+   "origin": "TT",
+   "broker_code": "39219000000",
+   "set": "groceries"
+  },
+  {
+   "description": "DETERGENT POWDER",
+   "origin": "TT",
+   "broker_code": "34029090900",
+   "set": "groceries"
+  },
+  {
+   "description": "GARBAGE BAGS",
+   "origin": "TT",
+   "broker_code": "39239090900",
+   "set": "groceries"
+  },
+  {
+   "description": "EZ PEEL SHRIMPS",
+   "origin": "TT",
+   "broker_code": "03061900000",
+   "set": "groceries"
+  },
+  {
+   "description": "PINK SALMON",
+   "origin": "TT",
+   "broker_code": "03031300000",
+   "set": "groceries"
+  },
+  {
+   "description": "RED EBANS",
+   "origin": "TT",
+   "broker_code": "07133310000",
+   "set": "groceries"
+  },
+  {
+   "description": "TUMERIC POWDER",
+   "origin": "TT",
+   "broker_code": "09103000000",
+   "set": "groceries"
+  },
+  {
+   "description": "MAYONAISE",
+   "origin": "TT",
+   "broker_code": "21039020000",
+   "set": "groceries"
+  },
+  {
+   "description": "SWEETS",
+   "origin": "TT",
+   "broker_code": "17049090000",
+   "set": "groceries"
+  },
+  {
+   "description": "SPLIT PEAS",
+   "origin": "TT",
+   "broker_code": "07131020000",
+   "set": "groceries"
+  },
+  {
+   "description": "CHANNA",
+   "origin": "TT",
+   "broker_code": "07132000000",
+   "set": "groceries"
+  },
+  {
+   "description": "HOT / COLD CUPS",
+   "origin": "TT",
+   "broker_code": "39241010000",
+   "set": "groceries"
+  },
+  {
+   "description": "LIDS",
+   "origin": "TT",
+   "broker_code": "39235010900",
+   "set": "groceries"
+  },
+  {
+   "description": "MOP BUCKET",
+   "origin": "TT",
+   "broker_code": "39249010000",
+   "set": "groceries"
+  },
+  {
+   "description": "MOPS / BROOMS",
+   "origin": "TT",
+   "broker_code": "96039030000",
+   "set": "groceries"
+  },
+  {
+   "description": "MINTS",
+   "origin": "TT",
+   "broker_code": "17049090000",
+   "set": "groceries"
+  },
+  {
+   "description": "GLOVES",
+   "origin": "TT",
+   "broker_code": "40159090000",
+   "set": "groceries"
+  },
+  {
+   "description": "BOP SPRAY",
+   "origin": "TT",
+   "broker_code": "38089130000",
+   "set": "groceries"
+  },
+  {
+   "description": "TOOTHPICKS",
+   "origin": "TT",
+   "broker_code": "44219990000",
+   "set": "groceries"
+  },
+  {
+   "description": "NAPKINS",
+   "origin": "TT",
+   "broker_code": "48183020000",
+   "set": "groceries"
+  },
+  {
+   "description": "SPONGE",
+   "origin": "TT",
+   "broker_code": "96039090000",
+   "set": "groceries"
+  },
+  {
+   "description": "MICROFOBER CLOTHS",
+   "origin": "TT",
+   "broker_code": "63071000000",
+   "set": "groceries"
+  },
+  {
+   "description": "HAIRNETS",
+   "origin": "TT",
+   "broker_code": "62171000000",
+   "set": "groceries"
+  },
+  {
+   "description": "COKE / SPRITE",
+   "origin": "TT",
+   "broker_code": "22021010300",
+   "set": "groceries"
+  },
+  {
+   "description": "SPRITE / COKE",
+   "origin": "TT",
+   "broker_code": "22021010300",
+   "set": "groceries"
+  },
+  {
+   "description": "CORONA",
+   "origin": "TT",
+   "broker_code": "22030010200",
+   "set": "groceries"
+  },
+  {
+   "description": "FOOD WARMERS ( USED)",
+   "origin": "TT",
+   "broker_code": "73239380000",
+   "set": "groceries"
+  },
+  {
+   "description": "ALUMINUM TRAYS 9USED)",
+   "origin": "TT",
+   "broker_code": "76151080000",
+   "set": "groceries"
+  },
+  {
+   "description": "EXTRA LARGE COOLER (USED)",
+   "origin": "TT",
+   "broker_code": "39249090000",
+   "set": "groceries"
+  },
+  {
+   "description": "WINDSCREENS",
+   "origin": "JP",
+   "broker_code": "70071110000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "PAIR OF CAR SEATS",
+   "origin": "JP",
+   "broker_code": "94012090000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "SET OF DAMAGED RIMS",
+   "origin": "JP",
+   "broker_code": "87087090000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "AIR BAG",
+   "origin": "JP",
+   "broker_code": "87089500000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "FENDER",
+   "origin": "JP",
+   "broker_code": "87081000000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "HEAD LAMP",
+   "origin": "JP",
+   "broker_code": "85122000000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "REINFORCEMENT / STEERING RACK",
+   "origin": "JP",
+   "broker_code": "87089190000",
+   "set": "vehicle parts"
+  },
+  {
+   "description": "PAIR OF SHOCKS",
+   "origin": "JP",
+   "broker_code": "87088090000",
+   "set": "vehicle parts"
+  }
+ ]
+}
