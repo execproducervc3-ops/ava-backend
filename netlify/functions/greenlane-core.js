@@ -190,10 +190,26 @@ In "u" list the keys of values printed on THIS page that are hard to read (blurr
 Reply with JSON only, no notes.`;
 const MANIFEST_SHAPE = `{"header":{"manifest_ref":"","voyage_or_flight":"","office":"","departure":""},"totals":{"waybills":null,"packages":null,"gross_kg":null},"first_continues":false,"last_continues":false,
 "rows":[{"n":"manifest line number","b":"house waybill / B-L number","m":"master waybill if shown","c":"consignee name","cc":"consignee code / TIN if shown","acct":"the customer's account, suite or box number with the forwarder, if shown","p":0,"pc":"package type code or word","kg":0,"f":"freight amount if shown","fc":"freight currency","d":"goods, short","from":"place of loading","loc":"location of goods code","u":[]}]}`;
+// Spreadsheet reading, hardened: the SheetJS build on npm (0.18.5) has known pollution/ReDoS advisories and no npm fix,
+// so uploads are size-capped, must look like a real spreadsheet, are read with a row limit, and the result is checked.
+const SHEET_MAX_BYTES = 8 * 1024 * 1024, SHEET_MAX_ROWS = 3000;
+function readSheet(im) {
+  const XLSX = require('xlsx');
+  const buf = Buffer.from(String(im.data || ''), 'base64');
+  if (!buf.length) throw new Error('That spreadsheet is empty.');
+  if (buf.length > SHEET_MAX_BYTES) throw new Error('That spreadsheet is too large. Please send a file under 8 MB.');
+  const zip = buf[0] === 0x50 && buf[1] === 0x4b, ole = buf[0] === 0xd0 && buf[1] === 0xcf;
+  const head = buf.slice(0, 2000).toString('latin1');
+  const text = !zip && !ole && !/[\x00-\x08\x0e-\x1f]/.test(head);
+  if (!zip && !ole && !text) throw new Error('That file does not look like a spreadsheet.');
+  const before = Object.getOwnPropertyNames(Object.prototype).length;
+  const wb = XLSX.read(buf, { type: 'buffer', sheetRows: SHEET_MAX_ROWS, bookVBA: false, cellStyles: false, cellHTML: false, cellFormula: false });
+  if (Object.getOwnPropertyNames(Object.prototype).length !== before) throw new Error('That spreadsheet could not be read safely.');
+  return { XLSX, wb };
+}
 const SHEET_ROWS = 60;   // spreadsheet rows read per call
 function sheetChunks(im) {
-  const XLSX = require('xlsx');
-  const wb = XLSX.read(Buffer.from(im.data, 'base64'), { type: 'buffer' });
+  const { XLSX, wb } = readSheet(im);
   const out = [];
   for (const n of wb.SheetNames.slice(0, 5)) {
     const lines = XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').filter(l => l.replace(/,/g, '').trim());
@@ -232,8 +248,7 @@ async function readDocuments(images) {
     if (im.mediaType === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: im.data } });
     else if (/sheet|excel|csv/i.test(im.mediaType || '') || /\.(xlsx|xls|csv)$/i.test(im.name || '')) {
       // Spreadsheet invoices/packing lists: turned into plain text tables for the reader.
-      const XLSX = require('xlsx');
-      const wb = XLSX.read(Buffer.from(im.data, 'base64'), { type: 'buffer' });
+      const { XLSX, wb } = readSheet(im);
       const text = wb.SheetNames.slice(0, 5).map(n => `Sheet "${n}":\n` + XLSX.utils.sheet_to_csv(wb.Sheets[n]).split('\n').slice(0, 400).join('\n')).join('\n\n');
       content.push({ type: 'text', text: text.slice(0, 60000) });
     }
