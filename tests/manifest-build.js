@@ -57,5 +57,10 @@ if (rt.ok) {
 const bad = MB.buildDegroupage({ office: 'VCKTN', voyage: 'V', date: '2026-01-01', reference: 'M' }, [{ bol_reference: 'X1' }]);
 ok('missing mandatory fields → error list, no XML', !!bad.error && bad.error.some(e => /exporter/i.test(e)) && bad.error.some(e => /loading/i.test(e)) && !bad.xml, JSON.stringify(bad.error || '').slice(0, 160));
 
+// an impossible date is caught up front, not passed through to fail the XSD
+const badDate = MB.buildDegroupage({ office: 'VCKTN', voyage: 'V', date: '2026-12-32', reference: 'M' }, houses);
+ok('invalid date of departure → error, no XML', !!badDate.error && badDate.error.some(e => /date of departure/i.test(e)) && !badDate.xml, JSON.stringify(badDate.error || '').slice(0, 120));
+ok('a real date passes the guard', MB.buildDegroupage(master, houses).ok);
+
 console.log(out.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

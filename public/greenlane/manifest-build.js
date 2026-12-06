@@ -7,6 +7,8 @@
   const up = v => String(v == null ? '' : v).trim().toUpperCase();
   const s = v => String(v == null ? '' : v).trim();
   const numOr = (v, d) => { const n = Number(v); return isFinite(n) ? n : d; };
+  // a real calendar date in yyyy-mm-dd (ASYCUDA's xs:date), not just the right shape
+  const validDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s(v)); if (!m) return false; const [y, mo, d] = [+m[1], +m[2], +m[3]]; const dt = new Date(Date.UTC(y, mo - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d; };
 
   // one XML element: el('Tag', 'text') or el('Tag', [childLines...]); indent is applied by the caller via join
   function line(indent, tag, value) { return `${'\t'.repeat(indent)}<${tag}>${esc(value)}</${tag}>`; }
@@ -113,6 +115,7 @@
     if (!s(master.office)) errs.push('Master: no customs office code');
     if (!s(master.voyage)) errs.push('Master: no voyage/flight number');
     if (!s(master.date)) errs.push('Master: no date of departure (yyyy-mm-dd)');
+    else if (!validDate(master.date)) errs.push(`Master: date of departure "${s(master.date)}" is not a real yyyy-mm-dd date`);
     if (!s(master.reference)) errs.push('Master: no master bill reference');
     if (!houses.length) errs.push('No house waybills to degroupage');
     errs.push(...problems(houses));
