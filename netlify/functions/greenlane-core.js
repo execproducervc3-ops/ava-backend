@@ -203,7 +203,10 @@ function readSheet(im) {
   const text = !zip && !ole && !/[\x00-\x08\x0e-\x1f]/.test(head);
   if (!zip && !ole && !text) throw new Error('That file does not look like a spreadsheet.');
   const before = Object.getOwnPropertyNames(Object.prototype).length;
-  const wb = XLSX.read(buf, { type: 'buffer', sheetRows: SHEET_MAX_ROWS, bookVBA: false, cellStyles: false, cellHTML: false, cellFormula: false });
+  let wb;   // a damaged file makes the library throw bare strings: always answer with a plain, readable error
+  try { wb = XLSX.read(buf, { type: 'buffer', sheetRows: SHEET_MAX_ROWS, bookVBA: false, cellStyles: false, cellHTML: false, cellFormula: false }); }
+  catch (e) { throw new Error('That spreadsheet is damaged and could not be read. Save it again from Excel and send the new file.'); }
+  if (!wb || !Array.isArray(wb.SheetNames)) throw new Error('That spreadsheet is damaged and could not be read. Save it again from Excel and send the new file.');
   if (Object.getOwnPropertyNames(Object.prototype).length !== before) throw new Error('That spreadsheet could not be read safely.');
   return { XLSX, wb };
 }
