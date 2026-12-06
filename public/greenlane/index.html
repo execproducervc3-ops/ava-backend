@@ -697,7 +697,7 @@ function openDocs(i = DOC_I) {
   else if (kind === 'csv') { const rows = new TextDecoder().decode(b64bytes(p.data)).split(/\r?\n/).filter(r => r.trim()).slice(0, 500).map(r => r.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map(c => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
     body.innerHTML = `<table>${rows.map((r, k) => `<tr>${r.map(c => k ? `<td>${esc2(c)}</td>` : `<th>${esc2(c)}</th>`).join('')}</tr>`).join('')}</table>`; }
   else if (kind === 'xls') { body.innerHTML = '<div class="dpMsg"><span class="spin"></span> Opening the spreadsheet…</div>';
-    (window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }))
+    (window.XLSX ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '/greenlane/vendor/xlsx.full.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); }))
       .then(() => { const wb = XLSX.read(b64bytes(p.data), { type: 'array' }); body.innerHTML = wb.SheetNames.slice(0, 5).map(n => `<div class="dpMsg" style="padding:10px 10px 0;text-align:left"><b>${esc2(n)}</b></div>` + XLSX.utils.sheet_to_html(wb.Sheets[n], { header: '', footer: '' }).replace(/<\/?(html|head|body)[^>]*>|<meta[^>]*>|<title>.*?<\/title>/gi, '')).join(''); })
       .catch(() => { body.innerHTML = '<div class="dpMsg">The spreadsheet couldn\'t be shown here. Check the internet connection, or open the file on this computer.</div>'; }); }
   else body.innerHTML = '<div class="dpMsg">There\'s no preview for this kind of file.</div>';

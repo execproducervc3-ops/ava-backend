@@ -190,8 +190,8 @@ In "u" list the keys of values printed on THIS page that are hard to read (blurr
 Reply with JSON only, no notes.`;
 const MANIFEST_SHAPE = `{"header":{"manifest_ref":"","voyage_or_flight":"","office":"","departure":""},"totals":{"waybills":null,"packages":null,"gross_kg":null},"first_continues":false,"last_continues":false,
 "rows":[{"n":"manifest line number","b":"house waybill / B-L number","m":"master waybill if shown","c":"consignee name","cc":"consignee code / TIN if shown","acct":"the customer's account, suite or box number with the forwarder, if shown","p":0,"pc":"package type code or word","kg":0,"f":"freight amount if shown","fc":"freight currency","d":"goods, short","from":"place of loading","loc":"location of goods code","u":[]}]}`;
-// Spreadsheet reading, hardened: the SheetJS build on npm (0.18.5) has known pollution/ReDoS advisories and no npm fix,
-// so uploads are size-capped, must look like a real spreadsheet, are read with a row limit, and the result is checked.
+// Spreadsheet reading, hardened: SheetJS is installed from its own site (0.20.3; the npm copy stopped at 0.18.5, which has
+// open advisories). Uploads are still size-capped, must look like a real spreadsheet, are read with a row limit, and checked.
 const SHEET_MAX_BYTES = 8 * 1024 * 1024, SHEET_MAX_ROWS = 3000;
 function readSheet(im) {
   const XLSX = require('xlsx');
