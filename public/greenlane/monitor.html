@@ -64,7 +64,7 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
     <span style="flex:1"></span><button class="btn sec sm" id="dbFill">Copy everything to Postgres</button><button class="btn sec sm" id="dbCheck">Check both sides agree</button>
   </div>
   <div id="dbOut" class="muted" style="margin-top:10px;font-size:13px"></div>
-  <p class="muted" style="margin:8px 0 0;font-size:12px">The order: <b>Write both</b> &rarr; <b>Copy everything</b> &rarr; <b>Check</b> (clean) &rarr; <b>Read Postgres</b>. Blobs keeps every save throughout, so going back to Blobs is instant and loses nothing. Documents stay in Blobs either way.</p>
+  <p class="muted" style="margin:8px 0 0;font-size:12px">The order: <b>Write both</b> &rarr; <b>Copy everything</b> &rarr; <b>Check</b> (clean) &rarr; <b>Read Postgres</b>. To go back, use <b>Write both, read Blobs</b>: it reads from Blobs at once and keeps Postgres current, so you can return without copying again. <b>Blobs only</b> stops writing to Postgres, so returning from it needs Copy everything again. Documents stay in Blobs either way.</p>
 </section>
 
 <section class="card hide" id="enqCard">
@@ -264,15 +264,16 @@ document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-dbmode]'); if (!b) return;
   const m = b.dataset.dbmode;
   if (m === 'pg' && !confirm('Read entries from Postgres? Only do this after "Check both sides agree" comes back clean.')) return;
+  if (m === 'blobs' && !confirm('Blobs only stops writing to Postgres. Coming back to Postgres later will need Copy everything again. To go back safely, use "Write both, read Blobs" instead. Switch to Blobs only anyway?')) return;
   try { await api('adminDbMode', { mode: m }); $('#dbOut').textContent = 'Switched. Every server picks it up within 15 seconds.'; } catch (e) { $('#dbOut').textContent = e.message; }
   loadDb();
 });
 $('#dbFill').onclick = async () => {
-  const btn = $('#dbFill'); btn.disabled = true; let cur = {}, copied = 0, failed = 0;
-  try { for (;;) { const r = await api('adminDbBackfill', { cursor: cur }); copied += r.copied; failed += r.failed;
-      $('#dbOut').textContent = `Copying… ${copied} copied${failed ? `, ${failed} failed` : ''}${r.company ? ' · now: ' + r.company : ''}`;
+  const btn = $('#dbFill'); btn.disabled = true; let cur = {}, copied = 0, failed = 0, removed = 0;
+  try { for (;;) { const r = await api('adminDbBackfill', { cursor: cur }); copied += r.copied; failed += r.failed; removed += r.removed || 0;
+      $('#dbOut').textContent = `Copying… ${copied} copied${removed ? `, ${removed} deleted entries removed from Postgres` : ''}${failed ? `, ${failed} failed` : ''}${r.company ? ' · now: ' + r.company : ''}`;
       if (r.done) break; cur = r.cursor; }
-    $('#dbOut').textContent = `Done: ${copied} copied${failed ? `, ${failed} failed — run it again` : ''}. Now check both sides agree.`;
+    $('#dbOut').textContent = `Done: ${copied} copied${removed ? `, ${removed} deleted entries removed from Postgres` : ''}${failed ? `, ${failed} failed — run it again` : ''}. Now check both sides agree.`;
   } catch (e) { $('#dbOut').textContent = 'Stopped: ' + e.message + ' — run it again; it carries on safely.'; }
   btn.disabled = false; loadDb();
 };

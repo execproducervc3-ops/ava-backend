@@ -141,6 +141,18 @@ const sameList = (a, b) => JSON.stringify({ ...a, entries: a.entries.map(cut) })
   await call('save', { entry: { ...JSON.parse(mem.get('entries/raceentry1')), draft: entry(40).draft } });   // a real save puts both sides right
   ok('race: the next real save brings both sides back together', (await DB.parity(A, st)).clean, JSON.stringify((await DB.parity(A, st)).companies.map(c => c.entries)));
 
+  // ---- 8b. an entry deleted while on Blobs only must not come back as a ghost after the next copy
+  mode('blobs'); const gid = ids[3]; await call('deleteEntry', { id: gid });
+  ok('ghost: deleted in Blobs only mode, still in Postgres (expected until the copy)', (await pg.query(`select 1 from gl_entry where id=$1`, [gid])).rows.length === 1);
+  const midCopy = await call('save', { entry: entry(77) }); mode('dual');   // saved before the copy, in Blobs only (not yet in Postgres)
+  let gc = { s: new Date(Date.now() + 1000).toISOString() }, gr; for (;;) { gr = await DB.backfill(A, st, gc, 1000); if (gr.done) break; gc = gr.cursor; }
+  ok('ghost: the copy removes it from Postgres', !(await pg.query(`select 1 from gl_entry where id=$1`, [gid])).rows.length && gr.removed >= 1, JSON.stringify(gr));
+  ok('ghost: and copies what was saved on Blobs only', (await pg.query(`select 1 from gl_entry where id=$1`, [midCopy.id])).rows.length === 1);
+  const fresh2 = await call('save', { entry: entry(78) });   // saved while writing both, after the copy started: must never be removed
+  let gc2 = { s: '2000-01-01T00:00:00.000Z' }; for (;;) { const r = await DB.backfill(A, st, gc2, 1000); if (r.done) break; gc2 = r.cursor; }
+  ok('ghost: a copy never removes an entry saved after it started', (await pg.query(`select 1 from gl_entry where id=$1`, [fresh2.id])).rows.length === 1);
+  ok('ghost: both sides agree afterwards', (await DB.parity(A, st)).clean, JSON.stringify((await DB.parity(A, st)).companies.map(c => [c.company, c.entries.nMissing, c.entries.nExtra])));
+
   // ---- 9. rolling back to Blobs loses nothing saved in pg mode
   mode('pg'); const late = await call('save', { entry: entry(50) }); await sleep(2);
   const pgList = await call('list', null, { q: '', page: '0', size: '200' });
@@ -155,6 +167,31 @@ const sameList = (a, b) => JSON.stringify({ ...a, entries: a.entries.map(cut) })
   ok('unknown mode refused', bad.status === 400);
   const stt = await call('adminDb');
   ok('status reports the connection and mode', stt.connected === true && ['blobs', 'dual', 'pg'].includes(stt.mode), JSON.stringify(stt));
+
+  // ---- 11. the switch to Postgres is only allowed when Postgres holds everything (real store-backed switch)
+  const realStore = gl.store(fakeStore), own = { email: 'owner', role: 'owner' };
+  const rr = async m => DB.setMode(realStore, own, m);
+  mem.delete('db/mode'); mem.delete('db/copy'); for (const k of [...mem.keys()]) if (k.startsWith('db/lag/')) mem.delete(k);
+  ok('guard: straight from Blobs only to Postgres is refused', !!(await rr('pg')).error);
+  ok('guard: Write both is allowed', (await rr('dual')).ok);
+  ok('guard: Postgres refused before any copy', !!(await rr('pg')).error);
+  let cc = {}; for (;;) { const r = await DB.backfill(A, realStore, cc, 1000); if (r.done) break; cc = r.cursor; }
+  ok('guard: allowed after a full copy started while writing both', (await rr('pg')).ok, JSON.stringify(mem.get('db/copy')));
+  ok('guard: back to Write both is always allowed (the safe rollback)', (await rr('dual')).ok);
+  ok('guard: and returning to Postgres from there needs no new copy', (await rr('pg')).ok);
+  ok('guard: Blobs only is allowed', (await rr('blobs')).ok);
+  await rr('dual');
+  ok('guard: after Blobs only, Postgres needs a fresh copy', !!(await rr('pg')).error);
+  cc = {}; for (;;) { const r = await DB.backfill(A, realStore, cc, 1000); if (r.done) break; cc = r.cursor; }
+  ok('guard: fresh copy done, Postgres allowed again', (await rr('pg')).ok);
+  await rr('dual'); mem.set(`db/lag/main/${Date.now()}`, JSON.stringify({ error: 'x' }));
+  ok('guard: a failed Postgres write blocks reading Postgres', /failed/.test((await rr('pg')).error || ''));
+  cc = {}; for (;;) { const r = await DB.backfill(A, realStore, cc, 1000); if (r.done) break; cc = r.cursor; }
+  ok('guard: a copy started after the failure clears it', (await rr('pg')).ok);
+  const lateLag = `db/lag/main/${Date.now() + 60000}`; mem.set(lateLag, JSON.stringify({ error: 'after' }));   // a miss after the copy began
+  await DB.backfill(A, realStore, { s: new Date().toISOString() }, 1000);
+  ok("guard: a miss that happens after a copy starts is kept, not cleared", mem.has(lateLag));
+  mem.delete(lateLag);
 
   console.log(out.join('\n')); console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log(out.join('\n')); console.log('CRASH', e.stack); process.exit(1); });

@@ -34,10 +34,21 @@ async function modeOf(st) {
   modeCache = { at: Date.now(), mode: m };
   return m;
 }
+// Reading from Postgres is only allowed once Postgres is known to hold everything: writes to it have been on without a
+// break since a full copy started. (Blobs only stops the Postgres writes, so coming back from it needs a fresh copy.)
 async function setMode(st, who, mode) {
   if (!MODES.includes(mode)) return { error: 'Unknown mode' };
   if (mode !== 'blobs' && !sqlFn()) return { error: 'The database is not connected yet: set GL_DATABASE_URL on Netlify and redeploy.' };
-  await st.set('db/mode', { mode, at: new Date().toISOString(), by: who.email || 'owner' });
+  const now = new Date().toISOString(), cur = (await st.get('db/mode').catch(() => null)) || { mode: 'blobs' };
+  const curOn = cur.mode === 'blobs' ? null : (cur.writesOnAt || cur.at);   // older records: writes on since the mode was set
+  const writesOnAt = mode === 'blobs' ? null : (curOn || now);
+  if (mode === 'pg' && cur.mode !== 'pg') {
+    const copy = await st.get('db/copy').catch(() => null);
+    if (!curOn) return { error: 'Switch to "Write both, read Blobs" first, then Copy everything, then read from Postgres.' };
+    if ((await st.list('db/lag/').catch(() => [])).length) return { error: 'Some writes to Postgres failed since the last copy. Copy everything again, then read from Postgres.' };
+    if (!copy || !copy.startedAt || copy.startedAt < curOn) return { error: 'Copy everything to Postgres first (writes have been going to both since ' + curOn.slice(0, 16).replace('T', ' ') + ' UTC, and no full copy has finished since then).' };
+  }
+  await st.set('db/mode', { mode, at: now, by: who.email || 'owner', writesOnAt });
   modeCache = { at: 0, mode: 'blobs' };
   return { ok: true, mode };
 }
@@ -144,21 +155,21 @@ async function pgList(sql, org, q) {
   if (status) { p.push(status); where.push(`(status=$${p.length} or code=$${p.length})`); }
   for (const w of words) { p.push(likeEsc(w)); where.push(`search like $${p.length} escape '\\'`); }
   const W = where.join(' and ');
-  const [cnt, all, months, rows] = await Promise.all([
-    sql(`select count(*)::int n from gl_entry where ${W}`, p),
-    sql(`select count(*)::int n from gl_entry where company=$1`, [org]),
-    sql(`select to_char(created at time zone 'UTC','YYYY-MM') m, count(*)::int n from gl_entry where company=$1 group by 1 order by 1 desc`, [org]),
+  // the month picker and the totals come from the running tally (a few dozen rows, however many entries there are);
+  // a count is only run when the search or status narrows the list
+  const narrowed = words.length || status || (month && !/^\d{4}-\d{2}$/.test(month));
+  const [tally, cnt, rows] = await Promise.all([
+    sql(`select month m, sum(n)::int n from gl_tally where company=$1 group by month having sum(n) > 0 order by month desc`, [org]),
+    narrowed ? sql(`select count(*)::int n from gl_entry where ${W}`, p) : null,
     sql(`select id,updated,status,lane,total,changes,importer,supplier,invoice,waybill,batch_name from gl_entry where ${W} order by updated desc, id desc limit ${size} offset ${page * size}`, p),
   ]);
-  return { entries: rows.map(listRow), total: cnt[0].n, all: all[0].n, page, size, months: months.map(x => ({ month: x.m, n: x.n })) };
+  const all = tally.reduce((a, x) => a + x.n, 0), inMonth = month ? ((tally.find(x => x.m === month) || {}).n || 0) : all;
+  return { entries: rows.map(listRow), total: narrowed ? cnt[0].n : inMonth, all, page, size, months: tally.map(x => ({ month: x.m, n: x.n })) };
 }
 async function pgStats(sql, org) {
-  const [t, lanes] = await Promise.all([
-    sql(`select count(*)::int n, coalesce(sum(lines),0)::int l, coalesce(sum(changes),0)::int c from gl_entry where company=$1`, [org]),
-    sql(`select lane, count(*)::int n from gl_entry where company=$1 and lane is not null and lane<>'' group by lane`, [org]),
-  ]);
-  const s = { entries: t[0].n, lanes: {}, linesChanged: t[0].c, lines: t[0].l };
-  for (const x of lanes) s.lanes[x.lane] = x.n;
+  const t = await sql(`select lane, sum(n)::int n, sum(lines)::int l, sum(changes)::int c from gl_tally where company=$1 group by lane`, [org]);
+  const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
+  for (const x of t) { s.entries += x.n; s.lines += x.l; s.linesChanged += x.c; if (x.lane && x.n > 0) s.lanes[x.lane] = x.n; }
   return s;
 }
 
@@ -174,10 +185,13 @@ function wrap(os, org, st) {
   const kind = k => (k.startsWith('entries/') ? 'gl_entry' : k.startsWith('batches/') ? 'gl_batch' : null);
   const idOf = k => k.slice(k.indexOf('/') + 1);
   // a Postgres write: in dual mode a failure must not stop the broker (the backfill catches it up); in pg mode it must
+  // A missed write is always recorded (the next full copy catches it up, and Postgres can't be read from until then)
   async function pgWrite(mode, fn) {
     const sql = sqlFn() || SQL; if (!sql) return;
-    if (mode === 'pg') return fn(sql);
-    try { await fn(sql); } catch (e) { try { await st.set(`db/lag/${org}/${Date.now()}`, { error: String(e.message).slice(0, 200) }); } catch (x) {} }
+    try { await fn(sql); } catch (e) {
+      try { await st.set(`db/lag/${org}/${Date.now()}`, { error: String(e.message).slice(0, 200) }); } catch (x) {}
+      if (mode === 'pg') throw e;
+    }
   }
   const w = {
     raw: os,
@@ -217,7 +231,9 @@ function wrap(os, org, st) {
     // other entries that already carry one of these invoice numbers
     async dupes(nums, entryId) {
       if ((await modeOf(st)) === 'pg') {
-        const r = await (sqlFn() || SQL)(`select id,invoice,importer,waybill from gl_entry where company=$1 and id<>$2 and invoice_keys && array(select jsonb_array_elements_text(($3::text)::jsonb)) order by updated desc limit 5`,
+        // the invoice index first (materialized), then newest: a plain ORDER BY ... LIMIT would walk every entry by date
+        const r = await (sqlFn() || SQL)(`with m as materialized (select id,invoice,importer,waybill,updated from gl_entry where company=$1 and invoice_keys && array(select jsonb_array_elements_text(($3::text)::jsonb)))
+          select id,invoice,importer,waybill from m where id<>$2 order by updated desc limit 5`,
           [org, String(entryId || ''), JSON.stringify(nums)]);
         return r.map(x => ({ id: x.id, invoice: x.invoice, importer: x.importer, waybill: x.waybill }));
       }
@@ -226,7 +242,7 @@ function wrap(os, org, st) {
     },
     // the latest 100 batches, whole
     async batchesAll() {
-      if ((await modeOf(st)) === 'pg') return (await (sqlFn() || SQL)(`select data from gl_batch where company=$1 order by updated desc limit 100`, [org])).map(x => x.data);
+      if ((await modeOf(st)) === 'pg') return (await (sqlFn() || SQL)(`select data from gl_batch where company=$1 order by id collate "C" desc limit 100`, [org])).map(x => x.data).reverse();
       const out = []; for (const k of (await os.list('batches/')).slice(-100)) { const b = await os.get(k); if (b) out.push(b); }
       return out;
     },
@@ -238,14 +254,27 @@ function wrap(os, org, st) {
 const scopedOf = (A, st, org) => A.scoped(st, org === 'main' ? null : org);
 async function companies(A, st) { return (await A.listOrgs(st)).map(o => o.id); }
 
-// Copies one slice of entries/batches from Blobs to Postgres. cursor = { c: company index, k: 'entries'|'batches', i: key index }.
-// Returns the next cursor, or done. Re-runnable: rows already newer in Postgres are left alone.
+// Copies one slice of entries/batches from Blobs to Postgres. cursor = { c: company index, k: 'entries'|'batches', i: key index,
+// s: when this copy started, f: failures so far }. Returns the next cursor, or done. Re-runnable: rows already newer in Postgres
+// are left alone. At the end of each company's entries and batches, Postgres is made a true mirror: rows last saved before the
+// copy started that are no longer in Blobs (deleted while on Blobs only) are removed, each one re-checked first.
 async function backfill(A, st, cursor = {}, budget = 150) {
   const sql = sqlFn() || SQL; if (!sql) return { error: 'The database is not connected yet.' };
-  const orgs = await companies(A, st); let { c = 0, k = 'entries', i = 0 } = cursor, copied = 0, failed = 0;
+  const orgs = await companies(A, st); let { c = 0, k = 'entries', i = 0, s = new Date().toISOString(), f = 0 } = cursor, copied = 0, failed = 0, removed = 0;
+  const listed = new Map();   // each company's keys are listed once per call, not once per slice
   while (c < orgs.length && budget > 0) {
-    const org = orgs[c], os = scopedOf(A, st, org), keys = await os.list(k + '/'), slice = keys.slice(i, i + Math.min(budget, 25));
-    if (!slice.length) { if (k === 'entries') { k = 'batches'; i = 0; } else { c++; k = 'entries'; i = 0; } continue; }
+    const org = orgs[c], os = scopedOf(A, st, org), lk = org + '|' + k;
+    if (!listed.has(lk)) listed.set(lk, await os.list(k + '/'));
+    const keys = listed.get(lk), slice = keys.slice(i, i + Math.min(budget, 25));
+    if (!slice.length) {
+      const table = k === 'entries' ? 'gl_entry' : 'gl_batch', have = new Set(keys.map(x => x.slice(k.length + 1)));
+      for (const r of await sql(`select id from ${table} where company=$1 and updated < $2::timestamptz`, [org, s])) {
+        if (have.has(r.id) || await os.get(k + '/' + r.id)) continue;
+        await sql(`delete from ${table} where company=$1 and id=$2 and updated < $3::timestamptz`, [org, r.id, s]); removed++;
+      }
+      if (k === 'entries') { k = 'batches'; i = 0; } else { c++; k = 'entries'; i = 0; }
+      continue;
+    }
     const vals = await Promise.all(slice.map(x => os.get(x).catch(() => null)));
     for (const v of vals) {
       if (!v || !v.id) continue;
@@ -253,9 +282,14 @@ async function backfill(A, st, cursor = {}, budget = 150) {
     }
     i += slice.length; budget -= slice.length;
   }
-  const done = c >= orgs.length;
-  if (done && !failed) for (const x of await st.list('db/lag/').catch(() => [])) await st.del(x).catch(() => {});   // a full copy catches up any missed writes
-  return { ok: true, done, copied, failed, cursor: done ? null : { c, k, i }, company: done ? null : orgs[c] };
+  const done = c >= orgs.length; f += failed;
+  if (done && !f) {   // a full, clean copy: Postgres now holds everything saved before it started
+    await sql(`select public.gl_tally_rebuild()`).catch(() => {});   // and the running tally is recounted from the entries
+    await st.set('db/copy', { startedAt: s, at: new Date().toISOString() });
+    const t0 = Date.parse(s);   // and catches up the writes missed before it started (later ones stay recorded)
+    for (const x of await st.list('db/lag/').catch(() => [])) if (Number(x.split('/').pop()) <= t0) await st.del(x).catch(() => {});
+  }
+  return { ok: true, done, copied, removed, failed, cursor: done ? null : { c, k, i, s, f }, company: done ? null : orgs[c] };
 }
 
 // For each company: entries and batches in Blobs vs Postgres (by id and last saved).
@@ -272,8 +306,12 @@ async function parity(A, st) {
     out.push({ company: org, entries: { blobs: blob.size, pg: pg.size, missing: missing.slice(0, 10), extra: extra.slice(0, 10), differ: differ.slice(0, 10), nMissing: missing.length, nExtra: extra.length, nDiffer: differ.length },
       batches: { blobs: bb.size, pg: pb.size, missing: [...bb].filter(x => !pb.has(x)).length, extra: [...pb].filter(x => !bb.has(x)).length } });
   }
-  const clean = out.every(o => !o.entries.nMissing && !o.entries.nExtra && !o.entries.nDiffer && !o.batches.missing && !o.batches.extra);
-  return { ok: true, clean, companies: out };
+  const tl = await sql(`select coalesce(a.company,b.company) company, a.n an, b.n bn, a.l al, b.l bl from
+      (select company, count(*)::int n, coalesce(sum(lines),0)::int l from gl_entry group by company) a
+      full join (select company, sum(n)::int n, sum(lines)::int l from gl_tally group by company having sum(n) <> 0 or sum(lines) <> 0) b on a.company = b.company`);
+  const tallyOff = tl.filter(x => (x.an || 0) !== (x.bn || 0) || (x.al || 0) !== (x.bl || 0)).map(x => x.company);
+  const clean = !tallyOff.length && out.every(o => !o.entries.nMissing && !o.entries.nExtra && !o.entries.nDiffer && !o.batches.missing && !o.batches.extra);
+  return { ok: true, clean, tallyOff, companies: out };
 }
 
 async function status(st) {
@@ -282,7 +320,8 @@ async function status(st) {
   const lag = connected ? (await st.list('db/lag/').catch(() => [])).length : 0;
   let rows = null;
   if (connected) { try { const r = await (sqlFn() || SQL)(`select (select count(*) from gl_entry)::int e, (select count(*) from gl_batch)::int b`); rows = { entries: r[0].e, batches: r[0].b }; } catch (e) { rows = { error: e.message }; } }
-  return { connected, mode: connected ? ((m && m.mode) || 'blobs') : 'blobs', setAt: m && m.at, setBy: m && m.by, lag, rows };
+  const copy = await st.get('db/copy').catch(() => null);
+  return { connected, mode: connected ? ((m && m.mode) || 'blobs') : 'blobs', setAt: m && m.at, setBy: m && m.by, writesOnAt: m && m.mode !== 'blobs' ? (m.writesOnAt || m.at) : null, lastCopy: copy, lag, rows };
 }
 
 module.exports = { wrap, setMode, modeOf, backfill, parity, status, rowOf, ixKey, MODES,
