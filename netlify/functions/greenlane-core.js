@@ -283,7 +283,7 @@ async function classifyA(items, getMemory) {
   }
   if (todo.length) {
     const listA = todo.map((i, n) => ({ n, description: items[i].description, origin: items[i].origin, unit: items[i].unit, quantity: items[i].quantity, unit_price: items[i].unit_price, hs_on_invoice: items[i].hs_on_invoice, known_facts: items[i].answers || undefined, not_these_lines: (items[i].exclude || []).length ? items[i].exclude : undefined }));
-    const a = { lines: await inChunks(listA, (part) => askJSON(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(part)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","also_consider":["######"],"reason":"heading and rule, one sentence","facts_needed":["..."]}]}` }], { maxTokens: 1500 })) };
+    const a = { lines: await inChunks(listA, (part) => askJSON(CLASSIFY_A, [{ type: 'text', text: `Lines:\n${JSON.stringify(part)}\n\nJSON: {"lines":[{"n":0,"hs6":"######","alt_hs6":"######|null","also_consider":["######"],"reason":"heading and rule, one sentence","facts_needed":["..."]}]}` }], { maxTokens: 3000 })) };
     for (const r of a.lines || []) {
       const i = todo[r.n]; if (i === undefined) continue;
       // candidates: the chosen subheadings first, then their siblings in the same heading, then any heading named in also_consider (max 45)

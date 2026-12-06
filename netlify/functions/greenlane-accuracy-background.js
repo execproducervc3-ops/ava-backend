@@ -15,11 +15,15 @@ exports.handler = async (event) => {
   const prev = await st.get(K); if (prev && prev.state === 'running' && Date.now() - Date.parse(prev.started) < 15 * 60000) return { statusCode: 202 };
   const run = { state: 'running', started: new Date().toISOString(), done: 0, of: ITEMS.length, rows: [] }; await st.set(K, run);
   try {
-    for (let i = 0; i < ITEMS.length; i += 10) {
-      const part = ITEMS.slice(i, i + 10).map(x => ({ description: x.description, origin: x.origin, fresh: true }));
-      const a = await gl.classifyA(part, async () => null);
-      const forB = part.map((p, k) => (a[k] && a[k].stageA ? { ...p, stageA: a[k].stageA } : null)), live = forB.filter(Boolean);
-      const got = live.length ? await gl.classifyB(live) : [], b = forB.map(x => (x ? got.shift() : null));
+    // as the entry screen does it: 6 items a call, and a call that fails is tried again one item at a time
+    const tryEach = async (fn, c) => { try { return await fn(c); } catch (e) { run.retried = (run.retried || 0) + 1; run.lastError = String(e.message || e).slice(0, 200);
+      const rs = []; for (const x of c) { try { rs.push(...(await fn([x]))); } catch (e2) { run.failedItems = (run.failedItems || 0) + 1; rs.push(null); } } return rs; } };
+    for (let i = 0; i < ITEMS.length; i += 6) {
+      const part = ITEMS.slice(i, i + 6).map(x => ({ description: x.description, origin: x.origin, fresh: true }));
+      const a = await tryEach(cc => gl.classifyA(cc, async () => null), part);
+      const idx = part.map((p, k) => k).filter(k => a[k] && a[k].stageA);
+      const got = idx.length ? await tryEach(cc => gl.classifyB(cc), idx.map(k => ({ ...part[k], stageA: a[k].stageA }))) : [];
+      const b = part.map((p, k) => { const j = idx.indexOf(k); return j >= 0 ? got[j] : null; });
       part.forEach((p, k) => {
         const want = ITEMS[i + k].broker_code, r = b[k] || (a[k] && a[k].final) || {}, code = r.code || '';
         const cands = ((a[k] && a[k].stageA && a[k].stageA.candidates) || []).map(c => c.code);
