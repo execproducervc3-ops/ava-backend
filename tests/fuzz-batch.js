@@ -30,7 +30,7 @@ const call = async (action, body, q = {}) => { const r = await handler({ httpMet
 // the page's own functions: reading pages into an entry, adding and taking out dropped documents
 const page = fs.readFileSync(path.join(__dirname, '../public/greenlane/index.html'), 'utf8');
 const grab = re => { const m = page.match(re); if (!m) throw new Error('not found in page: ' + re); return m[0]; };
-const src = [/function toNum\(v\) \{[^\n]*\n/, /function tidyNumbers\(r\) \{[\s\S]*?\n\}\n/, /function merge\(reads\) \{[\s\S]*?\n\}\n/, /function houseDraft\(h\) \{[\s\S]*?\n\}\n/, /function applyPrefill\(d, pf\) \{[\s\S]*?\n\}\n/,
+const src = [/function toNum\(v\) \{[^\n]*\n/, /function tidyNumbers\(r\) \{[\s\S]*?\n\}\n/, /function merge\(reads\) \{[\s\S]*?\n\}\n/, /function procForRegime\(regime\) \{[\s\S]*?\n\}\n/, /function houseDraft\(h\) \{[\s\S]*?\n\}\n/, /function applyPrefill\(d, pf\) \{[\s\S]*?\n\}\n/,
   /const READ_NOISE = [^\n]*\n/, /function draftFromReads\(reads, prefill, useManifestList\) \{[\s\S]*?\n\}\n/,
   /const nkey = [^\n]*\n/, /const hasV = [^\n]*\n/, /const fillEmpty = [^\n]*\n/, /function partsOf\(I\) \{[\s\S]*?\n\}\n/, /function setParts\(I, P\) \{[\s\S]*?\n\}\n/,
   /const holdItems = [^\n]*\n/, /const NEW_ITEM = [^\n]*\n/, /const placeItems = [^\n]*\n/, /function addToDraft\(d, n, g, label\) \{[\s\S]*?\n\}\n/, /function removeGroup\(d, g\) \{[\s\S]*?\n\}\n/].map(grab).join('\n');

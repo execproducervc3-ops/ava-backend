@@ -121,7 +121,9 @@ for (let k = 0; k < N; k++) {
           if (t.relieved !== undefined && Math.abs(t.amount + t.relieved - t.full) > 0.011) fail('relief: payable + relieved ≠ full', c, `${r.code} ${t.type} ${t.amount}+${t.relieved}≠${t.full}`);
           const rel = gl.reliefFor(dp, 0) || {}; if (t.relieved && !rel[t.type] && !(t.type === 'EXT' && rel.EXC)) fail('relief on a tax the code does not relieve', c, `${r.code} ${t.type}`);
         }
-        if (Math.abs(q.assessment.totalDue + (q.assessment.totalRelieved || 0) - p.assessment.totalDue) > 0.02 * q.assessment.items.length + 0.02) fail('relieved + due ≠ full duty', c, `${r.code}: ${q.assessment.totalDue}+${q.assessment.totalRelieved} vs ${p.assessment.totalDue}`);
+        // full computed duty is conserved across procedures: it is split between payable (due), relieved, or — for IM7 warehousing — suspended
+        const fullOf = a => a.totalDue + (a.totalRelieved || 0) + (a.totalSuspended || 0);
+        if (Math.abs(fullOf(q.assessment) - fullOf(p.assessment)) > 0.02 * q.assessment.items.length + 0.02) fail('due + relieved + suspended ≠ full duty', c, `${r.code}: due ${q.assessment.totalDue} + relieved ${q.assessment.totalRelieved || 0} + suspended ${q.assessment.totalSuspended || 0} vs full ${fullOf(p.assessment)}`);
         if (!new RegExp(`<Extended_customs_procedure>${r.cpc}<`).test(q.xml)) fail('procedure code missing from XML', c, r.code);
       }
       if (/^4[3-7]/.test(r.cpc) && !/ (L35|L36|P20)$/.test(r.code) && !dp.procedure.ref && !q.checks.some(x => x.level === 'stop' && /needs the approval reference/.test(x.msg))) fail('concession without reference not stopped', c, r.code);
