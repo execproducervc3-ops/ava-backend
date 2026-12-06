@@ -78,4 +78,15 @@ const mcds = MX.parse('<?xml version="1.0"?><Awmcds><Manifest_identification><Vo
 ok('Awmcds rejected with a co-loader message', !!mcds.error && /co-loader|consolidation/i.test(mcds.error) && mcds.root === 'awmcds', JSON.stringify(mcds));
 ok('unknown root gets the generic message', /not an ASYCUDA manifest/i.test(MX.parse('<Foo/>').error));
 
+// a file cut off part-way is refused, not imported short
+{
+  const fs2 = require('fs'), path2 = require('path');
+  for (const [nm, f] of [['degroupage', 'manifest-degroupage.xml'], ['full-cargo', 'manifest-full-cargo.xml']]) {
+    const full = fs2.readFileSync(path2.join(__dirname, 'fixtures', f), 'utf8');
+    ok(`${nm}: the whole file still imports (trailing blank lines are fine)`, MX.parse(full + '\n\n').ok === true);
+    for (const cut of [0.3, 0.5, 0.75, 0.97]) { const r = MX.parse(full.slice(0, Math.floor(full.length * cut))); ok(`${nm}: cut at ${Math.round(cut * 100)}% → refused as cut off`, !!r.error && r.incomplete === true, JSON.stringify(r).slice(0, 100)); }
+    ok(`${nm}: a missing closing Bol_segment → refused`, MX.parse(full.replace(/<\/Bol_segment>/, '')).incomplete === true);
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -62,5 +62,29 @@ const badDate = MB.buildDegroupage({ office: 'VCKTN', voyage: 'V', date: '2026-1
 ok('invalid date of departure → error, no XML', !!badDate.error && badDate.error.some(e => /date of departure/i.test(e)) && !badDate.xml, JSON.stringify(badDate.error || '').slice(0, 120));
 ok('a real date passes the guard', MB.buildDegroupage(master, houses).ok);
 
+
+// every code and reference is held to Customs' length limits, and nothing unreadable reaches the file
+const goodH = { bol_reference: 'H1', consignee: 'A', exporter: 'B', departure: 'USMIA', package_code: 'BX', packages: 1, gross_kg: 5, description: 'd', marks: 'm' };
+const errsOf = (m, hs) => (MB.buildDegroupage(m, hs).error || []).join(' | ');
+ok('voyage over 17 characters → error, no XML', /voyage.*18 characters.*allows 17/i.test(errsOf({ ...master, voyage: 'V'.repeat(18) }, [goodH])));
+ok('master reference over 17 characters → error', /master bill reference.*allows 17/i.test(errsOf({ ...master, reference: 'R'.repeat(20) }, [goodH])));
+ok('customs office over 5 characters → error', /customs office code.*allows 5/i.test(errsOf({ ...master, office: 'VCKTNX' }, [goodH])));
+ok('waybill reference over 17 characters → error', /waybill reference.*allows 17/i.test(errsOf(master, [{ ...goodH, bol_reference: 'B'.repeat(18) }])));
+ok('consignee code over 17 characters → error (also stops it reaching the shipping agent code)', /consignee code.*allows 17/i.test(errsOf(master, [{ ...goodH, consignee_code: 'C'.repeat(30) }])) && /shipping agent code.*allows 17/i.test(errsOf(master, [{ ...goodH, consignee_code: 'C'.repeat(30) }])));
+ok('currency over 3 characters → error', /freight currency.*allows 3/i.test(errsOf(master, [{ ...goodH, freight_currency: 'DOLLARS' }])));
+ok('17 characters exactly is fine', MB.buildDegroupage({ ...master, voyage: 'V'.repeat(17), reference: 'R'.repeat(17) }, [{ ...goodH, bol_reference: 'B'.repeat(17), consignee_code: 'C'.repeat(17) }]).ok);
+ok('duplicate waybill reference (any case) → error naming both rows', /used twice \(rows 1 and 2\)/.test(errsOf(master, [goodH, { ...goodH, bol_reference: 'h1', line_number: 2 }])));
+ok('duplicate line number → error', /Line number 1 used twice/.test(errsOf(master, [goodH, { ...goodH, bol_reference: 'H2', line_number: 1 }])));
+ok('zero packages → error', /package count must be more than 0/.test(errsOf(master, [{ ...goodH, packages: 0 }])));
+ok('negative weight → error', /gross weight can't be negative/.test(errsOf(master, [{ ...goodH, gross_kg: -5 }])));
+ok('a lowercase office code is written in capitals', /<Customs_office_code>VCKTN</.test(MB.buildDegroupage({ ...master, office: 'vcktn' }, [goodH]).xml || ''));
+const ctl = MB.buildDegroupage(master, [{ ...goodH, description: 'a\u0000b\u0007c\uD800d', consignee: 'A\u001FB' }]);
+ok('control characters and broken surrogates are dropped, not written', ctl.ok && !/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800]/.test(ctl.xml) && /abcd/.test(ctl.xml) && /AB/.test(ctl.xml));
+if (haveXmllint && ctl.ok) { const v = validates(ctl.xml); ok('...and the file is well-formed and validates', v.ok, v.msg); }
+// every message above is a real fix: a file that passes the checks also passes the schema
+const edge = MB.buildDegroupage({ ...master, voyage: 'V'.repeat(17), reference: 'R'.repeat(17) }, [{ ...goodH, bol_reference: 'B'.repeat(17), consignee_code: 'C'.repeat(17), exporter_code: 'E'.repeat(17), freight_currency: 'XCD', freight_terms: 'PP', location_code: 'L'.repeat(17), package_code: 'P'.repeat(17) }]);
+ok('a file at every limit builds', edge.ok, JSON.stringify(edge.error || ''));
+if (haveXmllint && edge.ok) { const v = validates(edge.xml); ok('...and validates against the XSD', v.ok, v.msg); }
+
 console.log(out.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -91,6 +91,12 @@
     if (UNSUPPORTED[root]) return { error: UNSUPPORTED[root], root };
     const kind = detect(xmlText);
     if (!kind) return { error: 'This file is not an ASYCUDA manifest (expected an Awmds full-cargo or Awbolds degroupage file).' };
+    // a file cut off part-way (an interrupted download, a half-copied attachment) would import only the waybills before the cut,
+    // and nobody would know — refuse it. Checked on the text: the root must be closed and every Bol_segment must close.
+    const body = String(xmlText || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+    const opens = (body.match(/<Bol_segment[\s>]/g) || []).length, closes = (body.match(/<\/Bol_segment\s*>/g) || []).length;
+    if (!new RegExp('</' + r0.tag + '\\s*>\\s*$').test(body) || opens !== closes)
+      return { error: 'This manifest file looks cut off — it ends before the file is complete, so some waybills could be missing. Download or export it again and import the new file.', incomplete: true, root: r0.tag };
     const r = parseXml(xmlText);
     let hdr;
     if (kind === 'full') {

@@ -3,7 +3,9 @@
 // Element order and the mandatory fields follow Customs' Awbolds-SVG.xsd (validated with xmllint in tests/manifest-build.js).
 // Shared by the page (window.ManifestBuild) and the tests (require). No network, no storage.
 (function (root) {
-  const esc = v => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  // characters XML 1.0 cannot carry at all (a stray NUL or bell from a pasted spreadsheet would make the whole file unreadable)
+  const BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, LONE = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
+  const esc = v => String(v == null ? '' : v).replace(BAD, '').replace(LONE, m => (m.length === 2 ? m : '')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const up = v => String(v == null ? '' : v).trim().toUpperCase();
   const s = v => String(v == null ? '' : v).trim();
   const numOr = (v, d) => { const n = Number(v); return isFinite(n) ? n : d; };
@@ -16,7 +18,8 @@
   function close(indent, tag) { return `${'\t'.repeat(indent)}</${tag}>`; }
 
   // Which houses can't be built, and why — checked before emitting so we never produce invalid XML.
-  function problems(houses) {
+  function problems(houses, master) {
+    master = master || {};
     const out = [];
     houses.forEach((h, i) => {
       const who = s(h.bol_reference) || `row ${i + 1}`;
@@ -26,6 +29,28 @@
       if (!s(h.package_code)) out.push(`${who}: no package type code`);
       if (h.packages == null || !isFinite(Number(h.packages))) out.push(`${who}: no package count`);
       if (h.gross_kg == null || !isFinite(Number(h.gross_kg))) out.push(`${who}: no gross weight`);
+      // what Customs' Awbolds-SVG.xsd allows: a file that breaks it is refused by ASYCUDA, so say so here, in plain words
+      if (isFinite(Number(h.packages)) && h.packages != null && Number(h.packages) <= 0) out.push(`${who}: package count must be more than 0`);
+      if (isFinite(Number(h.gross_kg)) && h.gross_kg != null && Number(h.gross_kg) < 0) out.push(`${who}: gross weight can't be negative`);
+      const tooLong = (label, v, max) => { if (s(v).length > max) out.push(`${who}: ${label} is ${s(v).length} characters (Customs allows ${max})`); };
+      tooLong('waybill reference', h.bol_reference, 17);
+      tooLong('exporter code', h.exporter_code, 17);
+      tooLong('consignee code', h.consignee_code, 17);
+      tooLong('shipping agent code', s(h.shipping_agent_code) || s(master.shippingAgent) || s(h.consignee_code), 17);
+      tooLong('place of loading', up(h.departure_code) || up(h.departure) || up(master.loading), 5);
+      tooLong('place of unloading', up(h.unloading_code) || up(master.unloading) || 'VCKTN', 5);
+      tooLong('package type code', h.package_code, 17);
+      tooLong('location code', h.location_code, 17);
+      tooLong('freight currency', h.freight_currency, 3);
+      tooLong('freight terms', h.freight_terms, 3);
+      if (h.line_number != null && h.line_number !== '' && !(Number.isInteger(Number(h.line_number)) && Number(h.line_number) > 0)) out.push(`${who}: line number must be a whole number`);
+    });
+    // each waybill and each line number once in the file (a repeat would make two entries for one waybill)
+    const seen = {}, seenLine = {};
+    houses.forEach((h, i) => {
+      const r = up(h.bol_reference), ln = numOr(h.line_number, i + 1);
+      if (r) { if (seen[r] !== undefined) out.push(`${s(h.bol_reference)}: waybill reference used twice (rows ${seen[r] + 1} and ${i + 1})`); else seen[r] = i; }
+      if (seenLine[ln] !== undefined) out.push(`Line number ${ln} used twice (rows ${seenLine[ln] + 1} and ${i + 1})`); else seenLine[ln] = i;
     });
     return out;
   }
@@ -117,8 +142,10 @@
     if (!s(master.date)) errs.push('Master: no date of departure (yyyy-mm-dd)');
     else if (!validDate(master.date)) errs.push(`Master: date of departure "${s(master.date)}" is not a real yyyy-mm-dd date`);
     if (!s(master.reference)) errs.push('Master: no master bill reference');
+    const mlong = (label, v, max) => { if (s(v).length > max) errs.push(`Master: ${label} is ${s(v).length} characters (Customs allows ${max})`); };
+    mlong('customs office code', master.office, 5); mlong('voyage/flight number', master.voyage, 17); mlong('master bill reference', master.reference, 17);
     if (!houses.length) errs.push('No house waybills to degroupage');
-    errs.push(...problems(houses));
+    errs.push(...problems(houses, master));
     if (errs.length) return { error: errs };
 
     const L = [];
