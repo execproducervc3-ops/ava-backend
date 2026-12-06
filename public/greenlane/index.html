@@ -394,6 +394,7 @@ async function offRenew() {
   try { const r = await api('offline', {});
     if (r.disabled) { offLS.del('lic'); offLS.del('engine'); try { const c = await caches.open('greenlane-v1'); for (const k of await c.keys()) if (k.url.includes('/greenlane/__engine/')) await c.delete(k); } catch (e) {} return; }   // no offline use: the engine copy goes too
     offLS.set('lic', { licence: r.licence, pub: r.pub, exp: r.exp, days: r.days });
+    offLS.set('seen', Date.now());   // the server has just renewed it: a wrong date this computer once had no longer locks offline use
     const v = await fetch('/greenlane/engine-version.json', { cache: 'no-store' }).then(x => x.json()).catch(() => null);
     let have = false; try { have = !!(v && await (await caches.open('greenlane-v1')).match(ENGINE_KEY(v.version))); } catch (e) {}
     if (v && v.version && !have) { if (await engineGet(v.version).catch(() => null)) offLS.set('engine', v.version); }   // kept on this computer for offline use
