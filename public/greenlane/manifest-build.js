@@ -6,8 +6,10 @@
   // characters XML 1.0 cannot carry at all (a stray NUL or bell from a pasted spreadsheet would make the whole file unreadable)
   const BAD = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, LONE = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
   const esc = v => String(v == null ? '' : v).replace(BAD, '').replace(LONE, m => (m.length === 2 ? m : '')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const up = v => String(v == null ? '' : v).trim().toUpperCase();
-  const s = v => String(v == null ? '' : v).trim();
+  const clean = v => String(v == null ? '' : v).replace(BAD, '').replace(LONE, m => (m.length === 2 ? m : ''));   // unreadable characters out first, so 'empty' and 'too long' are judged on what will be written
+  const up = v => clean(v).trim().toUpperCase();
+  const s = v => clean(v).trim();
+  const INT_MAX = 2147483647;   // xs:int in Customs' schema
   const numOr = (v, d) => { const n = Number(v); return isFinite(n) ? n : d; };
   // a real calendar date in yyyy-mm-dd (ASYCUDA's xs:date), not just the right shape
   const validDate = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s(v)); if (!m) return false; const [y, mo, d] = [+m[1], +m[2], +m[3]]; const dt = new Date(Date.UTC(y, mo - 1, d)); return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d; };
@@ -43,7 +45,19 @@
       tooLong('location code', h.location_code, 17);
       tooLong('freight currency', h.freight_currency, 3);
       tooLong('freight terms', h.freight_terms, 3);
-      if (h.line_number != null && h.line_number !== '' && !(Number.isInteger(Number(h.line_number)) && Number(h.line_number) > 0)) out.push(`${who}: line number must be a whole number`);
+      if (h.line_number != null && h.line_number !== '' && !(Number.isInteger(Number(h.line_number)) && Number(h.line_number) > 0 && Number(h.line_number) <= INT_MAX)) out.push(`${who}: line number must be a whole number between 1 and ${INT_MAX}`);
+      const given = x => x != null && x !== '';
+      if (given(h.freight) && !(isFinite(Number(h.freight)) && Number(h.freight) >= 0)) out.push(`${who}: freight "${s(h.freight)}" is not an amount`);
+      // a vehicle house: the schema wants a chassis, engine and make, and whole numbers for size, mileage and year
+      if (h.vehicle) {
+        const v = h.vehicle;
+        if (!s(v.chassis)) out.push(`${who}: vehicle has no chassis number`);
+        if (!s(v.engine)) out.push(`${who}: vehicle has no engine number`);
+        if (!s(v.make) && !s(v.model)) out.push(`${who}: vehicle has no make`);
+        tooLong('chassis number', v.chassis, 30); tooLong('engine number', v.engine, 30);
+        for (const [label, x] of [['engine size (cc)', v.cc], ['mileage', v.odometer], ['year', v.year]])
+          if (given(x) && !(Number.isInteger(Number(x)) && Number(x) >= 0 && Number(x) <= INT_MAX)) out.push(`${who}: vehicle ${label} "${s(x)}" must be a whole number`);
+      }
     });
     // each waybill and each line number once in the file (a repeat would make two entries for one waybill)
     const seen = {}, seenLine = {};
@@ -98,11 +112,11 @@
       L.push(line(4, 'Engine_number', s(v.engine)));
       L.push(line(4, 'Engine_capacity', numOr(v.cc, 0)));
       L.push(line(4, 'Odometer_reading', numOr(v.odometer, 0)));
-      L.push(line(4, 'Make_code', up(v.make).slice(0, 20)));
-      L.push(line(4, 'Make_name', up(v.model || v.make).slice(0, 40)));
+      L.push(line(4, 'Make_code', (up(v.make) || up(v.model)).slice(0, 20)));
+      L.push(line(4, 'Make_name', (up(v.model) || up(v.make)).slice(0, 40)));
       L.push(line(4, 'Manufacturing_year', numOr(v.year, 0)));
-      L.push(line(4, 'Color', up(v.color) || 'UNKNOWN'));
-      L.push(line(4, 'Condition', up(v.condition) || 'USED'));
+      L.push(line(4, 'Color', (up(v.color) || 'UNKNOWN').slice(0, 30)));
+      L.push(line(4, 'Condition', (up(v.condition) || 'USED').slice(0, 20)));
       L.push(close(3, 'Vehicles_segment'));
     }
     // 6. Goods_segment

@@ -86,5 +86,16 @@ const edge = MB.buildDegroupage({ ...master, voyage: 'V'.repeat(17), reference: 
 ok('a file at every limit builds', edge.ok, JSON.stringify(edge.error || ''));
 if (haveXmllint && edge.ok) { const v = validates(edge.xml); ok('...and validates against the XSD', v.ok, v.msg); }
 
+// a vehicle house: chassis, engine and make are required, and size/mileage/year are whole numbers
+const veh = { chassis: 'JF1ABC123', engine: 'E9', cc: 1300, odometer: 55000, make: 'HONDA', model: 'FIT', year: 2016, color: 'SILVER', condition: 'USED' };
+ok('vehicle without a chassis → error', /no chassis number/.test(errsOf(master, [{ ...goodH, vehicle: { ...veh, chassis: '' } }])));
+ok('vehicle without an engine number → error', /no engine number/.test(errsOf(master, [{ ...goodH, vehicle: { ...veh, engine: '' } }])));
+ok('vehicle without a make → error', /no make/.test(errsOf(master, [{ ...goodH, vehicle: { ...veh, make: '', model: '' } }])));
+ok('vehicle year 2016.5 → error', /year "2016.5" must be a whole number/.test(errsOf(master, [{ ...goodH, vehicle: { ...veh, year: 2016.5 } }])));
+ok('a model with no make still builds (make taken from the model)', MB.buildDegroupage(master, [{ ...goodH, vehicle: { ...veh, make: '' } }]).ok);
+ok('line number beyond the schema\'s integer range → error', /line number must be a whole number/.test(errsOf(master, [{ ...goodH, line_number: 1e21 }])));
+ok('freight that is not an amount → error', /freight "abc" is not an amount/.test(errsOf(master, [{ ...goodH, freight: 'abc' }])));
+ok('a value that is only unreadable characters counts as empty', /no waybill reference|voyage/i.test(errsOf({ ...master, voyage: '\u0007' }, [goodH])));
+
 console.log(out.join('\n'));
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
