@@ -16,10 +16,15 @@ const cert = x => { if (!CARICOM.has(x.origin)) return null; const d = String((g
   return /third countr/i.test(d) ? 'No CARICOM certificate of origin was supplied, so CARICOM preference is not claimed.' : /mdc|ldc/i.test(d) ? 'A CARICOM certificate of origin was supplied.' : null; };
 async function brokerAnswers(list) {   // list: [{n, description, facts, questions}] -> {n: [{q,a}]}
   const sys = 'You are a customs broker in St Vincent with the goods and their paperwork in front of you. For each item you are given the facts you know about the goods. Answer each question in a few words, using only those facts. If the facts do not settle a question, answer exactly "unknown". Never mention tariff codes, headings, chapters or duty rates. Reply with JSON only: {"items":[{"n":0,"answers":["..."]}]}';
-  const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: gl.MODEL, max_tokens: 2500, system: sys, messages: [{ role: 'user', content: JSON.stringify(list) }] }) });
-  const j = await r.json(); const t = ((j.content || []).find(c => c.type === 'text') || {}).text || '';
-  const o = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); const out = {};
+  let t = '';
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: gl.MODEL, max_tokens: 4000, system: sys, messages: [{ role: 'user', content: JSON.stringify(list) }] }) });
+    if (r.status === 429 || r.status === 529) { await new Promise(z => setTimeout(z, 2000 * (attempt + 1))); continue; }
+    const j = await r.json(); t = ((j.content || []).find(c => c.type === 'text') || {}).text || ''; break;
+  }
+  const aa = t.indexOf('{'), bb = t.lastIndexOf('}'); if (aa < 0 || bb < aa) throw new Error('no JSON from answers');
+  const o = JSON.parse(t.slice(aa, bb + 1)); const out = {};
   for (const it of o.items || []) { const src = list.find(x => x.n === it.n); if (src) out[it.n] = src.questions.map((q, k) => ({ q, a: String((it.answers || [])[k] || 'unknown') })).filter(x => !/^unknown$/i.test(x.a.trim())); }
   return out;
 }
@@ -57,6 +62,7 @@ exports.handler = async (event) => {
           altMatches: r.alternative === want, inCandidates: cands.includes(want), questionText: r.questions || [], answers: p.answers || [], reason: String(r.reason || '').slice(0, 300) });
       });
       run.done = run.rows.length; await st.set(K, run);
+      await new Promise(z => setTimeout(z, 1200));   // space the batches so the AI rate limit doesn't cascade
     }
     run.state = 'done';
   } catch (e) { run.state = 'failed'; run.error = String(e.message || e).slice(0, 300); }
