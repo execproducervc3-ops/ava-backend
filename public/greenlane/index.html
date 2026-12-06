@@ -1825,7 +1825,8 @@ function drawBatch() {
   $('#bThumbs').innerHTML = BPHOTOS.map(p => p.url ? `<img src="${p.url}" title="${esc2(p.name)}">` : `<div class="cls" style="width:110px;height:110px;font-size:12px">${esc2(p.name)}</div>`).join('');
   $('#bRead').disabled = !BPHOTOS.length;
   if (!B) return;
-  $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || ''; $('#bCarrier').value = B.carrier || ''; $('#bNat').value = B.nationality || '';
+  // don't overwrite a box the broker is typing in (a save finishing for one box redraws the batch while they're in the next)
+  for (const [id, v] of [['bName', B.name], ['bRef', B.manifestRef], ['bFlight', B.flight], ['bCarrier', B.carrier], ['bNat', B.nationality]]) if (document.activeElement !== $('#' + id)) $('#' + id).value = v || '';
   if ($('#bWarehouse')) { $('#bWarehouse').value = B.warehouse || ''; $('#bIm7').value = B.im7Ref || ''; if ((B.warehouse || B.im7Ref) && $('#bWh4Box')) $('#bWh4Box').open = true; }
   if ($('#bDegOffice') && !$('#bDegOffice').value) $('#bDegOffice').value = (B.houses[0] && B.houses[0].office) || 'VCKTN';
   // search: every word typed must appear in the row (name, waybill, code, invoice, status)
