@@ -202,6 +202,11 @@ details.more .menu .btn{text-align:left}
       <div class="grid" style="margin-top:8px"><div><label>Bonded warehouse code (box 49)</label><input id="bWarehouse" placeholder="e.g. PW001" autocomplete="off" style="text-transform:uppercase"></div><div><label>IM7 it draws from (previous document)</label><input id="bIm7" placeholder="e.g. VCKTN 2026 C 1234" autocomplete="off"></div></div>
       <p class="muted" id="bWh4Msg" style="margin:6px 0 0">Set these and every entry in the batch becomes a WH4 (procedure 4070): duty assessed on removal, each one citing this IM7. Leave blank for ordinary home-use (IM4) entries.</p>
     </details>
+    <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
+      <div class="grid" style="margin-top:8px"><div><label>Master bill reference</label><input id="bDegMaster" placeholder="e.g. MAEU123456" autocomplete="off"></div><div><label>Customs office</label><input id="bDegOffice" placeholder="VCKTN" autocomplete="off" style="text-transform:uppercase"></div><div><label>Date of departure</label><input id="bDegDate" type="date"></div></div>
+      <div class="row" style="margin-top:8px"><button class="btn sec" id="bDegGo">Download Awbolds XML</button><span id="bDegMsg" class="muted"></span></div>
+      <p class="muted" style="margin:6px 0 0">Builds the degroupage file from this batch's waybills, for the consolidator to lodge in ASYCUDA. Each waybill needs a shipper/exporter, place of loading, package type, count and weight.</p>
+    </details>
     <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
     <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick every waybill that matches the search (on all pages)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
     <div class="row" id="bPager" style="margin-top:8px;gap:6px"></div>
@@ -253,6 +258,7 @@ details.more .menu .btn{text-align:left}
 <script src="/greenlane/manifest-merge.js"></script>
 <script src="/greenlane/open-entry.js"></script>
 <script src="/greenlane/manifest-xml.js"></script>
+<script src="/greenlane/manifest-build.js"></script>
 <script src="/greenlane/line-acks.js"></script>
 <script>
 // Buttons show they're working: any button whose click handler is still busy (saving, reading, downloading...)
@@ -1811,6 +1817,7 @@ function drawBatch() {
   if (!B) return;
   $('#bName').value = B.name || ''; $('#bRef').value = B.manifestRef || ''; $('#bFlight').value = B.flight || ''; $('#bCarrier').value = B.carrier || ''; $('#bNat').value = B.nationality || '';
   if ($('#bWarehouse')) { $('#bWarehouse').value = B.warehouse || ''; $('#bIm7').value = B.im7Ref || ''; if ((B.warehouse || B.im7Ref) && $('#bWh4Box')) $('#bWh4Box').open = true; }
+  if ($('#bDegOffice') && !$('#bDegOffice').value) $('#bDegOffice').value = (B.houses[0] && B.houses[0].office) || 'VCKTN';
   // search: every word typed must appear in the row (name, waybill, code, invoice, status)
   const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
   const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.account || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
@@ -1908,6 +1915,18 @@ async function batchWh4(k, raw) {
   msg.textContent = `WH4: procedure 4070 drawing from IM7 ${B.im7Ref}${B.warehouse ? ` (warehouse ${B.warehouse})` : ''} — on ${n ? `${n} entr${n === 1 ? 'y' : 'ies'} already started and ` : ''}every new one.`;
   drawBatch();
 }
+// Generate the degroupage (Awbolds) from this batch's waybills, for the consolidator to lodge in ASYCUDA
+if ($('#bDegGo')) $('#bDegGo').onclick = () => {
+  if (!B || !B.houses.length) { $('#bDegMsg').textContent = 'No waybills in the batch yet.'; return; }
+  const h0 = B.houses[0] || {};
+  const master = { office: ($('#bDegOffice').value || h0.office || 'VCKTN').trim().toUpperCase(), voyage: (B.flight || B.manifestRef || '').trim(),
+    date: $('#bDegDate').value, reference: $('#bDegMaster').value.trim(),
+    loading: (h0.departure_code || h0.departure || '').trim().toUpperCase(), unloading: 'VCKTN' };
+  const r = ManifestBuild.buildDegroupage(master, B.houses);
+  if (r.error) { $('#bDegMsg').innerHTML = `<span style="color:var(--bad,#b00)">Can't build it yet:</span> ${esc2(r.error.slice(0, 6).join('; '))}${r.error.length > 6 ? ` (+${r.error.length - 6} more)` : ''}`; return; }
+  download(`degroupage-${fsafe(master.reference || B.name || 'awbolds', 'awbolds')}.xml`, r.xml, 'application/xml');
+  $('#bDegMsg').textContent = `Awbolds with ${r.count} house bill${r.count === 1 ? '' : 's'} downloaded — lodge it in ASYCUDA (ASYFCI).`;
+};
 // the header box ticks or clears only the rows the search shows; ticks on hidden rows stay as they were
 $('#bAll').onchange = () => { if (!B) return; const terms = String($('#bFind').value || '').toUpperCase().split(/\s+/).filter(Boolean);
   B.houses.forEach(h => { if (!terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t))) h.sel = $('#bAll').checked; }); drawBatch(); };
