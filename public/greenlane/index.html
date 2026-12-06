@@ -198,9 +198,10 @@ details.more .menu .btn{text-align:left}
   <div class="card hide" id="bCur">
     <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div><div><label>Airline or vessel (box 21)</label><input id="bCarrier" placeholder="e.g. FEDEX" autocomplete="off"></div><div><label>Nationality (box 21)</label><input id="bNat" placeholder="2 letters, e.g. US" maxlength="2" autocomplete="off" style="text-transform:uppercase"></div></div>
     <p class="muted" id="bCarrierMsg" style="margin:6px 0 0">The airline or vessel and its nationality go into box 21 of every entry in this batch, so you only type them once.</p>
-    <details id="bWh4Box" style="margin-top:10px"><summary style="cursor:pointer">Ex-warehouse removals (WH4) — if this batch is coming out of bond</summary>
-      <div class="grid" style="margin-top:8px"><div><label>Bonded warehouse code (box 49)</label><input id="bWarehouse" placeholder="e.g. PW001" autocomplete="off" style="text-transform:uppercase"></div><div><label>IM7 it draws from (previous document)</label><input id="bIm7" placeholder="e.g. VCKTN 2026 C 1234" autocomplete="off"></div></div>
-      <p class="muted" id="bWh4Msg" style="margin:6px 0 0">Set these and every entry in the batch becomes a WH4 (procedure 4070): duty assessed on removal, each one citing this IM7. Leave blank for ordinary home-use (IM4) entries.</p>
+    <details id="bWh4Box" style="margin-top:10px"><summary style="cursor:pointer">Bond &amp; procedure — split the batch into IM7 / WH4 / IM4</summary>
+      <div class="grid" style="margin-top:8px"><div><label>Bonded warehouse code (box 49)</label><input id="bWarehouse" placeholder="e.g. PW001" autocomplete="off" style="text-transform:uppercase"></div><div><label>IM7 a removal draws from (for WH4)</label><input id="bIm7" placeholder="e.g. VCKTN 2026 C 1234" autocomplete="off"></div></div>
+      <div class="row" style="margin-top:8px;gap:6px;align-items:center"><span class="muted">Set ticked waybills to:</span><button class="btn sec sm" id="bSetIm4">IM4 (home use)</button><button class="btn sec sm" id="bSetIm7">IM7 (into bond)</button><button class="btn sec sm" id="bSetWh4">WH4 (ex-bond)</button></div>
+      <p class="muted" id="bWh4Msg" style="margin:6px 0 0">A mixed shipment: tick the waybills going into bond and press IM7, tick the ones clearing on arrival and press IM4. Each entry's type shows in the Type column.</p>
     </details>
     <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
       <div class="grid" style="margin-top:8px"><div><label>Master bill reference</label><input id="bDegMaster" placeholder="e.g. MAEU123456" autocomplete="off"></div><div><label>Customs office</label><input id="bDegOffice" placeholder="VCKTN" autocomplete="off" style="text-transform:uppercase"></div><div><label>Date of departure</label><input id="bDegDate" type="date"></div></div>
@@ -208,7 +209,7 @@ details.more .menu .btn{text-align:left}
       <p class="muted" style="margin:6px 0 0">Builds the degroupage file from this batch's waybills, for the consolidator to lodge in ASYCUDA. Each waybill needs a shipper/exporter, place of loading, package type, count and weight.</p>
     </details>
     <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
-    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick every waybill that matches the search (on all pages)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick every waybill that matches the search (on all pages)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th>Type</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
     <div class="row" id="bPager" style="margin-top:8px;gap:6px"></div>
     <div class="dropzone" id="bDropZone"><b>Drop invoices here</b> — photos, PDFs or spreadsheets, as many as you like. Each one goes to its customer's entry. Drop on a waybill's row to put it there yourself.
       <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sec sm" id="bInv">Choose invoice files</button><input type="file" id="bInvFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"><span id="bDropState" class="muted"></span></div></div>
@@ -1779,6 +1780,14 @@ let B = null, BPHOTOS = [];
 const hkey = v => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const STATUS = { query: ['Customs query', 'stop'], amended: ['Amended in ASYCUDA', 'ok'], relodged: ['Re-lodged', 'ok'], waiting: ['Needs invoice', ''], invoice: ['Invoice in', 'check'], draft: ['Started', 'check'], stops: ['Has stops', 'stop'], ready: ['Ready', 'ok'], downloaded: ['Downloaded', 'ok'] };
 function newBatch() { B = { id: null, name: '', manifestRef: '', flight: '', carrier: '', nationality: '', warehouse: '', im7Ref: '', houses: [] }; }
+// a house's regime -> the entry procedure (box 37). im7 into bond (duty suspended); wh4 ex-warehouse (cites the IM7); im4/none = home use.
+function procForRegime(regime) {
+  if (!B) return undefined;
+  if (regime === 'im7') return { cpc: '7000', add: '700', warehouse: B.warehouse || undefined };
+  if (regime === 'wh4') return { cpc: '4070', add: '000', warehouse: B.warehouse || undefined, previousDoc: B.im7Ref || undefined };
+  return undefined;   // im4 / home use: default 4000
+}
+const REGIME = { im7: ['IM7 → bond', 'check'], wh4: ['WH4 ex-bond', 'ok'], im4: ['IM4', ''] };
 // a forwarder's account / suite number in the manifest XML's shipping marks or consignee name ("SPX 1234", "ACCT 1234", "#1234")
 function acctFromMarks(m) { const t = `${m.marks || ''} ${m.consignee || ''}`.toUpperCase(), r = t.match(/\b(?:ACCT|ACCOUNT|SUITE|STE|BOX|A\/C)\s*[#:.-]?\s*([A-Z]{0,4}\s*-?\s*\d{3,7})\b/) || t.match(/#\s*([A-Z]{0,4}\d{3,7})\b/); return r ? r[1].replace(/\s+/g, '') : ''; }
 function addHouses(list) {
@@ -1829,9 +1838,10 @@ function drawBatch() {
   const onPage = new Set(matching.slice(BP.page * size, BP.page * size + size).map(h => h.key));
   $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!onPage.has(h.key)) return '';
     return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code || h.account ? `<div class="muted">${[h.consignee_code, h.account ? 'Acct ' + h.account : ''].filter(Boolean).map(esc2).join(' · ')}</div>` : ''}</td>
+      <td>${(() => { const [rl, rc] = REGIME[h.regime] || REGIME.im4; return `<span class="msg ${rc}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${rl}</span>`; })()}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
-      <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="11" class="muted">No waybills yet.</td></tr>';
+      <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="12" class="muted">No waybills yet.</td></tr>';
   const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, cq = B.houses.filter(h => h.status === 'query').length;
   const tk = B.houses.filter(h => h.sel).length, vis = B.houses.filter(shown);
   $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${cq ? ` · ${cq} Customs quer${cq === 1 ? 'y' : 'ies'}` : ''}${tk ? ` · ${tk} ticked` : ''}` : '';
@@ -1883,25 +1893,39 @@ async function batchBox21(k, raw) {
   msg.textContent = n ? `Box 21 ${field === 'nationality' ? 'nationality' : 'airline / vessel'} set to ${v} on ${n} entr${n === 1 ? 'y' : 'ies'} already started, and on every new one.` : `Box 21 ${field === 'nationality' ? 'nationality' : 'airline / vessel'} ${v} goes on every entry in this batch.`;
   drawBatch();
 }
-// Ex-warehouse removals: mark the whole batch as WH4 (procedure 4070) drawing from one IM7, and stamp it on entries already started
-for (const [id, k] of [['bWarehouse', 'warehouse'], ['bIm7', 'im7Ref']]) $('#' + id).onchange = () => batchWh4(k, $('#' + id).value);
-async function batchWh4(k, raw) {
+// Bond parameters (shared by every IM7/WH4 in the batch): the warehouse code and the IM7 a WH4 draws from.
+// Changing them re-derives the procedure on entries already set to IM7/WH4.
+for (const [id, k] of [['bWarehouse', 'warehouse'], ['bIm7', 'im7Ref']]) $('#' + id).onchange = () => bondParam(k, $('#' + id).value);
+async function bondParam(k, raw) {
   if (!B) return;
-  const v = k === 'warehouse' ? raw.trim().toUpperCase().slice(0, 17) : raw.trim().slice(0, 40);
-  B[k] = v; $('#' + (k === 'warehouse' ? 'bWarehouse' : 'bIm7')).value = v;
-  const msg = $('#bWh4Msg');
+  B[k] = k === 'warehouse' ? raw.trim().toUpperCase().slice(0, 17) : raw.trim().slice(0, 40);
+  $('#' + (k === 'warehouse' ? 'bWarehouse' : 'bIm7')).value = B[k];
   await saveBatchQuiet();
-  if (!B.im7Ref) { msg.textContent = 'No IM7 set: entries stay ordinary home-use (IM4). Add the IM7 reference to make them WH4 removals.'; drawBatch(); return; }
-  const proc = () => ({ cpc: '4070', add: '000', warehouse: B.warehouse || undefined, previousDoc: B.im7Ref });
-  const started = B.houses.filter(h => h.entryId);
+  await reapplyRegime(B.houses.filter(h => h.entryId && (h.regime === 'im7' || h.regime === 'wh4')));
+  $('#bWh4Msg').textContent = `Bond set${B.warehouse ? `: warehouse ${B.warehouse}` : ''}${B.im7Ref ? ` · WH4s draw from IM7 ${B.im7Ref}` : ''}. Tick waybills below and set them to IM7 or WH4.`;
+  drawBatch();
+}
+// Set the regime (im4 / im7 / wh4) on the ticked waybills, and re-derive the procedure on any of them already started.
+async function setSelectedRegime(regime) {
+  if (!B) return;
+  const picked = B.houses.filter(h => h.sel);
+  if (!picked.length) { $('#bWh4Msg').textContent = 'Tick the waybills to change first.'; return; }
+  if ((regime === 'im7' || regime === 'wh4') && !B.warehouse) { $('#bWh4Msg').textContent = 'Set the bonded warehouse code above first.'; if ($('#bWh4Box')) $('#bWh4Box').open = true; $('#bWarehouse').focus(); return; }
+  if (regime === 'wh4' && !B.im7Ref) { $('#bWh4Msg').textContent = 'Set the IM7 the removal draws from above first.'; if ($('#bWh4Box')) $('#bWh4Box').open = true; $('#bIm7').focus(); return; }
+  for (const h of picked) h.regime = regime === 'im4' ? undefined : regime;
+  await saveBatchQuiet();
+  const n = await reapplyRegime(picked.filter(h => h.entryId));
+  const [lbl] = REGIME[regime] || REGIME.im4;
+  $('#bWh4Msg').textContent = `${picked.length} waybill${picked.length === 1 ? '' : 's'} set to ${lbl}${n ? ` (${n} started entr${n === 1 ? 'y' : 'ies'} updated)` : ''}.`;
+  drawBatch();
+}
+// push each house's regime procedure onto its started entry and re-check it
+async function reapplyRegime(houses) {
   let n = 0;
-  msg.innerHTML = started.length ? `<span class="spin"></span> Marking the entries already started as WH4…` : '';
-  for (const h of started) {
+  for (const h of houses) {
     try {
       const e = await api('get', null, '&id=' + h.entryId); if (!e || !e.draft) continue;
-      const cur = e.draft.procedure || {};
-      if (cur.cpc && cur.cpc !== '4070') continue;   // don't override an entry the broker set to another procedure
-      e.draft.procedure = proc(); n++;
+      e.draft.procedure = procForRegime(h.regime) || {}; n++;
       let status = h.status, totalDue = h.totalDue ?? null;
       if (['ready', 'stops', 'draft'].includes(h.status) && (e.draft.items || []).length) {
         const p = await api('prepare', { draft: e.draft, entryId: e.id }).catch(() => null);
@@ -1909,12 +1933,12 @@ async function batchWh4(k, raw) {
       }
       await api('save', { entry: { ...e, draft: e.draft, totalDue, batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, batchStatus: status } });
       Object.assign(h, { status, totalDue });
-      if (S.id === e.id) { S.draft.procedure = proc(); S.prep = null; refresh(); }
+      if (S.id === e.id) { S.draft.procedure = procForRegime(h.regime) || {}; S.prep = null; refresh(); }
     } catch (er) {}
   }
-  msg.textContent = `WH4: procedure 4070 drawing from IM7 ${B.im7Ref}${B.warehouse ? ` (warehouse ${B.warehouse})` : ''} — on ${n ? `${n} entr${n === 1 ? 'y' : 'ies'} already started and ` : ''}every new one.`;
-  drawBatch();
+  return n;
 }
+for (const [regime, id] of [['im4', 'bSetIm4'], ['im7', 'bSetIm7'], ['wh4', 'bSetWh4']]) if ($('#' + id)) $('#' + id).onclick = () => setSelectedRegime(regime);
 // Generate the degroupage (Awbolds) from this batch's waybills, for the consolidator to lodge in ASYCUDA
 if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   if (!B || !B.houses.length) { $('#bDegMsg').textContent = 'No waybills in the batch yet.'; return; }
@@ -2025,8 +2049,8 @@ $('#bListQ').oninput = () => { clearTimeout(BL.t); BL.t = setTimeout(() => { BL.
 function houseDraft(h) {
   const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');
   return { consigneeCode: h.consignee_code || '',
-    // if the batch is set as ex-warehouse removals, every entry starts as a WH4 (4070) drawing from the batch's IM7
-    procedure: B.im7Ref ? { cpc: '4070', add: '000', warehouse: B.warehouse || undefined, previousDoc: B.im7Ref } : undefined,
+    // each house carries a regime (im4 home-use, im7 into bond, wh4 ex-warehouse); it sets the entry's procedure
+    procedure: procForRegime(h.regime),
     transport: { kind: air ? 'awb' : 'bl', number: h.bol_reference, from: h.departure || undefined, identity: B.carrier || undefined, nationality: B.nationality || undefined, consignee: h.consignee, pieces: h.packages, gross_kg: h.gross_kg, freight: h.freight, freight_terms: h.freight_terms || null },
     manifest: { manifest_ref: B.manifestRef || '', voyage_or_flight: B.flight || '', bol_reference: h.bol_reference, master_bol: h.master_bol || undefined, line_number: h.line_number, packages: h.packages, package_code: h.package_code, gross_kg: h.gross_kg, marks: h.marks, location_code: h.location_code, departure_code: h.departure_code, departure: h.departure || undefined, consignee: h.consignee, consignee_code: h.consignee_code, account: h.account || undefined, freight: h.freight, freight_currency: h.freight_currency, bol_nature: '23' } };
 }
