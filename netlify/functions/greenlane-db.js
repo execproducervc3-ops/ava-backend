@@ -168,8 +168,8 @@ async function pgList(sql, org, q) {
 }
 async function pgStats(sql, org) {
   const t = await sql(`select lane, sum(n)::int n, sum(lines)::int l, sum(changes)::int c from gl_tally where company=$1 group by lane`, [org]);
-  const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
-  for (const x of t) { s.entries += x.n; s.lines += x.l; s.linesChanged += x.c; if (x.lane && x.n > 0) s.lanes[x.lane] = x.n; }
+  const s = { entries: 0, noEntry: 0, lanes: {}, linesChanged: 0, lines: 0 };
+  for (const x of t) { if (x.lane === 'noentry') { s.noEntry += x.n; continue; } s.entries += x.n; s.lines += x.l; s.linesChanged += x.c; if (x.lane && x.n > 0) s.lanes[x.lane] = x.n; }
   return s;
 }
 
@@ -224,8 +224,8 @@ function wrap(os, org, st) {
     async listEntries(q) { return (await modeOf(st)) === 'pg' ? pgList(sqlFn() || SQL, org, q) : blobList(await blobRows(os), q); },
     async stats() {
       if ((await modeOf(st)) === 'pg') return pgStats(sqlFn() || SQL, org);
-      const s = { entries: 0, lanes: {}, linesChanged: 0, lines: 0 };
-      for (const r of await blobRows(os)) { s.entries++; if (r.lane) s.lanes[r.lane] = (s.lanes[r.lane] || 0) + 1; s.lines += r.lines; s.linesChanged += r.changes; }
+      const s = { entries: 0, noEntry: 0, lanes: {}, linesChanged: 0, lines: 0 };
+      for (const r of await blobRows(os)) { if (r.lane === 'noentry') { s.noEntry++; continue; } s.entries++; if (r.lane) s.lanes[r.lane] = (s.lanes[r.lane] || 0) + 1; s.lines += r.lines; s.linesChanged += r.changes; }
       return s;
     },
     // other entries that already carry one of these invoice numbers

@@ -86,7 +86,7 @@ details.more .menu .btn{text-align:left}
 #review.compact .fld-hide{display:none}#review.compact h3.sec-hide,#review.compact .grid.sec-hide{display:none}
 /* sign-in: logo and box together, centred both ways in the space under the header */
 #login:not(.hide){position:fixed;left:0;right:0;bottom:0;top:var(--ch,48px);display:flex;overflow:auto;padding:16px}
-#login .loginIn{margin:auto;width:100%;max-width:380px;text-align:center}.lane{border-radius:20px;padding:3px 9px;font-weight:700;font-size:12px}.lane.green{background:#dff5e8;color:#0b6b4c}.lane.yellow{background:#fff4c2;color:#7a5c00}.lane.red{background:#fde0de;color:#b42318}.lane.blue{background:#e2ecff;color:#2446a8}
+#login .loginIn{margin:auto;width:100%;max-width:380px;text-align:center}.lane{border-radius:20px;padding:3px 9px;font-weight:700;font-size:12px}.lane.green{background:#dff5e8;color:#0b6b4c}.lane.yellow{background:#fff4c2;color:#7a5c00}.lane.red{background:#fde0de;color:#b42318}.lane.blue{background:#e2ecff;color:#2446a8}.lane.noentry{background:#eceff1;color:#455a64}
 .pick{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;margin-top:6px}.pick div{padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer}.pick div:hover{background:var(--gl)}
 @media(max-width:700px){.lines-table th:nth-child(3),.lines-table td:nth-child(3){display:none}}
 </style>
@@ -198,9 +198,9 @@ details.more .menu .btn{text-align:left}
   <div class="card hide" id="bCur">
     <div class="grid"><div><label>Batch name</label><input id="bName" placeholder="e.g. FX877 27 Nov"></div><div><label>Manifest reference</label><input id="bRef" placeholder="2026 38"></div><div><label>Flight / voyage</label><input id="bFlight"></div><div><label>Airline or vessel (box 21)</label><input id="bCarrier" placeholder="e.g. FEDEX" autocomplete="off"></div><div><label>Nationality (box 21)</label><input id="bNat" placeholder="2 letters, e.g. US" maxlength="2" autocomplete="off" style="text-transform:uppercase"></div></div>
     <p class="muted" id="bCarrierMsg" style="margin:6px 0 0">The airline or vessel and its nationality go into box 21 of every entry in this batch, so you only type them once.</p>
-    <details id="bWh4Box" style="margin-top:10px"><summary style="cursor:pointer">Bond &amp; procedure — split the batch into IM7 / WH4 / IM4</summary>
+    <details id="bWh4Box" style="margin-top:10px"><summary style="cursor:pointer">Bond, procedure &amp; no entry — split the batch into IM7 / WH4 / IM4, or mark waybills No entry</summary>
       <div class="grid" style="margin-top:8px"><div><label>Bonded warehouse code (box 49)</label><input id="bWarehouse" placeholder="e.g. PW001" autocomplete="off" style="text-transform:uppercase"></div><div><label>IM7 a removal draws from (for WH4)</label><input id="bIm7" placeholder="e.g. VCKTN 2026 C 1234" autocomplete="off"></div></div>
-      <div class="row" style="margin-top:8px;gap:6px;align-items:center"><span class="muted">Set ticked waybills to:</span><button class="btn sec sm" id="bSetIm4">IM4 (home use)</button><button class="btn sec sm" id="bSetIm7">IM7 (into bond)</button><button class="btn sec sm" id="bSetWh4">WH4 (ex-bond)</button></div>
+      <div class="row" style="margin-top:8px;gap:6px;align-items:center"><span class="muted">Set ticked waybills to:</span><button class="btn sec sm" id="bSetIm4">IM4 (home use)</button><button class="btn sec sm" id="bSetIm7">IM7 (into bond)</button><button class="btn sec sm" id="bSetWh4">WH4 (ex-bond)</button><button class="btn sec sm" id="bSetNoe" title="Waybills that don't need their own entry: no declaration, just Paid and Collected">No entry</button></div>
       <p class="muted" id="bWh4Msg" style="margin:6px 0 0">A mixed shipment: tick the waybills going into bond and press IM7, tick the ones clearing on arrival and press IM4. Each entry's type shows in the Type column.</p>
     </details>
     <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
@@ -209,7 +209,7 @@ details.more .menu .btn{text-align:left}
       <p class="muted" style="margin:6px 0 0">Builds the degroupage file from this batch's waybills, for the consolidator to lodge in ASYCUDA. Each waybill needs a shipper/exporter, place of loading, package type, count and weight.</p>
     </details>
     <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
-    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick every waybill that matches the search (on all pages)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th>Type</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
+    <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick the waybills on this page (show more per page to tick more)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th>Type</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
     <div class="row" id="bPager" style="margin-top:8px;gap:6px"></div>
     <div class="dropzone" id="bDropZone"><b>Drop invoices here</b> — photos, PDFs or spreadsheets, as many as you like. Each one goes to its customer's entry. Drop on a waybill's row to put it there yourself.
       <div class="row" style="justify-content:center;margin-top:8px"><button class="btn sec sm" id="bInv">Choose invoice files</button><input type="file" id="bInvFiles" accept="image/*,application/pdf,.pdf,.xlsx,.xls,.csv" multiple class="hide"><span id="bDropState" class="muted"></span></div></div>
@@ -229,7 +229,7 @@ details.more .menu .btn{text-align:left}
   <div class="card"><div class="row"><h2 style="margin:0">Entries</h2><span class="sp"></span><span id="stats" class="muted"></span><button class="btn sec sm" id="openEntry2" title="Open entry files: Green Lane files, or IM 4 entry files (XML)">Open entry files</button><button class="btn sec sm" id="refresh">Refresh</button></div>
   <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><input id="eQ" placeholder="Search importer, supplier, invoice, waybill, batch or date (2026-11-03)" style="flex:1;min-width:260px">
     <select id="eMonth" title="Month the entry was started"><option value="">All months</option></select>
-    <select id="eStatus"><option value="">Any status</option><option value="draft">Draft</option><option value="ready">Ready</option><option value="sent">Sent</option><option value="query">Customs query</option></select></div>
+    <select id="eStatus"><option value="">Any status</option><option value="draft">Draft</option><option value="ready">Ready</option><option value="sent">Sent</option><option value="query">Customs query</option><option value="ne-waiting">No entry: waiting</option><option value="ne-paid">No entry: paid, on shelf</option><option value="ne-owed">No entry: collected, owed</option><option value="ne-done">No entry: paid &amp; collected</option></select></div>
   <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Importer</th><th>Supplier / invoice</th><th>Waybill</th><th class="r">Duty</th><th>Status</th><th>Lane</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
   <div class="row" style="margin-top:8px"><span id="ePageTxt" class="muted"></span><span class="sp"></span><button class="btn sec sm" id="ePrev">‹ Newer</button><button class="btn sec sm" id="eNext">Older ›</button></div></div>
   <div class="card"><div class="row"><h2 style="margin:0">Remembered tariff lines</h2><span class="sp"></span><span id="memCount" class="muted"></span><button class="btn sec sm" id="memRefresh">Refresh</button></div>
@@ -1754,8 +1754,11 @@ async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); dra
   const from = r.total ? r.page * r.size + 1 : 0, to = Math.min(r.total, (r.page + 1) * r.size);
   $('#ePageTxt').textContent = r.total ? `${from}–${to} of ${r.total}${r.total !== r.all ? ` found (${r.all} entries in all)` : ''}` : (r.all ? 'Nothing found' : 'No entries yet');
   $('#ePrev').disabled = r.page === 0; $('#eNext').disabled = to >= r.total;
-  if (s) $('#stats').textContent = `${s.entries} entries · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
-  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td>${e.waybill || ''}${e.batch ? `<div class="muted">${e.batch}</div>` : ''}</td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane}</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-estat="${e.id}" title="After lodging: status, lane, tariff lines Customs changed">Status</button> <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
+  if (s) $('#stats').textContent = `${s.entries} entries${s.noEntry ? ` · ${s.noEntry} no-entry waybills` : ''} · lanes: ${Object.entries(s.lanes).map(([k, v]) => k + ' ' + v).join(', ') || '—'} · lines changed by Customs: ${s.linesChanged} of ${s.lines}`;
+  $('#rows').innerHTML = r.entries.map(e => `<tr><td>${String(e.updated).slice(0, 16).replace('T', ' ')}</td><td>${e.importer || ''}</td><td>${e.supplier || ''}<div class="muted">${e.invoice || ''}</div></td><td>${e.waybill || ''}${e.batch ? `<div class="muted">${e.batch}</div>` : ''}</td><td class="r">${e.total ? 'EC$' + Number(e.total).toFixed(2) : ''}</td><td>${e.lane === 'noentry' ? (NE[e.status] || NE['ne-waiting'])[0] : e.status}</td><td>${e.lane ? `<span class="lane ${e.lane}">${e.lane === 'noentry' ? 'no entry' : e.lane}</span>` : ''}</td><td style="white-space:nowrap">${e.lane === 'noentry' ? `<button class="btn sm" data-lpaid="${e.id}">Paid${['ne-paid', 'ne-done'].includes(e.status) ? ' ✓' : ''}</button> <button class="btn sm" data-lcol="${e.id}">Collected${['ne-owed', 'ne-done'].includes(e.status) ? ' ✓' : ''}</button>` : `<button class="btn sm" data-open="${e.id}">Open</button> <button class="btn sec sm" data-estat="${e.id}" title="After lodging: status, lane, tariff lines Customs changed">Status</button>`} <button class="btn sec sm" data-edel="${e.id}" title="Delete this entry">Delete</button></td></tr>`).join('') || '<tr><td colspan=7 class="muted">No entries yet</td></tr>';
+  for (const [attr, what] of [['lpaid', 'paid'], ['lcol', 'collected']]) $('#rows').querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = async () => {
+    const e = await api('get', null, '&id=' + b.dataset[attr]); if (!e || !e.id) return alert('Not found');
+    await neMark({ entryId: e.id, ne: e.ne || {}, consignee: (e.batch || {}).consignee, bol_reference: (e.batch || {}).bol, totalDue: e.totalDue }, what, () => loadList(true)); });
   $('#rows').querySelectorAll('[data-edel]').forEach(b => b.onclick = async () => { const row = r.entries.find(x => x.id === b.dataset.edel);
     if (!await ask(`Delete the entry for ${row.importer || 'this importer'}${row.invoice ? ', invoice ' + row.invoice : ''}? This can't be undone.`, 'Delete')) return;
     try { await api('deleteEntry', { id: row.id }); b.closest('tr').remove(); if (S.id === row.id) S.id = null; } catch (e) { alert(e.message); } });
@@ -1788,6 +1791,8 @@ function procForRegime(regime) {
   if (regime === 'wh4') return { cpc: '4070', add: '000', warehouse: B.warehouse || undefined, previousDoc: B.im7Ref || undefined };
   return undefined;   // im4 / home use: default 4000
 }
+// no-entry waybills: waiting, paid (still on the shelf), collected but owed, or done
+const NE = { 'ne-waiting': ['No entry · waiting', ''], 'ne-paid': ['Paid · on shelf', 'check'], 'ne-owed': ['Collected · owed', 'stop'], 'ne-done': ['Paid & collected', 'ok'] };
 const REGIME = { im7: ['IM7 → bond', 'check'], wh4: ['WH4 ex-bond', 'ok'], im4: ['IM4', ''] };
 // a forwarder's account / suite number in the manifest XML's shipping marks or consignee name ("SPX 1234", "ACCT 1234", "#1234")
 function acctFromMarks(m) { const t = `${m.marks || ''} ${m.consignee || ''}`.toUpperCase(), r = t.match(/\b(?:ACCT|ACCOUNT|SUITE|STE|BOX|A\/C)\s*[#:.-]?\s*([A-Z]{0,4}\s*-?\s*\d{3,7})\b/) || t.match(/#\s*([A-Z]{0,4}\d{3,7})\b/); return r ? r[1].replace(/\s+/g, '') : ''; }
@@ -1838,15 +1843,19 @@ function drawBatch() {
   const matching = B.houses.filter(shown), size = BP.size === 'all' ? Math.max(1, matching.length) : BP.size, pages = Math.max(1, Math.ceil(matching.length / size));
   BP.page = Math.min(Math.max(0, BP.page), pages - 1);
   const onPage = new Set(matching.slice(BP.page * size, BP.page * size + size).map(h => h.key));
+  // ticks only ever cover the waybills on screen: changing the page, page size or search clears ticks you can't see
+  BP.onPage = onPage; B.houses.forEach(h => { if (h.sel && !onPage.has(h.key)) h.sel = false; });
   $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!onPage.has(h.key)) return '';
     return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code || h.account ? `<div class="muted">${[h.consignee_code, h.account ? 'Acct ' + h.account : ''].filter(Boolean).map(esc2).join(' · ')}</div>` : ''}</td>
-      <td>${(() => { const [rl, rc] = REGIME[h.regime] || REGIME.im4; return `<span class="msg ${rc}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${rl}</span>`; })()}</td>
+      <td>${h.lane === 'noentry' ? '<span class="lane noentry" style="white-space:nowrap">No entry</span>' : (() => { const [rl, rc] = REGIME[h.regime] || REGIME.im4; return `<span class="msg ${rc}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${rl}</span>`; })()}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
-      <td><span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
-      <td style="white-space:nowrap"><button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button> <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="12" class="muted">No waybills yet.</td></tr>';
-  const n = B.houses.length, st = B.houses.filter(h => h.entryId).length, rd = B.houses.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, cq = B.houses.filter(h => h.status === 'query').length;
+      <td>${h.lane === 'noentry' ? neCell(h) : `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>`}${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
+      <td style="white-space:nowrap">${h.lane === 'noentry' ? `<button class="btn ${h.ne && h.ne.paid ? 'sec' : ''} sm" data-npaid="${k}">${h.ne && h.ne.paid ? 'Paid ✓' : 'Paid'}</button> <button class="btn ${h.ne && h.ne.collected ? 'sec' : ''} sm" data-ncol="${k}">${h.ne && h.ne.collected ? 'Collected ✓' : 'Collected'}</button>` : `<button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button>`} <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="12" class="muted">No waybills yet.</td></tr>';
+  const n = B.houses.length, st = B.houses.filter(h => h.entryId && h.lane !== 'noentry').length, rd = B.houses.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, cq = B.houses.filter(h => h.status === 'query').length;
   const tk = B.houses.filter(h => h.sel).length, vis = B.houses.filter(shown);
-  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${cq ? ` · ${cq} Customs quer${cq === 1 ? 'y' : 'ies'}` : ''}${tk ? ` · ${tk} ticked` : ''}` : '';
+  const ne = B.houses.filter(h => h.lane === 'noentry'), nec = k => ne.filter(h => h.status === k).length;
+  const neTxt = ne.length ? ` · ${ne.length} no entry (${[[nec('ne-done'), 'done'], [nec('ne-paid'), 'paid, on shelf'], [nec('ne-owed'), 'collected, owed'], [nec('ne-waiting'), 'waiting']].filter(x => x[0]).map(x => x.join(' ')).join(' · ')})` : '';
+  $('#bSum').textContent = n ? `${n} waybill${n === 1 ? '' : 's'} · ${st} started · ${rd} ready${neTxt}${cq ? ` · ${cq} Customs quer${cq === 1 ? 'y' : 'ies'}` : ''}${tk ? ` · ${tk} ticked` : ''}` : '';
   $('#bFindN').textContent = terms.length ? `${vis.length} of ${n} match` : '';
   const from = matching.length ? BP.page * size + 1 : 0, to = Math.min(matching.length, (BP.page + 1) * size), step = BP.size === 'all' ? '' : ' ' + BP.size;
   $('#bPager').innerHTML = matching.length > 10 || BP.size !== 10 ? `<label style="display:inline;margin:0 4px 0 0">Show</label><select id="bPageSize" style="width:auto">${[10, 20, 50, 'all'].map(v => `<option value="${v}" ${String(BP.size) === String(v) ? 'selected' : ''}>${v === 'all' ? 'All' : v}</option>`).join('')}</select>
@@ -1855,7 +1864,9 @@ function drawBatch() {
   const go = pg => { BP.page = pg; drawBatch(); $('#bCur').scrollIntoView({ block: 'start' }); };
   if ($('#bPageSize')) $('#bPageSize').onchange = e => { const v = e.target.value; BP.size = v === 'all' ? 'all' : Number(v); try { localStorage.setItem('gl.bPage', String(BP.size)); } catch (er) {} BP.page = 0; drawBatch(); };
   if ($('#bPgPrev')) { $('#bPgFirst').onclick = () => go(0); $('#bPgPrev').onclick = () => go(BP.page - 1); $('#bPgNext').onclick = () => go(BP.page + 1); $('#bPgLast').onclick = () => go(pages - 1); }
-  $('#bAll').checked = vis.length > 0 && vis.every(h => h.sel);
+  const pageRows = B.houses.filter(h => onPage.has(h.key)); $('#bAll').checked = pageRows.length > 0 && pageRows.every(h => h.sel);
+  $('#bHouses').querySelectorAll('[data-npaid]').forEach(b => b.onclick = () => neMark(B.houses[+b.dataset.npaid], 'paid'));
+  $('#bHouses').querySelectorAll('[data-ncol]').forEach(b => b.onclick = () => neMark(B.houses[+b.dataset.ncol], 'collected'));
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
   $('#bHouses').querySelectorAll('[data-bok]').forEach(b => b.onclick = () => { B.houses[+b.dataset.bok].doubt = ''; drawBatch(); });
   $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => { const h = B.houses[+b.dataset.bdel]; if (!await ask(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
@@ -1914,11 +1925,17 @@ async function setSelectedRegime(regime) {
   if (!picked.length) { $('#bWh4Msg').textContent = 'Tick the waybills to change first.'; return; }
   if ((regime === 'im7' || regime === 'wh4') && !B.warehouse) { $('#bWh4Msg').textContent = 'Set the bonded warehouse code above first.'; if ($('#bWh4Box')) $('#bWh4Box').open = true; $('#bWarehouse').focus(); return; }
   if (regime === 'wh4' && !B.im7Ref) { $('#bWh4Msg').textContent = 'Set the IM7 the removal draws from above first.'; if ($('#bWh4Box')) $('#bWh4Box').open = true; $('#bIm7').focus(); return; }
-  for (const h of picked) h.regime = regime === 'im4' ? undefined : regime;
+  // No entry waybills set to a regime need an entry again (not while Paid or Collected is ticked)
+  const back = picked.filter(h => h.lane === 'noentry'); let kept = 0;
+  if (back.length) { const r = await noEntrySet(back, false); if (!r) return; kept = r.kept || 0; }
+  const keys = new Set(picked.map(h => h.key)), todo = B.houses.filter(h => keys.has(h.key) && h.lane !== 'noentry');
+  const keptTxt = kept ? ` ${kept} no-entry waybill${kept === 1 ? ' is' : 's are'} paid or collected: clear Paid and Collected first.` : '';
+  if (!todo.length) { $('#bWh4Msg').textContent = keptTxt.trim(); drawBatch(); return; }
+  for (const h of todo) h.regime = regime === 'im4' ? undefined : regime;
   await saveBatchQuiet();
-  const n = await reapplyRegime(picked.filter(h => h.entryId));
+  const n = await reapplyRegime(todo.filter(h => h.entryId));
   const [lbl] = REGIME[regime] || REGIME.im4;
-  $('#bWh4Msg').textContent = `${picked.length} waybill${picked.length === 1 ? '' : 's'} set to ${lbl}${n ? ` (${n} started entr${n === 1 ? 'y' : 'ies'} updated)` : ''}.`;
+  $('#bWh4Msg').textContent = `${todo.length} waybill${todo.length === 1 ? '' : 's'} set to ${lbl}${n ? ` (${n} started entr${n === 1 ? 'y' : 'ies'} updated)` : ''}.${keptTxt}`;
   drawBatch();
 }
 // push each house's regime procedure onto its started entry and re-check it
@@ -1941,6 +1958,51 @@ async function reapplyRegime(houses) {
   return n;
 }
 for (const [regime, id] of [['im4', 'bSetIm4'], ['im7', 'bSetIm7'], ['wh4', 'bSetWh4']]) if ($('#' + id)) $('#' + id).onclick = () => setSelectedRegime(regime);
+// ---------- no entry: waybills the company doesn't do an entry for. Kept beside the entries (no declaration, no credit),
+// complete once both Paid and Collected are ticked. Setting one back to IM4 / IM7 / WH4 makes it need an entry again.
+function neCell(h) {
+  const ne = h.ne || {}, [lbl, cls] = NE[h.status] || NE['ne-waiting'], t = x => x.at ? new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${lbl}</span>`
+    + (ne.paid ? `<div class="muted">Paid EC$${Number(ne.paid.amount || 0).toFixed(2)}${ne.paid.method ? ' ' + esc2(ne.paid.method) : ''}${ne.paid.receipt ? ' · #' + esc2(ne.paid.receipt) : ''} · ${t(ne.paid)}</div>` : '')
+    + (ne.collected ? `<div class="muted">Collected${ne.collected.name ? ' by ' + esc2(ne.collected.name) : ''} · ${t(ne.collected)}</div>` : '');
+}
+async function noEntrySet(houses, on) {
+  if (!B.id) await saveBatchQuiet();
+  try { const r = await api('noEntry', { batchId: B.id, keys: houses.map(h => h.key), on });
+    const sel = new Set(B.houses.filter(h => h.sel).map(h => h.key)); B = r.batch; B.houses.forEach(h => { if (sel.has(h.key)) h.sel = true; }); return r; }
+  catch (e) { $('#bWh4Msg').textContent = e.message; return null; }
+}
+if ($('#bSetNoe')) $('#bSetNoe').onclick = async () => {
+  if (!B) return; const picked = B.houses.filter(h => h.sel && h.lane !== 'noentry');
+  if (!picked.length) { $('#bWh4Msg').textContent = B.houses.some(h => h.sel) ? 'The ticked waybills are already marked No entry.' : 'Tick the waybills that need no entry first.'; return; }
+  const started = picked.filter(h => h.entryId).length;
+  if (started && !await ask(`Mark ${picked.length} waybill${picked.length === 1 ? '' : 's'} No entry?\n${started} already ${started === 1 ? 'has an entry' : 'have entries'} started: what was read is kept, and setting ${started === 1 ? 'it' : 'them'} back to IM4 makes ${started === 1 ? 'it an entry' : 'them entries'} again.`, 'Mark No entry')) return;
+  const r = await noEntrySet(picked, true); if (!r) return;
+  B.houses.forEach(h => { if (h.lane === 'noentry') h.sel = false; });
+  $('#bWh4Msg').textContent = `${r.changed} waybill${r.changed === 1 ? '' : 's'} marked No entry${r.kept ? ` · ${r.kept} left as entries (already sent to ASYCUDA)` : ''}. Tick Paid and Collected on each as it happens.`;
+  drawBatch();
+};
+// Paid (amount, method, receipt) and Collected (who picked up) are separate ticks; pressing a ticked one clears it
+async function neMark(h, what, onDone) {
+  const ne = h.ne || {}, id = h.entryId; if (!id) return;
+  let body;
+  if (ne[what]) { if (!await ask(`Clear ${what === 'paid' ? 'Paid' : 'Collected'} for ${h.consignee || h.bol_reference}?`, 'Clear')) return; body = { id, [what]: null }; }
+  else if (what === 'paid') {
+    const got = await askChoice(`Paid: ${h.consignee || ''} · ${h.bol_reference || ''}`, `<label>Amount paid (EC$)</label><input id="neAmt" type="number" step="0.01" min="0" value="${h.totalDue != null ? Number(h.totalDue).toFixed(2) : ''}">
+      <label>How</label><select id="neHow"><option>Cash</option><option>Cheque</option><option>Card</option><option>Bank transfer</option><option>On account</option></select><label>Receipt number</label><input id="neRcpt">`,
+      'Mark paid', 'Cancel', { plain: true, read: () => ({ amount: $('#neAmt').value, method: $('#neHow').value, receipt: $('#neRcpt').value.trim() }) });
+    if (!got) return; if (got.amount === '' || !(Number(got.amount) >= 0)) { alert('Enter the amount paid.'); return; } body = { id, paid: got };
+  } else {
+    const got = await askChoice(`Collected: ${h.consignee || ''} · ${h.bol_reference || ''}`, `<label>Collected by (name)</label><input id="neWho" value="${esc2(h.consignee || '')}">`,
+      'Mark collected', 'Cancel', { plain: true, read: () => ({ name: $('#neWho').value.trim() }) });
+    if (!got) return; body = { id, collected: got };
+  }
+  try { const r = await api('noEntryMark', body);
+    if (B && r.batch && B.id === r.batch.id) { const sel = new Set(B.houses.filter(x => x.sel).map(x => x.key)); B = r.batch; B.houses.forEach(x => { if (sel.has(x.key)) x.sel = true; }); drawBatch(); }
+    else Object.assign(h, { ne: r.ne, status: r.status });
+    if (onDone) onDone();
+  } catch (e) { alert(e.message); }
+}
 // Generate the degroupage (Awbolds) from this batch's waybills, for the consolidator to lodge in ASYCUDA
 if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   if (!B || !B.houses.length) { $('#bDegMsg').textContent = 'No waybills in the batch yet.'; return; }
@@ -1953,9 +2015,8 @@ if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   download(`degroupage-${fsafe(master.reference || B.name || 'awbolds', 'awbolds')}.xml`, r.xml, 'application/xml');
   $('#bDegMsg').textContent = `Awbolds with ${r.count} house bill${r.count === 1 ? '' : 's'} downloaded — lodge it in ASYCUDA (ASYFCI).`;
 };
-// the header box ticks or clears only the rows the search shows; ticks on hidden rows stay as they were
-$('#bAll').onchange = () => { if (!B) return; const terms = String($('#bFind').value || '').toUpperCase().split(/\s+/).filter(Boolean);
-  B.houses.forEach(h => { if (!terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t))) h.sel = $('#bAll').checked; }); drawBatch(); };
+// the header box ticks or clears only the rows on this page: nothing you can't see is ever ticked
+$('#bAll').onchange = () => { if (!B) return; const on = BP.onPage || new Set(); B.houses.forEach(h => { if (on.has(h.key)) h.sel = $('#bAll').checked; }); drawBatch(); };
 $('#bFind').oninput = () => drawBatch();
 $('#bFindX').onclick = () => { $('#bFind').value = ''; drawBatch(); };
 $('#bNew').onclick = async () => { if (B && B.houses.length && !await ask(`Start a new batch?\n${B.id ? `The open batch${B.name ? ' (' + B.name + ')' : ''} stays under Saved batches.` : 'The open batch has not been saved: press Save batch first if you want to keep it.'}`, 'Start a new batch')) return; B = null; BPHOTOS = []; DROPS = []; $('#bReadMsgs').innerHTML = ''; $('#bDrops').innerHTML = ''; $('#bFind').value = ''; drawBatch(); $('#bState').textContent = 'New batch: load its manifest (XML, PDF, photos or spreadsheet) above.'; window.scrollTo(0, 0); };

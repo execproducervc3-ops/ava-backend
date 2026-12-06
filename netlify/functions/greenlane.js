@@ -14,6 +14,8 @@ const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringif
 
 // Entries and batches go through the company's wrapped store (greenlane-db.js): Blobs, Postgres, or both, by the current mode.
 
+// a no-entry waybill: waiting, paid (goods still on the shelf), collected but still owed, or done
+const neStatus = ne => ne.paid && ne.collected ? 'ne-done' : ne.paid ? 'ne-paid' : ne.collected ? 'ne-owed' : 'ne-waiting';
 async function saveEntry(os, st, who, e) {
   e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
   e.updated = new Date().toISOString();
@@ -21,6 +23,7 @@ async function saveEntry(os, st, who, e) {
   const old = await os.get('entries/' + e.id);
   e._ix = old ? old._ix : undefined;   // the list key is the server's, never the page's
   if (old) { e.created = e.created || old.created; for (const k of ['sent', 'customs']) if (old[k] !== undefined) e[k] = old[k]; }
+  if (old && old.kind === 'noentry') { for (const k of ['kind', 'ne', 'wasStatus', 'lane', 'status']) e[k] = old[k]; }   // stays "no entry" until the batch says otherwise
   e.ticket = C.isPayg(who) ? await C.bind(st, who, e.ticket, e.id, old && old.ticket) : (old && old.ticket) || undefined;   // the credit that started it
   e.created = e.created || e.updated;
   if (e.customs && e.customs.status === 'query') e.batchStatus = 'query';   // stays flagged on the batch until resolved
@@ -28,7 +31,7 @@ async function saveEntry(os, st, who, e) {
   await os.putEntry(e);
   await rememberRates(os, who, e.draft).catch(() => {});
   await A.log(st, who, 'save', { entry: e.id, invoice: (((e.draft || {}).invoice) || {}).number || null, ...(e.offlineSavedAt ? { offline: true } : {}) });
-  if (e.batch && e.batch.id && e.batch.key) {
+  if (e.batch && e.batch.id && e.batch.key && e.kind !== 'noentry') {
     const b = await os.get('batches/' + e.batch.id);
     const h = b && (b.houses || []).find(x => x.key === e.batch.key);
     if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting', 'query', 'amended', 'relodged'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
@@ -158,7 +161,7 @@ async function handle(event) {
     // A temporary password must be replaced before anything else works.
     if (who.mustChange) return out(403, { error: 'Choose your own password first', mustChange: true });
     // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
-    if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet'].includes(action) && !A.batchAllowed(who))
+    if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark'].includes(action) && !A.batchAllowed(who))
       return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
     // Administration and the monitor (owner: everything; company admin: their own company)
     if (action.startsWith('admin')) {
@@ -432,7 +435,7 @@ async function handle(event) {
       if (!e) return out(404, { error: 'Entry not found' });
       // a batch waybill that pointed at it goes back to needing an invoice
       if (e.batch && e.batch.id) { const bt = await os.get('batches/' + e.batch.id); const h = bt && (bt.houses || []).find(x => x.entryId === id);
-        if (h) { delete h.entryId; delete h.totalDue; delete h.invoice; h.status = 'waiting'; bt.updated = new Date().toISOString(); await os.set('batches/' + bt.id, bt); } }
+        if (h) { delete h.entryId; delete h.totalDue; delete h.invoice; delete h.lane; delete h.ne; h.status = 'waiting'; bt.updated = new Date().toISOString(); await os.set('batches/' + bt.id, bt); } }
       await os.del('entries/' + id); if (e._ix) await os.del(e._ix).catch(() => {});
       await D.delAll(os, id).catch(() => {});   // its documents go with it
       await A.log(st, who, 'delete', { entry: id, invoice: (((e.draft || {}).invoice) || {}).number || null });
@@ -446,7 +449,10 @@ async function handle(event) {
       const keep = new Map(((old && old.houses) || []).map(h => [h.key, h]));
       b.houses = (b.houses || []).slice(0, 5000).map(h => { const o = keep.get(h.key); return o && o.entryId && !h.entryId ? { ...h, entryId: o.entryId, status: o.status, totalDue: o.totalDue, invoice: o.invoice } : h; })
         // a Customs query, and how it was resolved, are set on the server only: a stale copy of the batch in the page can't clear them
-        .map(h => { const o = keep.get(h.key); return o && ['query', 'amended', 'relodged'].includes(o.status) && o.entryId === h.entryId && !['query', 'amended', 'relodged'].includes(h.status) ? { ...h, status: o.status } : h; });
+        .map(h => { const o = keep.get(h.key); return o && ['query', 'amended', 'relodged'].includes(o.status) && o.entryId === h.entryId && !['query', 'amended', 'relodged'].includes(h.status) ? { ...h, status: o.status } : h; })
+        // "no entry" and its Paid / Collected ticks are set on the server only (noEntry, noEntryMark): a stale page copy can't undo them
+        .map(h => { const o = keep.get(h.key); if (!(o && o.lane === 'noentry') && h.lane !== 'noentry') return h;
+          const { lane, ne, ...rest } = h; return o && o.lane === 'noentry' ? { ...rest, lane: 'noentry', ne: o.ne, entryId: o.entryId, status: o.status, totalDue: o.totalDue } : rest; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
       await os.set('batches/' + b.id, b); if (!old) await T.afterBatchSave(st, who, b.id);
       return out(200, { ok: true, id: b.id, batch: b });
@@ -454,9 +460,56 @@ async function handle(event) {
     if (action === 'batchList') {
       const rows = [];
       for (const b of await os.batchesAll()) {
-        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, started: H.filter(h => h.entryId).length }); }
+        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, started: H.filter(h => h.entryId && h.lane !== 'noentry').length, noEntry: H.filter(h => h.lane === 'noentry').length }); }
       rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       return out(200, { batches: rows });
+    }
+    // Waybills that don't need their own entry (the company's own routing). Each is kept as a record beside the entries,
+    // lane "noentry": no declaration, no credit, its own count. It's complete when both Paid and Collected are ticked
+    // (goods can be paid for and still on the shelf, or collected and still owed).
+    if (action === 'noEntry') {
+      const id = String(body.batchId || '').replace(/[^a-z0-9]/gi, ''), on = body.on !== false, keys = new Set((body.keys || []).map(String));
+      const b = id && await os.get('batches/' + id); if (!b) return out(404, { error: 'Save the batch first' });
+      const r = { changed: 0, kept: 0 }, now = new Date().toISOString();
+      for (const h of b.houses || []) {
+        if (!keys.has(String(h.key))) continue;
+        const eid = String(h.entryId || '').replace(/[^a-z0-9]/gi, ''), e = eid ? await os.get('entries/' + eid) : null;
+        if (on) {
+          if (h.lane === 'noentry') continue;
+          if (e && (e.sent || ['downloaded', 'amended', 'relodged', 'query'].includes(h.status))) { r.kept++; continue; }   // already gone to ASYCUDA
+          const rec = e || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now };
+          Object.assign(rec, { kind: 'noentry', lane: 'noentry', wasStatus: e ? e.status : undefined, ne: rec.ne || {}, status: neStatus(rec.ne || {}), updated: now,
+            batch: { id: b.id, key: h.key, name: b.name, bol: h.bol_reference, consignee: h.consignee }, by: rec.by || who.email });
+          await os.putEntry(rec);
+          Object.assign(h, { lane: 'noentry', entryId: rec.id, ne: rec.ne, status: rec.status }); r.changed++;
+        } else {
+          if (h.lane !== 'noentry') continue;
+          if (e && e.ne && (e.ne.paid || e.ne.collected)) { r.kept++; continue; }   // money or goods have moved: clear the ticks first
+          if (e && e.draft && (e.draft.items || []).length) {      // it had an invoice read: back to an ordinary entry
+            delete e.kind; delete e.ne; e.lane = null; e.status = e.wasStatus || 'draft'; delete e.wasStatus; e.updated = now; await os.putEntry(e);
+            Object.assign(h, { status: 'draft' });
+          } else { if (e) { await os.del('entries/' + e.id); if (e._ix) await os.del(e._ix).catch(() => {}); } h.entryId = undefined; h.status = 'waiting'; }
+          delete h.lane; delete h.ne; r.changed++;
+        }
+      }
+      b.updated = now; await os.set('batches/' + b.id, b);
+      await A.log(st, who, 'noEntry', { batch: b.id, on, n: r.changed });
+      return out(200, { ok: true, ...r, batch: b });
+    }
+    if (action === 'noEntryMark') {
+      const e = await os.get('entries/' + String(body.id || '').replace(/[^a-z0-9]/gi, ''));
+      if (!e || e.kind !== 'noentry') return out(404, { error: 'Not a no-entry waybill' });
+      const now = new Date().toISOString(), ne = e.ne || {};
+      const amt = body.paid ? Number(String(body.paid.amount ?? '').trim() === '' ? NaN : body.paid.amount) : 0;
+      if (body.paid && !(Number.isFinite(amt) && amt >= 0 && amt < 1e8)) return out(400, { error: 'Enter the amount paid' });
+      if ('paid' in body) ne.paid = body.paid ? { amount: Math.round(amt * 100) / 100, method: String(body.paid.method || '').slice(0, 30), receipt: String(body.paid.receipt || '').slice(0, 40), by: who.email, at: now } : undefined;
+      if ('collected' in body) ne.collected = body.collected ? { name: String(body.collected.name || '').slice(0, 80), by: who.email, at: now } : undefined;
+      e.ne = JSON.parse(JSON.stringify(ne)); e.status = neStatus(e.ne); e.updated = now; await os.putEntry(e);
+      let batch = null;
+      if (e.batch && e.batch.id) { const b = await os.get('batches/' + e.batch.id), h = b && (b.houses || []).find(x => x.key === e.batch.key);
+        if (h) { Object.assign(h, { ne: e.ne, status: e.status }); b.updated = now; await os.set('batches/' + b.id, b); batch = b; } }
+      await A.log(st, who, 'noEntryMark', { entry: e.id, paid: !!e.ne.paid, collected: !!e.ne.collected });
+      return out(200, { ok: true, ne: e.ne, status: e.status, batch });
     }
     if (action === 'batchGet') return out(200, (await os.get('batches/' + String(q.id || '').replace(/[^a-z0-9]/gi, ''))) || { error: 'not found' });
     if (action === 'batchDelete') {
