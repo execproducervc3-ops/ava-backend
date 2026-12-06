@@ -14,7 +14,7 @@ header nav{margin-left:auto;display:flex;gap:6px}header nav button{background:tr
 header nav button.on{background:#fff;color:var(--g)}
 #whoBox{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:1000px){header{gap:8px;padding:10px 12px}header>.muted{display:none}header nav{gap:4px;align-items:center}header nav button{padding:5px 8px;font-size:13px}#whoBox{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:4px!important}}
-@media(max-width:620px){#whoBox{display:none}header nav{flex-wrap:wrap;justify-content:flex-end}}
+@media(max-width:620px){#whoBox{display:none}header{flex-wrap:wrap}header nav{flex-wrap:wrap;justify-content:flex-end;min-width:0}}
 main{max-width:1100px;margin:0 auto;padding:14px}
 #awBar{position:sticky;top:var(--hh,48px);z-index:10;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;background:#fff4e5;border-bottom:1px solid #f3c27a;color:#6b3d00;font-size:13px;padding:8px 14px;text-align:center}#awBar.hide{display:none}
 #awPill{display:inline-flex;align-items:center;gap:6px;margin-left:10px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:600;white-space:nowrap}#awPill i{width:8px;height:8px;border-radius:50%;background:#9aa5a0;flex:none}#awPill.up i{background:#3ddc84}#awPill.slow i{background:#f6c343}#awPill.down{background:#b42318}#awPill.down i{background:#fff}header>b{white-space:nowrap}@media(max-width:820px){#awPill .awWhen{display:none}#awPill{margin-left:6px;padding:3px 8px}}#awBar .btn{background:#fff}
