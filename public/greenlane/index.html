@@ -98,6 +98,14 @@ details.more .menu .btn{text-align:left}
 <div id="creditBar" class="hide"><span id="creditTxt"></span><button type="button" class="btn sm" id="creditBuy">Buy entries</button></div>
 <div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
 <main>
+<div id="tabLock" class="hide" style="position:fixed;inset:0;z-index:9999;background:#0b3d2e;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center">
+  <div style="max-width:420px">
+    <img src="/greenlane/logo.png" alt="Green Lane" style="display:block;width:220px;max-width:70%;height:auto;margin:0 auto 22px;filter:brightness(0) invert(1)">
+    <h2 style="margin:0 0 10px;font-size:20px">Green Lane is open in another tab</h2>
+    <p style="margin:0 0 20px;color:#cfe9dd;font-size:14px;line-height:1.5">To keep your entries safe, Green Lane runs in one tab at a time. Use the tab you already have open, or switch to this one.</p>
+    <button id="tabHere" class="btn" style="font-size:15px">Use Green Lane here</button>
+  </div>
+</div>
 <section id="login">
   <div class="loginIn">
   <img src="/greenlane/logo.png" alt="Green Lane" style="display:block;width:300px;max-width:80%;height:auto;margin:0 auto 26px">
@@ -656,7 +664,39 @@ $('#tOut').onclick = async () => {
   for (const k of ['lic', 'cache', 'queue', 'seen']) offLS.del(k);
   try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
 $('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
-if (PW || SESS) login();
+
+// ---------- single-tab guard
+// Green Lane runs in one tab per browser, so the same batch/degroupage can't be worked in two tabs at once.
+// It uses a Web Lock (held while the tab is open, released automatically when it closes) to elect one active tab;
+// a second tab is parked behind a notice. A tab returning from the Stripe purchase (?paid / ?paycancel) must always
+// win, or the credit wouldn't confirm — so it steps any other tab aside and proceeds no matter what.
+let releaseTab = null, tabChan = null;
+const guardOK = () => typeof navigator !== 'undefined' && navigator.locks && typeof BroadcastChannel !== 'undefined';
+function paymentReturn() { try { const sp = new URLSearchParams(location.search); return sp.has('paid') || sp.has('paycancel') || sessionStorage.getItem('gl.buying') === '1'; } catch (e) { return false; } }
+function parkTab() {   // become the waiting tab: show the notice, and when the active tab goes away, take over
+  $('#tabLock').classList.remove('hide');
+  navigator.locks.request('greenlane-active', () => { location.reload(); return new Promise(() => {}); });
+}
+async function claimTab() {
+  if (!guardOK()) return true;   // older browser: no guard; the server's one-entry-per-house rule still protects data
+  try {
+    tabChan = new BroadcastChannel('greenlane-tabs');
+    if (paymentReturn()) { tabChan.postMessage('step-aside'); await new Promise(r => setTimeout(r, 200)); }   // reclaim focus from any other tab before confirming a purchase
+    const got = await new Promise(resolve => {
+      navigator.locks.request('greenlane-active', { ifAvailable: true }, lock => {
+        if (!lock) { resolve(false); return; }
+        resolve(true);
+        return new Promise(rel => { releaseTab = rel; });   // hold the lock until we step aside or the tab closes
+      });
+    });
+    if (got) { tabChan.onmessage = e => { if (e.data === 'step-aside' && releaseTab) { const r = releaseTab; releaseTab = null; r(); parkTab(); } }; return true; }
+    if (paymentReturn()) return true;   // a returning purchase proceeds even without the lock — confirming the credit matters more, and the server is idempotent
+    parkTab(); return false;
+  } catch (e) { return true; }   // the guard must never keep the app from opening — on any failure, just run
+}
+$('#tabHere').onclick = () => { if (tabChan) tabChan.postMessage('step-aside'); setTimeout(() => location.reload(), 400); };
+async function boot() { const active = await claimTab(); if (!active) return; if (PW || SESS) login(); }
+boot();
 const BATCH_PLANS = ['owner', 'enterprise', 'enterprise-box', 'trial'];
 const batchOk = () => !WHO || WHO.role === 'owner' || !WHO.plan || BATCH_PLANS.includes(WHO.plan);
 function lockBatches() {
