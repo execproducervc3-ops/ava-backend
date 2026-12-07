@@ -493,7 +493,7 @@ function trialBar(t) {
   $('#trialCta').href = TRIAL.consult; el.classList.toggle('full', !!TRIAL_MSG || TRIAL.ended); el.classList.remove('hide');
 }
 function trialNotice(msg) { if (!TRIAL) return; TRIAL_MSG = msg; trialBar(); clearTimeout(trialNotice.t); trialNotice.t = setTimeout(() => { TRIAL_MSG = ''; trialBar(); }, 20000); }
-// ---------- Per entry plan: credits (1 credit = 1 entry = EC$11), bought by card through Square
+// ---------- Per entry plan: credits (1 credit = 1 entry = EC$11), bought by card through Stripe Checkout
 let CREDITS = null;
 const payg = () => !!(WHO && WHO.plan === 'per-entry' && WHO.role !== 'owner');
 function creditBar(n) {
@@ -504,13 +504,9 @@ function creditBar(n) {
   el.classList.toggle('low', b < 3); el.classList.remove('hide');
 }
 async function creditRefresh() { if (!payg()) { creditBar(); return; } try { CREDITS = await api('credits'); } catch (e) {} creditBar(); }
-let SQ = null;   // Square's payments object, loaded once
-async function squareCard(cfg) {
-  if (!window.Square) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = cfg.sdk; sc.onload = res; sc.onerror = () => rej(new Error('The card form couldn\'t load. Check the connection and try again.')); document.head.appendChild(sc); });
-  if (!SQ) SQ = window.Square.payments(cfg.appId, cfg.locationId);
-  const card = await SQ.card(); await card.attach('#sqCard'); return card;
-}
 const usdFor = (n, C) => (Math.round(n * C.priceXCD / C.xcdPerUsd * 100) / 100).toFixed(2);
+// Buying entries: pick a quantity, then go to Stripe's hosted checkout page (Green Lane never sees the card).
+// The page leaves for Stripe and returns to ?paid=<session>, where handlePaymentReturn adds the entries.
 async function buyCredits(why) {
   if (!CREDITS) await creditRefresh(); if (!CREDITS) return false;
   const C = CREDITS;
@@ -521,35 +517,49 @@ async function buyCredits(why) {
       <p style="margin-top:0">EC$${C.priceXCD} per entry. You have <b>${C.balance}</b> left.</p>
       <div class="buyq" id="bqQ">${[1, 5, 10, 20, 50].map(n => `<button type="button" class="btn sec sm" data-n="${n}">${n}</button>`).join('')}<label class="muted">or <input type="number" id="bqN" min="1" max="${C.maxPerPurchase}" value="10" inputmode="numeric"></label></div>
       <div class="buytot" id="bqTot"></div>
-      ${C.square ? `<div id="sqCard"></div><div id="bqMsg" class="small" role="status" style="min-height:18px;color:var(--red)"></div>${C.square.env === 'sandbox' ? '<p class="small muted" style="margin:4px 0 0">Test mode: no real card is charged.</p>' : ''}`
+      <div id="bqMsg" class="small" role="status" style="min-height:18px;color:var(--red)"></div>
+      ${C.stripe ? `<p class="small muted" style="margin:4px 0 0">You'll be taken to our secure Stripe checkout to pay by card, then brought back here.${C.stripe.mode === 'test' ? ' <b>Test mode: no real card is charged.</b>' : ''}</p>`
         : '<p class="msg check" style="margin-top:12px">Card payments are not switched on yet.</p>'}
-      <p class="small muted" style="margin:10px 0 0">Paying by bank transfer instead? Email <a href="mailto:greenlane@askvincy.com?subject=Green%20Lane%20entries">greenlane@askvincy.com</a> and the entries are added when it arrives. Your card is handled by Square; Green Lane never sees the card number.</p>
-      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="bqNo">Cancel</button>${C.square ? '<button class="btn" id="bqGo" disabled>Pay</button>' : ''}</div></div>`;
+      <p class="small muted" style="margin:10px 0 0">Paying by bank transfer instead? Email <a href="mailto:greenlane@askvincy.com?subject=Green%20Lane%20entries">greenlane@askvincy.com</a> and the entries are added when it arrives. Your card is handled by Stripe; Green Lane never sees the card number.</p>
+      <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn sec" id="bqNo">Cancel</button>${C.stripe ? '<button class="btn" id="bqGo">Pay</button>' : ''}</div></div>`;
     document.body.appendChild(box);
     const q = () => Math.min(C.maxPerPurchase, Math.max(1, Math.trunc(Number(box.querySelector('#bqN').value) || 0)));
     const draw = () => { const n = q(), ec = n * C.priceXCD;
       box.querySelectorAll('#bqQ button').forEach(b => b.classList.toggle('on', Number(b.dataset.n) === n));
       box.querySelector('#bqTot').innerHTML = `<b>EC$${ec.toLocaleString()}</b> for ${n} entr${n === 1 ? 'y' : 'ies'} <span class="muted">· charged as US$${usdFor(n, C)}</span>`;
       const g = box.querySelector('#bqGo'); if (g && !busy) g.textContent = `Pay EC$${ec.toLocaleString()}`; };
-    let card = null, busy = false; const msg = t => { const m = box.querySelector('#bqMsg'); if (m) m.textContent = t || ''; };
+    let busy = false; const msg = t => { const m = box.querySelector('#bqMsg'); if (m) m.textContent = t || ''; };
     box.querySelectorAll('#bqQ button').forEach(b => b.onclick = () => { box.querySelector('#bqN').value = b.dataset.n; draw(); });
     box.querySelector('#bqN').oninput = draw; draw();
-    const close = v => { try { card && card.destroy(); } catch (e) {} box.remove(); resolve(v); };
+    const close = v => { box.remove(); resolve(v); };
     box.querySelector('#bqNo').onclick = () => { if (!busy) close(false); };
-    if (C.square) squareCard(C.square).then(c => { card = c; box.querySelector('#bqGo').disabled = false; }).catch(e => msg(e.message));
     const go = box.querySelector('#bqGo');
     if (go) go.onclick = async () => {
-      if (busy || !card) return; busy = true; go.disabled = true; msg(''); const n = q(); go.textContent = 'Paying…';
+      if (busy) return; busy = true; go.disabled = true; msg(''); const n = q(); go.textContent = 'Redirecting to secure checkout…';
       try {
-        const t = await card.tokenize({ amount: usdFor(n, C), currencyCode: 'USD', intent: 'CHARGE', customerInitiated: true, sellerKeyedIn: false, billingContact: {} });
-        if (t.status !== 'OK') throw new Error((t.errors && t.errors[0] && t.errors[0].message) || 'Check the card details and try again.');
-        const idem = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + String(Math.random()).slice(2)).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 45);
-        const r = await api('buyCredits', { qty: n, sourceId: t.token, idem });
-        CREDITS.balance = r.balance; creditBar(); close(true);
-        await askChoice('Entries added', `<p>Thank you. ${n} entr${n === 1 ? 'y' : 'ies'} added: you now have <b>${r.balance}</b>.</p>${r.receiptUrl ? `<p><a href="${esc2(r.receiptUrl)}" target="_blank" rel="noopener">Your Square receipt</a></p>` : ''}`, 'OK', '', { plain: true, one: true });
+        const r = await api('createCheckout', { qty: n });
+        if (!r.url) throw new Error('Couldn\'t start the payment. Try again.');
+        try { sessionStorage.setItem('gl.buying', '1'); } catch (e) {}
+        window.location.href = r.url;   // leaves for Stripe; the page returns to ?paid=<session>
       } catch (e) { msg(e.message); busy = false; go.disabled = false; draw(); }
     };
   });
+}
+// Back from Stripe: credit the paid session once, then clean the URL so a reload can't re-trigger it.
+async function handlePaymentReturn() {
+  const sp = new URLSearchParams(location.search), paid = sp.get('paid'), cancelled = sp.get('paycancel');
+  if (!paid && !cancelled) return;
+  const clean = () => { sp.delete('paid'); sp.delete('paycancel'); const qs = sp.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); };
+  try { sessionStorage.removeItem('gl.buying'); } catch (e) {}
+  if (cancelled) { clean(); await askChoice('Payment cancelled', '<p>No charge was made. You can buy entries whenever you\'re ready.</p>', 'OK', '', { plain: true, one: true }); return; }
+  clean();
+  try {
+    const r = await api('confirmCheckout', { session: paid });
+    await creditRefresh();
+    if (r.pending) { await askChoice('Payment processing', '<p>Your payment is still clearing. Your entries will appear shortly — check back in a moment.</p>', 'OK', '', { plain: true, one: true }); return; }
+    const added = r.added || 0;
+    await askChoice('Entries added', `<p>Thank you. ${r.alreadyCredited ? 'This payment was already applied.' : `${added} entr${added === 1 ? 'y' : 'ies'} added.`} You now have <b>${r.balance}</b>.</p>`, 'OK', '', { plain: true, one: true });
+  } catch (e) { await askChoice('Payment', `<p>${esc2(e.message || 'We couldn\'t confirm the payment here. If your card was charged, your entries will appear shortly.')}</p>`, 'OK', '', { plain: true, one: true }); }
 }
 $('#creditBuy').onclick = () => buyCredits();
 // Starting an entry uses 1 credit: the first of reading its documents, its tariff suggestions, or its entry file
@@ -602,7 +612,7 @@ async function login() {
       if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
       else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
-    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); creditRefresh(); loadRates();
+    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); creditRefresh(); loadRates(); handlePaymentReturn();
     if (PW) sessionStorage.setItem('glpw', PW);
     $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';

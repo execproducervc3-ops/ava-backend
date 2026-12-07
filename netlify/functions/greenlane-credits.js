@@ -1,15 +1,13 @@
 // Green Lane credits: the "Pay as you go" plan. 1 credit = one entry = EC$11.
 // Starting an entry (reading its documents, its tariff suggestions, or its entry file, whichever comes first)
-// uses a credit; after that everything for that entry is included. Its first entry file locks the waybill. Credits are bought by card through Square (charged in US$
+// uses a credit; after that everything for that entry is included. Its first entry file locks the waybill. Credits are bought by card through Stripe Checkout (charged in US$
 // at the EC$ peg), or added by Green Lane's owner for a bank transfer.
 //
 // Records (one key each, the numbers live in the key so a listing gives the balance):
 //   credits/<org>/add/<at>~<qty>~<kind>~<ref>   kind: card | bank | owner (qty may be negative to correct)
-//   credits/<org>/ref/<ref>                    a Square payment already credited (never twice)
+//   credits/<org>/ref/<ref>                    a Stripe payment already credited (never twice)
 //   credits/<org>/use/<ticket>                 an entry started (1 credit): its entry, locked waybill, pages read, lines suggested
 //
-// Square settings (Netlify environment variables, set by the owner):
-//   SQUARE_ENV = sandbox | production, SQUARE_APPLICATION_ID, SQUARE_LOCATION_ID, SQUARE_ACCESS_TOKEN
 const crypto = require('crypto');
 
 const PLAN = 'per-entry';      // shown as "Per entry (credits)" in the Monitor
@@ -22,14 +20,26 @@ const isPayg = who => !!who && who.plan === PLAN && who.org !== 'main' && who.ro
 const usdCents = qty => Math.round(qty * PRICE_XCD / XCD_PER_USD * 100);
 const money = c => (c / 100).toFixed(2);
 
-function square() {
-  // trim every value: a pasted env var often carries a trailing space or newline, and "production\n" would
-  // silently fall back to sandbox (the SDK then loads sandbox while the App ID is production — a visible mismatch)
-  const env = (process.env.SQUARE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
-  const appId = (process.env.SQUARE_APPLICATION_ID || '').trim(), locationId = (process.env.SQUARE_LOCATION_ID || '').trim(), token = (process.env.SQUARE_ACCESS_TOKEN || '').trim();
-  if (!appId || !locationId || !token) return null;
-  return { env, appId, locationId, token, api: env === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com',
-    sdk: env === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js' };
+// Stripe settings (Netlify environment variables, set by the owner):
+//   STRIPE_SECRET_KEY     (sk_live_... for real payments, sk_test_... for testing — the mode is read from this prefix,
+//                          so there is no separate environment switch to get wrong)
+//   STRIPE_WEBHOOK_SECRET (whsec_... — signs the "payment completed" callback; the safety net if the payer closes the tab)
+function stripe() {
+  const key = (process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!/^sk_(test|live)_/.test(key)) return null;   // no key, or not a secret key
+  return { key, mode: key.startsWith('sk_live_') ? 'live' : 'test', webhookSecret: (process.env.STRIPE_WEBHOOK_SECRET || '').trim(), api: 'https://api.stripe.com/v1' };
+}
+// Stripe's API takes form-encoded bodies, including nested keys like metadata[org]
+function form(obj, pre, out = []) {
+  for (const [k, v] of Object.entries(obj)) { if (v == null) continue; const key = pre ? `${pre}[${k}]` : k;
+    if (typeof v === 'object') form(v, key, out); else out.push(encodeURIComponent(key) + '=' + encodeURIComponent(v)); }
+  return out.join('&');
+}
+async function stripeApi(sp, path, { method = 'GET', body, idem } = {}, fetchImpl = fetch) {
+  const headers = { Authorization: 'Bearer ' + sp.key }; if (body) headers['Content-Type'] = 'application/x-www-form-urlencoded'; if (idem) headers['Idempotency-Key'] = idem;
+  const r = await fetchImpl(sp.api + path, { method, headers, body: body ? form(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, j };
 }
 
 async function balance(st, org) {
@@ -111,67 +121,76 @@ async function unlock(st, org, waybill) {
   return n;
 }
 
-// Plain-language reasons for a declined card. Most declines from SVG are the bank blocking online or overseas use.
-const DECLINES = {
-  CARD_DECLINED: 'Your bank declined the card. Many local cards are blocked for online or overseas payments: ask your bank to allow them, then try again.',
-  GENERIC_DECLINE: 'Your bank declined the card. Many local cards are blocked for online or overseas payments: ask your bank to allow them, then try again.',
-  INSUFFICIENT_FUNDS: 'The card doesn\'t have enough funds for this amount.',
-  CVV_FAILURE: 'The security code (CVV) didn\'t match. Check the 3 digits on the back of the card.',
-  VERIFY_CVV_FAILURE: 'The security code (CVV) didn\'t match. Check the 3 digits on the back of the card.',
-  ADDRESS_VERIFICATION_FAILURE: 'The postal code didn\'t match what your bank has on file. Try the postal code your bank uses for you (for example VC0100).',
-  INVALID_POSTAL_CODE: 'The postal code didn\'t match what your bank has on file. Try the postal code your bank uses for you (for example VC0100).',
-  VERIFY_AVS_FAILURE: 'The postal code didn\'t match what your bank has on file. Try the postal code your bank uses for you (for example VC0100).',
-  INVALID_EXPIRATION: 'The expiry date isn\'t right. Check the month and year on the card.',
-  EXPIRATION_FAILURE: 'The card has expired.',
-  CARD_EXPIRED: 'The card has expired.',
-  TRANSACTION_LIMIT: 'The card\'s limit was reached. Try a smaller number of entries, or another card.',
-  CARD_NOT_SUPPORTED: 'This card can\'t be used for online payments. Try another card, or pay by bank transfer.',
-  CARD_DECLINED_VERIFICATION_REQUIRED: 'Your bank needs to confirm this payment. Try again and complete your bank\'s check when it appears.',
-};
-
-// Buying credits: the card was turned into a one-time token by Square's own card form in the browser
-// (card details never reach Green Lane); here it is charged, and on success the credits are added.
-async function buy(st, who, { qty, sourceId, idem, verificationToken } = {}, fetchImpl = fetch) {
+// Buying credits with Stripe Checkout: Green Lane creates a hosted checkout session and sends the broker to
+// Stripe's own secure page (card details never reach Green Lane). On return the session is verified and the
+// credits are added; a webhook does the same as a safety net if the broker closes the tab before coming back.
+// Either path credits at most once, keyed on the payment so a reload or a double callback can't double-credit.
+async function checkout(st, who, { qty, origin } = {}, fetchImpl = fetch) {
   if (!isPayg(who)) return { status: 400, error: 'Buying entries is for the Per entry plan' };
-  const sq = square(); if (!sq) return { status: 503, error: 'Card payments aren\'t set up yet. Pay by bank transfer, or try again later.' };
+  const sp = stripe(); if (!sp) return { status: 503, error: 'Card payments aren\'t set up yet. Pay by bank transfer, or try again later.' };
   qty = Math.trunc(Number(qty) || 0);
   if (qty < 1 || qty > MAX_PER_PURCHASE) return { status: 400, error: `Choose between 1 and ${MAX_PER_PURCHASE} entries` };
-  if (!sourceId || typeof sourceId !== 'string' || sourceId.length > 300) return { status: 400, error: 'The card details didn\'t come through. Try again.' };
+  const base = String(origin || '').replace(/\/+$/, '') + '/greenlane/';
   const amount = usdCents(qty);
   const body = {
-    source_id: sourceId,
-    idempotency_key: String(idem || crypto.randomUUID()).replace(/[^a-zA-Z0-9-]/g, '').slice(0, 45) || crypto.randomUUID(),
-    amount_money: { amount, currency: 'USD' },
-    location_id: sq.locationId,
-    autocomplete: true,
-    reference_id: safe(who.org).slice(0, 40),
-    note: `Green Lane: ${qty} entr${qty === 1 ? 'y' : 'ies'} (EC$${qty * PRICE_XCD}) for ${String(who.orgName || who.org).slice(0, 80)}`.slice(0, 500),
-    ...(verificationToken ? { verification_token: String(verificationToken).slice(0, 500) } : {}),
-    ...(who.email && /@/.test(who.email) ? { buyer_email_address: String(who.email).slice(0, 255) } : {}),
+    mode: 'payment',
+    'line_items[0][quantity]': 1,
+    'line_items[0][price_data][currency]': 'usd',
+    'line_items[0][price_data][unit_amount]': amount,
+    'line_items[0][price_data][product_data][name]': `Green Lane: ${qty} customs ${qty === 1 ? 'entry' : 'entries'}`,
+    'line_items[0][price_data][product_data][description]': `${qty} × EC$${PRICE_XCD} for ${String(who.orgName || who.org).slice(0, 80)}`,
+    client_reference_id: safe(who.org).slice(0, 60),
+    success_url: base + '?paid={CHECKOUT_SESSION_ID}',
+    cancel_url: base + '?paycancel=1',
+    'metadata[org]': safe(who.org).slice(0, 60),
+    'metadata[qty]': String(qty),
+    'metadata[amount]': String(amount),
+    ...(who.email && /@/.test(who.email) ? { customer_email: String(who.email).slice(0, 255) } : {}),
   };
-  let r, j;
-  try {
-    r = await fetchImpl(sq.api + '/v2/payments', { method: 'POST', headers: { Authorization: 'Bearer ' + sq.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    j = await r.json().catch(() => ({}));
-  } catch (e) { return { status: 502, error: 'Couldn\'t reach the card processor. Nothing was charged; try again in a moment.' }; }
-  const p = j && j.payment;
-  if (!r.ok || !p) {
-    const code = ((j && j.errors) || []).map(e => e.code).find(c => DECLINES[c]) || ((j && j.errors && j.errors[0]) || {}).code;
-    return { status: 402, declined: true, code: code || null, error: DECLINES[code] || 'The payment didn\'t go through. Nothing was charged. Try again, or pay by bank transfer.' };
-  }
-  if (p.status !== 'COMPLETED') return { status: 402, error: 'The payment wasn\'t completed. Nothing was added; if your card shows a charge, it will drop off.' , code: p.status };
-  if (!p.amount_money || p.amount_money.amount !== amount) return { status: 500, error: 'The amount charged didn\'t match. Contact Green Lane before trying again.' };
-  await add(st, who.org, qty, 'card', p.id);
-  const b = await balance(st, who.org);
-  return { status: 200, ok: true, added: qty, balance: b.balance, chargedUSD: money(amount), receiptUrl: p.receipt_url || null, paymentId: p.id };
+  let res;
+  try { res = await stripeApi(sp, '/checkout/sessions', { method: 'POST', body, idem: 'co-' + safe(who.org) + '-' + qty + '-' + Date.now() }, fetchImpl); }
+  catch (e) { return { status: 502, error: 'Couldn\'t reach the card processor. Nothing was charged; try again in a moment.' }; }
+  if (!res.ok || !res.j || !res.j.url) return { status: 502, error: 'Couldn\'t start the payment. Nothing was charged; try again in a moment.' };
+  return { status: 200, ok: true, url: res.j.url };
 }
 
-// What the page needs to show the balance and the card form (never the access token)
+// Credit a paid Checkout Session once: used by both the return from Stripe and the webhook. Verifies the
+// session belongs to this company, was actually paid, and that the amount matches what we asked for.
+async function creditSession(st, session, expectOrg) {
+  if (!session || session.payment_status !== 'paid') return { ok: false, pending: true };
+  const org = safe((session.metadata && session.metadata.org) || session.client_reference_id);
+  if (!org || (expectOrg && org !== safe(expectOrg))) return { ok: false, error: 'This payment is for another company.' };
+  const qty = Math.trunc(Number((session.metadata && session.metadata.qty) || 0));
+  const want = Math.trunc(Number((session.metadata && session.metadata.amount) || 0));
+  if (qty < 1) return { ok: false, error: 'Nothing to add for this payment.' };
+  if (want && Number(session.amount_total) !== want) return { ok: false, error: 'The amount charged didn\'t match. Contact Green Lane before trying again.' };
+  const ref = String(session.payment_intent || session.id);
+  const added = await add(st, org, qty, 'card', ref);   // idempotent on ref: a second call adds nothing
+  const b = await balance(st, org);
+  return { ok: true, firstTime: added, org, added: qty, balance: b.balance, chargedUSD: money(session.amount_total || want) };
+}
+
+// The broker is back from Stripe with a session id: fetch it, confirm it's paid, add the credits once.
+async function confirmCheckout(st, who, sessionId, fetchImpl = fetch) {
+  const sp = stripe(); if (!sp) return { status: 503, error: 'Card payments aren\'t set up.' };
+  const id = String(sessionId || ''); if (!/^cs_/.test(id)) return { status: 400, error: 'Bad payment reference.' };
+  let res;
+  try { res = await stripeApi(sp, '/checkout/sessions/' + encodeURIComponent(id) + '?expand[]=payment_intent', {}, fetchImpl); }
+  catch (e) { return { status: 502, error: 'Couldn\'t check the payment. If your card was charged, your entries will appear shortly.' }; }
+  if (!res.ok || !res.j || !res.j.id) return { status: 404, error: 'Payment not found.' };
+  const s = res.j; if (s.payment_intent && typeof s.payment_intent === 'object') s.payment_intent = s.payment_intent.id;
+  const r = await creditSession(st, s, who.org);
+  if (!r.ok) return r.pending ? { status: 202, pending: true, error: 'Your payment is still processing. Your entries will appear once it clears.' } : { status: 400, error: r.error };
+  const bal = await balance(st, who.org);
+  return { status: 200, ok: true, added: r.added, balance: bal.balance, chargedUSD: r.chargedUSD, alreadyCredited: !r.firstTime };
+}
+
+// What the page needs to show the balance and whether card payment is available (never the secret key)
 async function info(st, who) {
   if (isPayg(who)) await welcome(st, who.org);   // a company already on Per entry before credits existed gets its 3 too
-  const sq = square(), b = await balance(st, who.org);
+  const sp = stripe(), b = await balance(st, who.org);
   return { plan: PLAN, payg: isPayg(who), ...b, priceXCD: PRICE_XCD, xcdPerUsd: XCD_PER_USD, usdPerCredit: money(usdCents(1)), maxPerPurchase: MAX_PER_PURCHASE,
-    square: sq ? { env: sq.env, appId: sq.appId, locationId: sq.locationId, sdk: sq.sdk } : null, history: await history(st, who.org) };
+    stripe: sp ? { mode: sp.mode } : null, history: await history(st, who.org) };
 }
 
-module.exports = { welcome, WELCOME, ticketOf, start, allow, bind, unlock, waybillOf, READ_CAP, LINE_CAP, PLAN, PRICE_XCD, XCD_PER_USD, MAX_PER_PURCHASE, isPayg, usdCents, balance, history, add, use, buy, info, square, DECLINES };
+module.exports = { welcome, WELCOME, ticketOf, start, allow, bind, unlock, waybillOf, READ_CAP, LINE_CAP, PLAN, PRICE_XCD, XCD_PER_USD, MAX_PER_PURCHASE, isPayg, usdCents, balance, history, add, use, checkout, confirmCheckout, creditSession, info, stripe };

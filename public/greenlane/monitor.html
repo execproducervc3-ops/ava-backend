@@ -364,7 +364,7 @@ async function loadCredits(post) {
   catch (e) { if (post) throw e; $('#credCard').classList.add('hide'); }
 }
 function drawCredits(r) {
-  $('#credSq').innerHTML = !r.square ? '<b style="color:var(--red)">Card payments not set up</b>' : r.squareEnv === 'production' ? '<b>Card payments live</b>' : '<b>Card payments in test mode</b> (no real charges)';
+  $('#credSq').innerHTML = !r.stripe ? '<b style="color:var(--red)">Card payments not set up</b>' : r.stripeMode === 'live' ? '<b>Card payments live</b> (Stripe)' : '<b>Card payments in test mode</b> (Stripe — no real charges)';
   const K = { card: 'card', bank: 'bank transfer', owner: 'added by you', welcome: 'free' };
   $('#credRows').innerHTML = r.companies.length ? r.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td class="r"><b>${c.balance}</b></td><td class="r">${c.added}</td><td class="r">${c.used}</td>
     <td class="muted" style="font-size:12px">${(c.history || []).slice(0, 3).map(h => `${h.qty > 0 ? '+' : ''}${h.qty} ${K[h.kind] || h.kind}, ${new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`).join('<br>') || '—'}</td>

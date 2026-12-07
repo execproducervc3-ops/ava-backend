@@ -212,7 +212,7 @@ async function handle(event) {
           }
         }
         const orgs = (await A.listOrgs(st)).filter(o => o.plan === C.PLAN);
-        r = { priceXCD: C.PRICE_XCD, square: !!C.square(), squareEnv: (C.square() || {}).env || null, companies: await Promise.all(orgs.map(async o => ({ id: o.id, name: o.name, ...(await C.balance(st, o.id)), history: await C.history(st, o.id, 8) }))) };
+        r = { priceXCD: C.PRICE_XCD, stripe: !!C.stripe(), stripeMode: (C.stripe() || {}).mode || null, companies: await Promise.all(orgs.map(async o => ({ id: o.id, name: o.name, ...(await C.balance(st, o.id)), history: await C.history(st, o.id, 8) }))) };
       }
       // what the AI costs: Green Lane's owner only, never a company admin
       else if (action === 'adminUsage') { if (who.role !== 'owner') return out(403, { error: 'Owner only' }); r = { ...(await A.usageReport(st, q.month, gl.usdOf)), price: gl.PRICE, model: gl.MODEL }; }
@@ -314,9 +314,15 @@ async function handle(event) {
     if (action === 'credits') return out(200, await C.info(st, who));
     if (action === 'asycudaReport') return out(200, await AW.report(st, who));   // a broker: "ASYCUDA is down for me too"
     if (action === 'creditStart') { const r = await C.start(st, who); if (r.ticket) await A.log(st, who, 'creditStart', { ticket: r.ticket }); return out(r.ok ? 200 : 402, r); }
-    if (action === 'buyCredits') {
-      const r = await C.buy(st, who, body || {});
-      if (r.ok) await A.log(st, who, 'credits', { added: r.added, usd: r.chargedUSD, payment: r.paymentId });
+    // Stripe Checkout: start a hosted payment, then confirm it on return (a webhook is the safety net)
+    if (action === 'createCheckout') {
+      const origin = `${(event.headers && (event.headers['x-forwarded-proto'] || 'https'))}://${event.headers.host}`;
+      const r = await C.checkout(st, who, { qty: (body || {}).qty, origin });
+      const { status, ...rest } = r; return out(status, rest);
+    }
+    if (action === 'confirmCheckout') {
+      const r = await C.confirmCheckout(st, who, (body || {}).session);
+      if (r.ok && !r.alreadyCredited) await A.log(st, who, 'credits', { added: r.added, usd: r.chargedUSD, via: 'stripe' });
       const { status, ...rest } = r; return out(status, rest);
     }
     if (action === 'prepare' && T.isTrial(who)) {

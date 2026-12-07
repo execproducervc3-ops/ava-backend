@@ -1,22 +1,30 @@
-// Per entry (credits): buying with Square (faked), starting an entry, caps, the waybill lock, owner tools.
+// Per entry (credits): buying with Stripe Checkout (faked), starting an entry, caps, the waybill lock, owner tools.
 // Run: node tests/credits.js
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'; process.env.GL_SESSION_SECRET ||= 'credits-test'; process.env.ANTHROPIC_API_KEY = 'test-key';
-for (const k of ['SQUARE_ENV', 'SQUARE_APPLICATION_ID', 'SQUARE_LOCATION_ID', 'SQUARE_ACCESS_TOKEN']) delete process.env[k];
+for (const k of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) delete process.env[k];
 let pass = 0, fail = 0;
 const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
 const mem = new Map();
 const fakeStore = () => ({ get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null, setJSON: async (k, v) => mem.set(k, JSON.stringify(v)), delete: async k => mem.delete(k), list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) });
 const bp = require.resolve('@netlify/blobs'); require.cache[bp] = { id: bp, filename: bp, loaded: true, exports: { getStore: fakeStore, connectLambda: () => {} } };
-// fake Square and fake Claude
-let sq = { status: 200, id: 'pay1', amount: null, errors: null }, sent = [];
+// fake Stripe and fake Claude
+const SESS = {}; let paid = true, tamper = null, sent = [];
 global.fetch = async (url, opt) => {
   url = String(url);
-  if (url.includes('squareupsandbox.com/v2/payments')) { const b = JSON.parse(opt.body); sent.push({ url, b, auth: opt.headers.Authorization });
-    if (sq.errors) return { ok: false, status: 402, json: async () => ({ errors: sq.errors }) };
-    return { ok: true, status: 200, json: async () => ({ payment: { id: sq.id, status: sq.pstatus || 'COMPLETED', amount_money: { amount: sq.amount != null ? sq.amount : b.amount_money.amount, currency: 'USD' }, receipt_url: 'https://squareup.com/receipt/preview/' + sq.id } }) }; }
+  if (url.endsWith('/checkout/sessions') && opt && opt.method === 'POST') {
+    const p = new URLSearchParams(opt.body); sent.push({ body: p, auth: opt.headers.Authorization });
+    const id = 'cs_test_' + Object.keys(SESS).length + Math.random().toString(36).slice(2, 6);
+    SESS[id] = { id, url: 'https://checkout.stripe.com/c/pay/' + id, payment_status: paid ? 'paid' : 'unpaid', payment_intent: 'pi_' + id,
+      amount_total: tamper != null ? tamper : Number(p.get('line_items[0][price_data][unit_amount]')), client_reference_id: p.get('client_reference_id'),
+      metadata: { org: p.get('metadata[org]'), qty: p.get('metadata[qty]'), amount: p.get('metadata[amount]') } };
+    return { ok: true, status: 200, json: async () => SESS[id] };
+  }
+  const m = url.match(/\/checkout\/sessions\/(cs_test_[^?]+)/);
+  if (m) { const s = SESS[m[1].replace(/\?.*$/, '')]; return s ? { ok: true, status: 200, json: async () => s } : { ok: false, status: 404, json: async () => ({}) }; }
   if (url.includes('anthropic')) return { ok: true, status: 200, json: async () => ({ content: [{ type: 'text', text: JSON.stringify({ lines: [{ n: 0, hs6: '820520', reason: 'hammers' }] }) }], usage: { input_tokens: 10, output_tokens: 5 } }) };
   throw new Error('no network: ' + url);
 };
+const lastSession = () => Object.keys(SESS).pop();
 const gl = require('../netlify/functions/greenlane-core.js'); gl.authed = async e => (e.headers || {})['x-gl-pass'] === 'owner-test';
 const A = require('../netlify/functions/greenlane-auth.js'), C = require('../netlify/functions/greenlane-credits.js');
 const { handler } = require('../netlify/functions/greenlane.js');
@@ -35,7 +43,7 @@ const signin = async (org, email) => { const owner = { email: 'owner', name: 'o'
 
   // ---- nothing yet
   let i = await call('credits', null, {}, H);
-  ok('a new Per entry company gets 3 welcome credits, card payments off', i.payg && i.balance === 3 && i.history[0].kind === 'welcome' && i.square === null && i.priceXCD === 11, JSON.stringify(i));
+  ok('a new Per entry company gets 3 welcome credits, card payments off', i.payg && i.balance === 3 && i.history[0].kind === 'welcome' && i.stripe === null && i.priceXCD === 11, JSON.stringify(i));
   await A.updateOrg(st, owner, { id: 'credit-co', plan: 'monthly' }); await A.updateOrg(st, owner, { id: 'credit-co', plan: 'per-entry' });
   ok('switching plans off and back on gives no more', (await C.balance(st, 'credit-co')).balance === 3);
   await A.updateOrg(st, owner, { id: 'monthly-co', plan: 'per-entry' });
@@ -46,29 +54,32 @@ const signin = async (org, email) => { const owner = { email: 'owner', name: 'o'
   ok('tariff suggestions need a started entry', (await call('classifyA', { items: [{ description: 'hammers' }] }, {}, H)).status === 402);
   let r = await call('creditStart', {}, {}, H);
   ok('no credits: cannot start an entry', r.status === 402 && r.noCredits, JSON.stringify(r));
-  r = await call('buyCredits', { qty: 2, sourceId: 'cnon:card-nonce-ok' }, {}, H);
+  r = await call('createCheckout', { qty: 2 }, {}, H);
   ok('card payments not set up: clear message, nothing added', r.status === 503 && (await C.balance(st, 'credit-co')).balance === 0, JSON.stringify(r));
 
-  // ---- buying with Square (test mode)
-  Object.assign(process.env, { SQUARE_ENV: 'sandbox', SQUARE_APPLICATION_ID: 'sandbox-sq0idb-test', SQUARE_LOCATION_ID: 'LTEST', SQUARE_ACCESS_TOKEN: 'EAAAtest' });
+  // ---- buying with Stripe Checkout (test mode, detected from the key prefix)
+  process.env.STRIPE_SECRET_KEY = 'sk_test_fake'; process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake';
   i = await call('credits', null, {}, H);
-  ok('the page gets the card form settings, never the access token', i.square && i.square.appId === 'sandbox-sq0idb-test' && i.square.env === 'sandbox' && !JSON.stringify(i).includes('EAAAtest'), JSON.stringify(i.square));
-  r = await call('buyCredits', { qty: 2, sourceId: 'cnon:card-nonce-ok', idem: 'abc-123' }, {}, H);
-  const s0 = sent[0] && sent[0].b;
-  ok('2 credits bought', r.status === 200 && r.added === 2 && r.balance === 2, JSON.stringify(r));
-  ok('charged US$8.15 (2 × EC$11 at 2.70), to the right location, with the token only', s0 && s0.amount_money.amount === 815 && s0.amount_money.currency === 'USD' && s0.location_id === 'LTEST' && s0.source_id === 'cnon:card-nonce-ok' && s0.idempotency_key === 'abc-123' && sent[0].auth === 'Bearer EAAAtest', JSON.stringify(s0));
-  ok('receipt link returned', /receipt/.test(r.receiptUrl || ''));
-  r = await call('buyCredits', { qty: 2, sourceId: 'cnon:card-nonce-ok', idem: 'abc-123' }, {}, H);
-  ok('the same Square payment is never credited twice', (await C.balance(st, 'credit-co')).balance === 2, JSON.stringify(r));
-  sq = { id: 'pay2', errors: [{ code: 'GENERIC_DECLINE', category: 'PAYMENT_METHOD_ERROR' }] };
-  r = await call('buyCredits', { qty: 5, sourceId: 'cnon:card-nonce-declined' }, {}, H);
-  ok('declined card: plain reason about the bank, nothing added', r.status === 402 && /bank/i.test(r.error) && (await C.balance(st, 'credit-co')).balance === 2, JSON.stringify(r));
-  sq = { id: 'pay3', amount: 1 };
-  r = await call('buyCredits', { qty: 5, sourceId: 'cnon:x' }, {}, H);
-  ok('amount charged not matching: nothing added', r.status === 500 && (await C.balance(st, 'credit-co')).balance === 2, JSON.stringify(r));
-  sq = { id: 'pay4' };
-  ok('0 credits refused', (await call('buyCredits', { qty: 0, sourceId: 'cnon:x' }, {}, H)).status === 400);
-  ok('a Monthly company cannot buy credits', (await call('buyCredits', { qty: 1, sourceId: 'cnon:x' }, {}, M)).status === 400);
+  ok('the page learns card payments are on (test mode), never the key', i.stripe && i.stripe.mode === 'test' && !JSON.stringify(i).includes('sk_test_fake'), JSON.stringify(i.stripe));
+  r = await call('createCheckout', { qty: 2 }, {}, H);
+  const s0 = sent[sent.length - 1] && sent[sent.length - 1].body;
+  ok('checkout returns a Stripe URL, nothing credited yet', r.status === 200 && /checkout\.stripe\.com/.test(r.url) && (await C.balance(st, 'credit-co')).balance === 0, JSON.stringify(r));
+  ok('priced US$8.15 (2 × EC$11 at 2.70), org and qty in metadata, with the key only', s0 && Number(s0.get('line_items[0][price_data][unit_amount]')) === 815 && s0.get('metadata[org]') === 'credit-co' && s0.get('metadata[qty]') === '2' && sent[sent.length - 1].auth === 'Bearer sk_test_fake', JSON.stringify([...s0.entries()]).slice(0, 200));
+  const sid = lastSession();
+  r = await call('confirmCheckout', { session: sid }, {}, H);
+  ok('2 credits added on return from Stripe', r.status === 200 && r.added === 2 && r.balance === 2, JSON.stringify(r));
+  r = await call('confirmCheckout', { session: sid }, {}, H);
+  ok('the same payment is never credited twice', r.status === 200 && r.alreadyCredited && (await C.balance(st, 'credit-co')).balance === 2, JSON.stringify(r));
+  // amount tampering: the session's amount doesn't match what we recorded
+  tamper = 1; r = await call('createCheckout', { qty: 5 }, {}, H); const sidBad = lastSession(); tamper = null;
+  r = await call('confirmCheckout', { session: sidBad }, {}, H);
+  ok('mismatched amount refused, nothing added', r.status === 400 && /amount/i.test(r.error) && (await C.balance(st, 'credit-co')).balance === 2, JSON.stringify(r));
+  // an unpaid session: pending, not credited
+  paid = false; await call('createCheckout', { qty: 5 }, {}, H); const sidUnpaid = lastSession(); paid = true;
+  r = await call('confirmCheckout', { session: sidUnpaid }, {}, H);
+  ok('unpaid session is pending, nothing added', r.status === 202 && r.pending && (await C.balance(st, 'credit-co')).balance === 2, JSON.stringify(r));
+  ok('0 credits refused', (await call('createCheckout', { qty: 0 }, {}, H)).status === 400);
+  ok('a Monthly company cannot buy credits', (await call('createCheckout', { qty: 1 }, {}, M)).status === 400);
 
   // ---- starting an entry
   r = await call('creditStart', {}, {}, H); const T1 = r.ticket;
@@ -110,7 +121,7 @@ const signin = async (org, email) => { const owner = { email: 'owner', name: 'o'
   r = await call('adminCredits', { org: 'credit-co', qty: 5, kind: 'bank' });
   ok('owner adds 5 credits for a bank transfer', r.status === 200 && (r.companies.find(c => c.id === 'credit-co') || {}).balance === 6, JSON.stringify(r));
   ok('the company itself cannot add credits', (await call('adminCredits', { org: 'credit-co', qty: 50 }, {}, H)).status === 403);
-  ok('owner sees only Per entry companies there', r.companies.length === 1 && r.square === true && r.squareEnv === 'sandbox');
+  ok('owner sees only Per entry companies there', r.companies.length === 1 && r.stripe === true && r.stripeMode === 'test');
 
   // ---- caps per entry
   const tk = `credits/credit-co/use/${T1}`, t = JSON.parse(mem.get(tk)); t.lines = C.LINE_CAP; mem.set(tk, JSON.stringify(t));
