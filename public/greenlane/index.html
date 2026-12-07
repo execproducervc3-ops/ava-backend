@@ -654,7 +654,7 @@ $('#tOut').onclick = async () => {
   if (n && !await ask(`${n} entr${n === 1 ? 'y was' : 'ies were'} saved while offline and ${n === 1 ? "hasn't" : "haven't"} synced yet. Signing out deletes ${n === 1 ? 'it' : 'them'} from this computer. Sign out anyway?`)) return;
   if (n) { await offSync(); }
   for (const k of ['lic', 'cache', 'queue', 'seen']) offLS.del(k);
-  try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
+  releaseOpen(); try { if (SESS) await api('signout', {}); } catch (e) {} setSess(''); PW = ''; sessionStorage.removeItem('glpw'); location.reload(); };
 $('#go').onclick = login; $('#pw').onkeydown = e => { if (e.key === 'Enter') login(); };
 if (PW || SESS) login();
 const BATCH_PLANS = ['owner', 'enterprise', 'enterprise-box', 'trial'];
@@ -664,8 +664,41 @@ function lockBatches() {
   for (const c of $('#batch').children) c.classList.toggle('hide', c.id !== 'batchLock');
   $('#tBat').innerHTML = 'Batches <span style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800;margin-left:3px">Enterprise</span>';
 }
-function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { if (!batchOk()) { lockBatches(); return; } drawBatch(); loadBatches(); } }
+function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } if (w !== 'new') releaseOpen(); $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { if (!batchOk()) { lockBatches(); return; } drawBatch(); loadBatches(); } }
 $('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list'); $('#tBat').onclick = () => show('batch');
+
+// ---- entry-open lock: hold an entry while it's open here, release on leaving. One place at a time per entry; a busy
+// entry can be taken over (the other place goes read-only). Fail-open so a lock hiccup never blocks real work, and a
+// short server-side timeout frees a tab that just closed or crashed.
+let OPID = null, OPEN_ID = null, hbT = null, LOST = false;
+async function acquireOpen(id, silent) {
+  if (!id) return true;
+  if (OPEN_ID === id && OPID) { LOST = false; return true; }   // already holding this one
+  releaseOpen();
+  const op = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try {
+    const r = await api('entryOpen', { entryId: id, opid: op });
+    if (r && r.busy) {
+      if (silent) return false;
+      const mine = r.by && WHO && r.by === WHO.email;
+      if (!await ask(`This entry is already open${r.by ? ' by ' + r.by : ''}${mine ? ' (another tab or device of yours)' : ''}.\n\nTake over here? The other place becomes read-only.`, 'Take over', 'Cancel')) return false;
+      await api('entryTakeover', { entryId: id, opid: op });
+    }
+  } catch (e) { /* fail open: better to let them work than to block on a lock error */ }
+  OPID = op; OPEN_ID = id; LOST = false; clearInterval(hbT);
+  hbT = setInterval(async () => { if (OPEN_ID !== id || !OPID) return; try { const r = await api('entryPing', { entryId: id, opid: OPID }); if (r && r.lost) lostLock(r.by); } catch (e) {} }, 40000);
+  return true;
+}
+function releaseOpen() {
+  clearInterval(hbT); hbT = null; LOST = false;
+  const id = OPEN_ID, op = OPID; OPEN_ID = null; OPID = null;
+  if (id && op) api('entryRelease', { entryId: id, opid: op }).catch(() => {});
+}
+function lostLock(by) {
+  if (LOST) return; LOST = true; clearInterval(hbT); hbT = null;
+  const b = $('#saveState'); if (b) b.innerHTML = `<span style="color:#b42318;font-weight:700">This entry was opened elsewhere${by ? ' by ' + esc2(by) : ''}. Changes here won't save — reopen it from Entries to continue.</span>`;
+}
+addEventListener('pagehide', () => { if (OPEN_ID && OPID) { try { fetch(`${API}?action=entryRelease`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: JSON.stringify({ entryId: OPEN_ID, opid: OPID }), keepalive: true }); } catch (e) {} } });
 
 // ---------- photos
 function shrink(file) {
@@ -779,7 +812,7 @@ $('#resetEntry').onclick = async () => {
   if (!S.draft && !S.photos.length && !S.id) { $('#readState').textContent = 'Nothing to reset yet.'; return; }
   if (!await ask(`Reset this entry?\n\nIts documents and everything read from them (invoice, lines, tariff codes, checks you confirmed) are cleared, in Green Lane too.${h ? `\nThe waybill ${h.bol_reference} stays in the batch and goes back to "Needs invoice".` : ''}\nThis can't be undone.`, 'Reset entry')) return;
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
-  const id = S.id, batch = S.batch;
+  const id = S.id, batch = S.batch; releaseOpen();
   try {
     // the saved entry goes; on a batch its waybill goes back to "Needs invoice" (the server does that with the delete)
     if (id) await api('deleteEntry', { id });
@@ -791,7 +824,7 @@ $('#resetEntry').onclick = async () => {
   $('#readState').textContent = h ? `Reset. Add ${h.consignee || 'the customer'}'s invoice, then Read documents.` : 'Reset. Add the documents, then Read documents.';
   batchBar(); if (h) drawBatch();
 };
-$('#reset').onclick = async () => { if (!await ask('Start a new entry? Unsaved changes are lost.')) return; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
+$('#reset').onclick = async () => { if (!await ask('Start a new entry? Unsaved changes are lost.')) return; releaseOpen(); clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
 
 // what was read, as an entry's draft (prefill: the waybill's manifest details, for an entry in a batch)
 const READ_NOISE = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
@@ -1443,8 +1476,8 @@ $('#dlSheet').onclick = () => {
 $('#copyQuote').onclick = async () => { const a = S.prep.assessment, inv = S.draft.invoice;
   const txt = `Customs estimate for invoice ${inv.number || ''} (${inv.seller.name || ''})\n` + a.items.map((it, i) => `${i + 1}. ${inv.lines[i].description}: EC$${it.assessment.total.toFixed(2)}`).join('\n') + (a.totalRelieved ? `\nRelieved under procedure ${S.draft.procedure.cpc} ${S.draft.procedure.add}${S.draft.procedure.ref ? ' (approval ' + S.draft.procedure.ref + ')' : ''}: EC$${a.totalRelieved.toFixed(2)}` : '') + `\nEstimated total: EC$${a.totalDue.toFixed(2)} (duty ${(a.totals.ICD || 0).toFixed(2)}, CSC ${(a.totals.CSC || 0).toFixed(2)}, VAT ${(a.totals.VAT || 0).toFixed(2)}).\nThis is an estimate; Customs' assessment is final.`;
   await navigator.clipboard.writeText(txt).catch(() => {}); $('#copyQuote').textContent = 'Copied'; setTimeout(() => $('#copyQuote').textContent = 'Copy quote for importer', 1500); };
-$('#save').onclick = async () => { try { const wasNew = !S.id; const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
-  const r = await api('save', { entry: { id: S.id, ticket: S.ticket || undefined, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; loadRates();
+$('#save').onclick = async () => { if (LOST) { $('#saveState').textContent = 'This entry is open elsewhere — reopen it from Entries to save.'; return; } try { const wasNew = !S.id; const bs = !S.prep || !S.prep.ready ? 'draft' : S.prep.stops ? 'stops' : 'ready', tot = S.prep && S.prep.assessment ? S.prep.assessment.totalDue : null;
+  const r = await api('save', { opid: OPID || undefined, entry: { id: S.id, ticket: S.ticket || undefined, draft: S.draft, totalDue: tot, status: 'draft', batch: S.batch || undefined, batchStatus: S.batch ? bs : undefined } }); S.id = r.id; if (wasNew) acquireOpen(r.id); loadRates();
   if (S.batch && B && B.id === S.batch.id) { const h = B.houses.find(x => x.key === S.batch.key); if (h) Object.assign(h, { entryId: r.id, status: custOpen() ? 'query' : bs, totalDue: tot, invoice: S.draft.invoice.number }); }
   const base = S.batch ? 'Saved in Green Lane (in the batch)' : 'Saved in Green Lane'; $('#saveState').textContent = base; fileToFolder();
   if (wasNew) S.docsFor = r.id;
@@ -1525,6 +1558,7 @@ $('#dlAll').onclick = async () => { if (S.draft && !S.prep) await doPrep(); cons
 
 // ---- opening files
 function openInEditor(o) {
+  if (o && o.id) acquireOpen(o.id, true);   // best-effort hold; if it's open elsewhere the server refuses the save with a clear message
   S = { id: o.id || null, photos: (o.documents || []).map(x => ({ ...x, url: (x.mediaType || '').startsWith('image/') ? `data:${x.mediaType};base64,${x.data}` : null })), draft: o.draft, uncertain: [], prep: null, manifestBols: [], batch: o.batch || undefined };
   S.readN = S.photos.length; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh();
   $('#openOut').innerHTML = (o.notes || []).map(([c, t]) => `<div class="msg ${c}">${esc2(t)}</div>`).join('') + (o.file ? `<p class="muted">Opened ${esc2(o.file)}${o.id ? '' : '. Save entry keeps it in Green Lane'}.</p>` : '');
@@ -1787,6 +1821,7 @@ async function loadList(keepPage) { if (!keepPage) { EL.page = 0; loadMem(); dra
     try { await api('deleteEntry', { id: row.id }); b.closest('tr').remove(); if (S.id === row.id) S.id = null; } catch (e) { alert(e.message); } });
   // Open: straight into the entry; Status: the after-lodging panel (status, lane, Customs changes)
   $('#rows').querySelectorAll('[data-open]').forEach(b => b.onclick = async () => { const e = await api('get', null, '&id=' + b.dataset.open); if (!e || !e.draft) return alert('Entry not found');
+    if (!await acquireOpen(e.id)) return;   // held open elsewhere and the broker chose not to take over
     S = { id: e.id, ticket: e.ticket || null, photos: [], draft: e.draft, uncertain: e.draft._uncertain || [], prep: null, manifestBols: [], batch: e.batch && e.batch.id ? e.batch : undefined, readN: 0 };
     if (S.batch && (!B || B.id !== S.batch.id)) { const bb = await api('batchGet', null, '&id=' + S.batch.id).catch(() => null); if (bb && !bb.error) B = bb; }
     drawThumbs(); show('new'); batchBar(); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh(); $('#readState').textContent = ''; $('#openOut').innerHTML = ''; window.scrollTo(0, 0); loadDocs(e.id); });
@@ -1800,7 +1835,7 @@ $('#eNext').onclick = () => { EL.page++; loadList(true); };
 $('#aSave').onclick = async () => { const body = { id: CUR.id, status: $('#aStatus').value, lane: $('#aLane').value || null };
   if ($('#cLine').value && $('#cCode').value) body.change = { i: Number($('#cLine').value) - 1, code: $('#cCode').value.replace(/\D/g, ''), note: $('#cNote').value };
   try { await api('lane', body); $('#aMsg').textContent = body.change ? 'Saved. Customs decision remembered for next time.' : 'Saved'; $('#cLine').value = $('#cCode').value = $('#cNote').value = ''; loadList(); } catch (e) { $('#aMsg').textContent = e.message; } };
-$('#aOpen').onclick = () => { S = { id: CUR.id, ticket: CUR.ticket || null, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); loadDocs(CUR.id); };
+$('#aOpen').onclick = async () => { if (CUR.id && !await acquireOpen(CUR.id)) return; S = { id: CUR.id, ticket: CUR.ticket || null, photos: [], draft: CUR.draft, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); loadDocs(CUR.id); };
 
 // ---------- batches: one manifest, one entry per house waybill
 let B = null, BPHOTOS = [];
@@ -2208,6 +2243,7 @@ function applyPrefill(d, pf) {
 async function startHouse(h) {
   if (!B.id) await saveBatchQuiet();
   if (!(await claimHouse(h))) return;   // take the live lock first; stops if another broker holds it
+  if (h.entryId && !await acquireOpen(h.entryId)) { show('batch'); return; }   // its entry is open elsewhere and the broker chose not to take over
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
   S = { id: h.entryId || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, prefill: houseDraft(h) };
   drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = '';

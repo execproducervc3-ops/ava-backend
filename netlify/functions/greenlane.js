@@ -50,6 +50,33 @@ async function withClaims(st, org, b) {
   for (const h of b.houses) { const c = m.get(String(h.key)); if (c) h.claim = c; else delete h.claim; }
   return b;
 }
+// Entry-open lock: an entry can only be open for work in one place at a time (any tab, device or broker). Keyed by a
+// per-open id, so even two tabs of the same account collide. A short TTL + heartbeat frees it when a tab closes or
+// crashes; a busy entry can be taken over. Lives in its own key (works for every plan, batch or not), server-decided.
+const OPEN_TTL = 2 * 60 * 1000;   // goes stale 2 min after the last heartbeat
+const EKEY = (org, id) => `entrylock/${String(org || '_')}/${String(id).replace(/[^a-z0-9]/gi, '')}`;
+const openActive = l => !!l && Date.now() - Date.parse(l.at) < OPEN_TTL;
+async function entryAcquire(st, org, id, opid, email, steal) {   // win if free, stale, mine, or taking over; else report who holds it
+  const k = EKEY(org, id);
+  for (let i = 0; i < 6; i++) {
+    const { data, etag } = await st.getMeta(k);
+    if (!steal && openActive(data) && data.opid !== opid) return { busy: true, by: data.by, at: data.at };
+    const r = await st.setIf(k, { opid, by: email, at: new Date().toISOString() }, etag ? { etag } : {});
+    if (r && r.modified) return { ok: true };
+  }
+  const { data } = await st.getMeta(k);
+  return (!steal && openActive(data) && data.opid !== opid) ? { busy: true, by: data.by, at: data.at } : { ok: true };
+}
+async function entryRefresh(st, org, id, opid, email) {   // heartbeat: keep my lock fresh, or learn I was taken over
+  const k = EKEY(org, id), { data, etag } = await st.getMeta(k);
+  if (openActive(data) && data.opid !== opid) return { lost: true, by: data.by };
+  const r = await st.setIf(k, { opid, by: email, at: new Date().toISOString() }, etag ? { etag } : {});
+  return (r && r.modified) ? { ok: true } : { lost: true };
+}
+async function entryLetGo(st, org, id, opid) {   // release only my own lock (or an already-stale one)
+  const { data } = await st.getMeta(EKEY(org, id));
+  if (data && (data.opid === opid || !openActive(data))) await st.del(EKEY(org, id)).catch(() => {});
+}
 async function saveEntry(os, st, who, e) {
   // Degroupage: one house waybill gets one entry. If this is a brand-new entry (no id from the page) for a batch
   // waybill that already has one — a second tab, or a double-submit, got there first — adopt that entry instead of
@@ -416,7 +443,13 @@ async function handle(event) {
       if (words.length && res.length < 4 && q.ai !== '0' && (!C.isPayg(who) || await C.ticketOf(st, who, q.t))) { try { headings = await gl.searchHeadings(s); } catch (e) {} }
       return out(200, { lines: res, headings });
     }
-    if (action === 'save') { const e = await saveEntry(os, st, who, body.entry || {}); return out(200, { ok: true, id: e.id }); }
+    if (action === 'save') {
+      // the editor sends its open-id with a save; if the entry's open-lock has since moved to another place (a takeover),
+      // refuse so the two can't clobber each other. Saves without an open-id (batch-grid edits) are left to the claim lock.
+      const e0 = body.entry || {}, reqOp = String((body || {}).opid || '');
+      if (e0.id && reqOp) { const id0 = String(e0.id).replace(/[^a-z0-9]/gi, ''); const { data } = await st.getMeta(EKEY(who.org, id0)); if (openActive(data) && data.opid !== reqOp) return out(409, { error: `This entry is open elsewhere${data.by ? ' by ' + data.by : ''}; reopen it from Entries to make changes.`, busy: true, by: data.by }); }
+      const e = await saveEntry(os, st, who, body.entry || {}); return out(200, { ok: true, id: e.id });
+    }
     // Offline mode: the licence (renewed each time they're online), and syncing what was done offline
     if (action === 'offline') return out(200, await A.offlineLicence(st, who));
     // The browser engine for offline mode: only for companies that have offline use (Enterprise, and Green Lane's own admin)
@@ -440,6 +473,14 @@ async function handle(event) {
     // Entries: newest first, 50 at a time; q searches importer, supplier, invoice, waybill, batch, status and date
     if (action === 'list') return out(200, await os.listEntries(q));
     if (action === 'get') return out(200, (await os.get('entries/' + q.id)) || { error: 'not found' });
+    // entry-open lock: only one live place may have an entry open for work at a time
+    if (['entryOpen', 'entryTakeover', 'entryPing', 'entryRelease'].includes(action)) {
+      const id = String((body || {}).entryId || '').replace(/[^a-z0-9]/gi, ''), opid = String((body || {}).opid || '');
+      if (!id || !opid) return out(400, { error: 'bad request' });
+      if (action === 'entryRelease') { await entryLetGo(st, who.org, id, opid); return out(200, { ok: true }); }
+      if (action === 'entryPing') return out(200, await entryRefresh(st, who.org, id, opid, who.email));
+      return out(200, await entryAcquire(st, who.org, id, opid, who.email, action === 'entryTakeover'));
+    }
     // an entry's documents, kept online with it (this company's own store only)
     if (['docList', 'docGet', 'docPut', 'docDel'].includes(action)) {
       const r = action === 'docList' ? await D.list(os, q.entry) : action === 'docGet' ? await D.get(os, q.entry, q.hash)
@@ -491,6 +532,7 @@ async function handle(event) {
       if (e.batch && e.batch.id) { const bt = await os.get('batches/' + e.batch.id); const h = bt && (bt.houses || []).find(x => x.entryId === id);
         if (h) { delete h.entryId; delete h.totalDue; delete h.invoice; delete h.lane; delete h.ne; h.status = 'waiting'; bt.updated = new Date().toISOString(); await os.set('batches/' + bt.id, bt); } }
       await os.del('entries/' + id); if (e._ix) await os.del(e._ix).catch(() => {});
+      await st.del(EKEY(who.org, id)).catch(() => {});   // drop any open-lock for it
       await D.delAll(os, id).catch(() => {});   // its documents go with it
       await A.log(st, who, 'delete', { entry: id, invoice: (((e.draft || {}).invoice) || {}).number || null });
       return out(200, { ok: true });
