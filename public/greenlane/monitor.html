@@ -97,9 +97,12 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
 <section class="card">
   <div class="row"><h2 style="margin:0">People</h2><span style="flex:1"></span><select id="uFilter"></select></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
-  <div class="row" style="margin-top:12px">
-    <select id="uOrg"></select><input id="uName" placeholder="Full name"><input id="uEmail" type="email" placeholder="Email" style="min-width:220px">
-    <select id="uRole"><option value="broker">Broker</option><option value="admin">Company admin</option></select><button class="btn" id="uAdd">Add person</button>
+  <div class="row" style="margin-top:12px;align-items:flex-end">
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Company<select id="uOrg"></select></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Full name<input id="uName" placeholder="e.g. Anwar Bullock" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Email (they sign in with this)<input id="uEmail" type="email" placeholder="e.g. anwar@company.com" autocomplete="off" style="min-width:220px"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Role<select id="uRole"><option value="broker">Broker</option><option value="admin">Company admin</option></select></label>
+    <button class="btn" id="uAdd">Add person</button>
   </div>
   <div id="temp" class="note hide"></div>
 </section>
