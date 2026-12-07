@@ -55,6 +55,13 @@ function fakeFetch(makePaid = true, amountOverride) {
   await C.creditSession(st, SESS[sid]);
   ok('webhook path is idempotent too', (await C.balance(st, who.org)).balance === before, 'balance moved');
 
+  // 4b. the real race: the on-return path and the webhook fire at the same instant for one payment
+  const coRace = await C.checkout(st, who, { qty: 7, origin: 'https://askvincy.com' }, fakeFetch());
+  const sidRace = Object.keys(SESS).pop();
+  const beforeRace = (await C.balance(st, who.org)).balance;
+  await Promise.all([C.creditSession(st, SESS[sidRace]), C.creditSession(st, SESS[sidRace]), C.confirmCheckout(st, who, sidRace, fakeFetch())]);
+  ok('concurrent credit of one payment adds it exactly once', (await C.balance(st, who.org)).balance === beforeRace + 7, `before ${beforeRace} after ${(await C.balance(st, who.org)).balance}`);
+
   // 5. a session paid but credited fresh via webhook (broker never returned) still credits once
   const co2 = await C.checkout(st, who, { qty: 5, origin: 'https://askvincy.com' }, fakeFetch());
   const sid2 = Object.keys(SESS).pop();

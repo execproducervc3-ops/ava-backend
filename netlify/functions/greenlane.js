@@ -36,8 +36,11 @@ async function saveEntry(os, st, who, e) {
     const b = await os.get('batches/' + e.batch.id);
     const h = b && (b.houses || []).find(x => x.key === e.batch.key);
     if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting', 'query', 'amended', 'relodged'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
-      // keep this broker's live claim fresh while they work; a finished waybill frees up for the team
-      if (['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)) delete h.claim; else h.claim = { by: who.email, at: e.updated };
+      // keep this broker's live claim fresh while they work; a finished waybill frees up for the team.
+      // don't seize a waybill another broker is actively holding — only refresh your own (or an unheld / stale) claim.
+      const held = h.claim && h.claim.by !== who.email && (Date.now() - Date.parse(h.claim.at) < CLAIM_TTL);
+      if (['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)) { if (!held) delete h.claim; }
+      else if (!held) h.claim = { by: who.email, at: e.updated };
       b.updated = e.updated; await os.set('batches/' + b.id, b); }
   }
   return e;

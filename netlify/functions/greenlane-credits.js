@@ -43,9 +43,15 @@ async function stripeApi(sp, path, { method = 'GET', body, idem } = {}, fetchImp
 }
 
 async function balance(st, org) {
-  org = safe(org); let added = 0, used = 0;
-  for (const k of await st.list(`credits/${org}/add/`)) added += Number(k.split('/').pop().split('~')[1]) || 0;
-  used = (await st.list(`credits/${org}/use/`)).length;
+  org = safe(org); let added = 0; const seenCard = new Set();
+  for (const k of await st.list(`credits/${org}/add/`)) {
+    const [, qty, kind, ref] = k.split('/').pop().split('~');
+    // a card payment is counted once per payment ref: the on-return path and the webhook can both write a line
+    // for the same payment (the ref-guard in add() is check-then-set, so a race can slip a duplicate through)
+    if (kind === 'card' && ref) { if (seenCard.has(ref)) continue; seenCard.add(ref); }
+    added += Number(qty) || 0;
+  }
+  const used = (await st.list(`credits/${org}/use/`)).length;
   return { added, used, balance: added - used };
 }
 
