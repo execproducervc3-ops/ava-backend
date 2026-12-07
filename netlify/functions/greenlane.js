@@ -33,8 +33,9 @@ async function claimTake(st, org, bid, key, email) {
     if (r && r.modified) return { ok: true, claim: { by: email, at } };
     // someone wrote between our read and our write — look again
   }
+  // contention never let us write: only call it ours if the record actually says so
   const { data } = await st.getMeta(ck);
-  return (claimActive(data) && data.by !== email) ? { taken: true, by: data.by, at: data.at } : { ok: true, claim: data || null };
+  return (claimActive(data) && data.by === email) ? { ok: true, claim: data } : { taken: true, by: (data && data.by) || 'another broker', at: data && data.at };
 }
 // Free the lock when the broker finishes or steps away (only our own, or an already-stale one — never another's live claim).
 async function claimFree(st, org, bid, key, email) {
@@ -53,10 +54,13 @@ async function withClaims(st, org, b) {
 // Entry-open lock: an entry can only be open for work in one place at a time (any tab, device or broker). Keyed by a
 // per-open id, so even two tabs of the same account collide. A short TTL + heartbeat frees it when a tab closes or
 // crashes; a busy entry can be taken over. Lives in its own key (works for every plan, batch or not), server-decided.
+// Releasing leaves a tombstone (released:true) instead of deleting, so whoever held the entry BEFORE a takeover can
+// still tell that someone else had it since — their heartbeat says "lost" and their save is refused, rather than
+// silently re-taking the entry and writing over the taker's work. Anyone may open a released entry fresh.
 const OPEN_TTL = 2 * 60 * 1000;   // goes stale 2 min after the last heartbeat
 const EKEY = (org, id) => `entrylock/${String(org || '_')}/${String(id).replace(/[^a-z0-9]/gi, '')}`;
-const openActive = l => !!l && Date.now() - Date.parse(l.at) < OPEN_TTL;
-async function entryAcquire(st, org, id, opid, email, steal) {   // win if free, stale, mine, or taking over; else report who holds it
+const openActive = l => !!l && !l.released && Date.now() - Date.parse(l.at) < OPEN_TTL;   // someone has it open right now
+async function entryAcquire(st, org, id, opid, email, steal) {   // win if free, released, stale, mine, or taking over; else report who holds it
   const k = EKEY(org, id);
   for (let i = 0; i < 6; i++) {
     const { data, etag } = await st.getMeta(k);
@@ -64,18 +68,19 @@ async function entryAcquire(st, org, id, opid, email, steal) {   // win if free,
     const r = await st.setIf(k, { opid, by: email, at: new Date().toISOString() }, etag ? { etag } : {});
     if (r && r.modified) return { ok: true };
   }
-  const { data } = await st.getMeta(k);
-  return (!steal && openActive(data) && data.opid !== opid) ? { busy: true, by: data.by, at: data.at } : { ok: true };
+  const { data } = await st.getMeta(k);   // contention never let us write: only call it ours if the record says so
+  return (data && data.opid === opid && !data.released) ? { ok: true } : { busy: true, by: (data && data.by) || null, at: data && data.at };
 }
-async function entryRefresh(st, org, id, opid, email) {   // heartbeat: keep my lock fresh, or learn I was taken over
+async function entryRefresh(st, org, id, opid, email) {   // heartbeat: keep my lock fresh, or learn someone else has had it
   const k = EKEY(org, id), { data, etag } = await st.getMeta(k);
-  if (openActive(data) && data.opid !== opid) return { lost: true, by: data.by };
+  if (data && (data.opid !== opid || data.released)) return { lost: true, by: data.released ? null : data.by };   // taken over (even if since released)
+  // mine (possibly stale after a sleep, untouched since) — or never written because the open failed: (re)write it
   const r = await st.setIf(k, { opid, by: email, at: new Date().toISOString() }, etag ? { etag } : {});
   return (r && r.modified) ? { ok: true } : { lost: true };
 }
-async function entryLetGo(st, org, id, opid) {   // release only my own lock (or an already-stale one)
-  const { data } = await st.getMeta(EKEY(org, id));
-  if (data && (data.opid === opid || !openActive(data))) await st.del(EKEY(org, id)).catch(() => {});
+async function entryLetGo(st, org, id, opid) {   // release only my own lock, leaving a tombstone
+  const k = EKEY(org, id), { data, etag } = await st.getMeta(k);
+  if (data && data.opid === opid && !data.released) await st.setIf(k, { ...data, released: true, at: new Date().toISOString() }, etag ? { etag } : {}).catch(() => {});
 }
 async function saveEntry(os, st, who, e) {
   // Degroupage: one house waybill gets one entry. If this is a brand-new entry (no id from the page) for a batch
@@ -447,8 +452,22 @@ async function handle(event) {
       // the editor sends its open-id with a save; if the entry's open-lock has since moved to another place (a takeover),
       // refuse so the two can't clobber each other. Saves without an open-id (batch-grid edits) are left to the claim lock.
       const e0 = body.entry || {}, reqOp = String((body || {}).opid || '');
-      if (e0.id && reqOp) { const id0 = String(e0.id).replace(/[^a-z0-9]/gi, ''); const { data } = await st.getMeta(EKEY(who.org, id0)); if (openActive(data) && data.opid !== reqOp) return out(409, { error: `This entry is open elsewhere${data.by ? ' by ' + data.by : ''}; reopen it from Entries to make changes.`, busy: true, by: data.by }); }
-      const e = await saveEntry(os, st, who, body.entry || {}); return out(200, { ok: true, id: e.id });
+      // work out which entry this save will really write: a fresh save for a waybill that already has its entry
+      // adopts that entry (degroupage) — so the open-lock check must look at THAT entry, not at "new"
+      let id0 = e0.id ? String(e0.id).replace(/[^a-z0-9]/gi, '') : '', adopted = false;
+      if (!id0 && e0.batch && e0.batch.id && e0.batch.key && e0.kind !== 'noentry') {
+        const b0 = await os.get('batches/' + String(e0.batch.id).replace(/[^a-z0-9]/gi, ''));
+        const h0 = b0 && (b0.houses || []).find(x => String(x.key) === String(e0.batch.key) && x.entryId);
+        if (h0) { id0 = String(h0.entryId).replace(/[^a-z0-9]/gi, ''); adopted = true; }
+      }
+      if (id0 && (reqOp || adopted)) {
+        let lk = null; try { lk = (await st.getMeta(EKEY(who.org, id0))).data; } catch (err) { lk = null; }   // a lock-store hiccup never blocks a save
+        // editor save: refuse if anyone else has had the entry since this editor opened it (open, idle, or released);
+        // adopting save: refuse only if someone has it open right now
+        const foreign = adopted ? (openActive(lk) && lk.opid !== reqOp) : (lk && lk.opid !== reqOp);
+        if (foreign) return out(409, { error: `This entry was opened elsewhere${lk.by ? ' by ' + lk.by : ''}; reopen it from Entries to make changes.`, busy: true, by: lk.by || null });
+      }
+      const e = await saveEntry(os, st, who, adopted ? { ...e0, id: id0 } : e0); return out(200, { ok: true, id: e.id });
     }
     // Offline mode: the licence (renewed each time they're online), and syncing what was done offline
     if (action === 'offline') return out(200, await A.offlineLicence(st, who));

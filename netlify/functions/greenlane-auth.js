@@ -167,10 +167,36 @@ async function signIn(st, email, password) {
   if (f.n) await st.del(failKey);
   // one live session per account: each sign-in stamps a new session id, so the previous token stops working on its
   // next request (newest wins). Someone needing two people signed in at once uses separate accounts (enterprise).
-  u.sid = crypto.randomBytes(9).toString('base64url');
-  u.lastLogin = new Date().toISOString(); await st.set('auth/user/' + email, u);
-  const token = makeToken(u);
-  return { token, user: { email, name: u.name, org: u.org, role: u.role, mustChange: !!u.mustChange } };
+  // Written compare-and-set: if the person was switched off, reset or changed while the password was being checked,
+  // the sign-in is refused rather than writing the old record back over the admin's change.
+  const saved = await updateRec(st, 'auth/user/' + email, cur => {
+    if (cur.active === false || cur.hash !== u.hash || (cur.tokenVersion || 0) !== (u.tokenVersion || 0)) return false;
+    cur.sid = crypto.randomBytes(9).toString('base64url'); cur.lastLogin = new Date().toISOString(); return cur;
+  });
+  if (!saved) return { error: 'Your account changed while you were signing in — please sign in again.' };
+  const token = makeToken(saved);
+  return { token, user: { email, name: saved.name, org: saved.org, role: saved.role, mustChange: !!saved.mustChange } };
+}
+
+// Read → change → write a stored record without losing someone else's write that lands in between (the user record
+// is touched by sign-ins, password changes and admin edits, with a slow bcrypt step in the middle). Retries on
+// conflict; the change function sees the fresh record each time and may return false to abandon.
+async function updateRec(st, key, change) {
+  if (typeof st.getMeta !== 'function') {   // a minimal store (no compare-and-set): plain read → write
+    const data = await st.get(key); if (!data) return null;
+    const next = change({ ...data }); if (next === false) return false;
+    await st.set(key, next); return next;
+  }
+  for (let i = 0; i < 6; i++) {
+    const { data, etag } = await st.getMeta(key);
+    if (!data) return null;
+    const next = change({ ...data });
+    if (next === false) return false;
+    if (!etag) { await st.set(key, next); return next; }   // a store without etags (plain test double)
+    const r = await st.setIf(key, next, { etag });
+    if (r && r.modified) return next;
+  }
+  throw new Error('That record is busy — try again');
 }
 
 async function signOut() { /* tokens are dropped by the browser; switching a person off or resetting their password ends all their sessions */ }
@@ -180,8 +206,12 @@ async function changePassword(st, who, oldPw, newPw) {
   if (String(newPw || '').length < 10) return { error: 'Use at least 10 characters' };
   const u = await st.get('auth/user/' + who.email);
   if (!u || !bcrypt.compareSync(String(oldPw || ''), u.hash)) return { error: 'Current password is wrong' };
-  u.hash = bcrypt.hashSync(String(newPw), 10); u.mustChange = false; u.pwChanged = new Date().toISOString();
-  await st.set('auth/user/' + who.email, u);
+  const hash = bcrypt.hashSync(String(newPw), 10);
+  const saved = await updateRec(st, 'auth/user/' + who.email, cur => {
+    if (cur.hash !== u.hash) return false;   // the password changed (or was reset) meanwhile — don't overwrite it
+    cur.hash = hash; cur.mustChange = false; cur.pwChanged = new Date().toISOString(); return cur;
+  });
+  if (!saved) return { error: 'Your password was changed elsewhere just now — sign in again and retry.' };
   return { ok: true };
 }
 
@@ -276,11 +306,16 @@ async function updateUser(st, who, { email, active, role, resetPassword }) {
   if (!canManage(who, u.org)) return { error: 'Not allowed' };
   if (who.email === email && active === false) return { error: 'You can\'t switch off your own account' };
   const out = { ok: true };
-  if (active !== undefined) u.active = !!active;
-  if (role && ROLES.includes(role)) u.role = role;
-  if (resetPassword) { const pw = tempPassword(); u.hash = bcrypt.hashSync(pw, 10); u.mustChange = true; out.tempPassword = pw; }
-  if (active === false || resetPassword) u.tokenVersion = (u.tokenVersion || 0) + 1;   // ends their sessions
-  await st.set('auth/user/' + email, u);
+  let hash = null; if (resetPassword) { out.tempPassword = tempPassword(); hash = bcrypt.hashSync(out.tempPassword, 10); }
+  // applied compare-and-set to the fresh record, so a sign-in landing meanwhile keeps its session id
+  const saved = await updateRec(st, 'auth/user/' + email, cur => {
+    if (active !== undefined) cur.active = !!active;
+    if (role && ROLES.includes(role)) cur.role = role;
+    if (hash) { cur.hash = hash; cur.mustChange = true; }
+    if (active === false || resetPassword) cur.tokenVersion = (cur.tokenVersion || 0) + 1;   // ends their sessions
+    return cur;
+  });
+  if (!saved) return { error: 'No such user' };
   return out;
 }
 

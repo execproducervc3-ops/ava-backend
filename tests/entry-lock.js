@@ -98,6 +98,22 @@ const lockKey = (id) => `entrylock/acme/${id}`;
   await call('entryRelease', { entryId: se.id, opid: 'hold-1' }, {}, H);
   ok('save with no lock held is allowed', (await call('save', { entry: { id: se.id, draft: { invoice: { number: 'INV-S4', lines: [] } } } }, {}, H)).ok === true);
 
+  // ---- audit: a taker that RELEASES must not let the old tab silently re-take the entry and overwrite the taker's work
+  const tr = await call('save', { entry: { draft: { invoice: { number: 'INV-T', lines: [] } } } }, {}, H);
+  await call('entryOpen', { entryId: tr.id, opid: 'old-tab' }, {}, H);
+  await call('entryTakeover', { entryId: tr.id, opid: 'taker' }, {}, H2);
+  await call('save', { opid: 'taker', entry: { id: tr.id, draft: { invoice: { number: 'INV-TAKER', lines: [] } } } }, {}, H2);
+  await call('entryRelease', { entryId: tr.id, opid: 'taker' }, {}, H2);   // taker finishes and leaves (between the old tab's heartbeats)
+  ok('old tab learns it lost the entry even after the taker released', (await call('entryPing', { entryId: tr.id, opid: 'old-tab' }, {}, H)).lost === true);
+  const stale = await call('save', { opid: 'old-tab', entry: { id: tr.id, draft: { invoice: { number: 'INV-OLD', lines: [] } } } }, {}, H);
+  ok('old tab cannot overwrite the taker\'s saved work', stale.status === 409, JSON.stringify(stale));
+  const kept = await call('get', null, { id: tr.id }, H);
+  ok('the taker\'s version is what\'s kept', kept.draft && kept.draft.invoice.number === 'INV-TAKER', JSON.stringify(kept.draft && kept.draft.invoice));
+  ok('a released entry can still be opened fresh by anyone', (await call('entryOpen', { entryId: tr.id, opid: 'fresh' }, {}, H)).ok === true);
+
+  // ---- audit: a lost/erroring heartbeat must not falsely report "lost" when the lock was simply never written (fail-open open)
+  ok('ping on a never-written lock re-takes it instead of saying lost', (await call('entryPing', { entryId: 'never-opened', opid: 'p1' }, {}, H)).ok === true);
+
   // ---- bad requests
   ok('missing opid is rejected', (await call('entryOpen', { entryId: E }, {}, H)).status === 400);
 

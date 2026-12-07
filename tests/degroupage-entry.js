@@ -5,13 +5,21 @@
 process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY ||= 'x'; process.env.GL_SESSION_SECRET ||= 'degroupage-entry-test';
 let pass = 0, fail = 0;
 const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
-const mem = new Map();
+const mem = new Map(), etags = new Map();
+let hook = null;   // test hook: runs once just before the next write to a given key (to inject a racing write)
 const fakeStore = () => ({
   get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null,
-  setJSON: async (k, v) => mem.set(k, JSON.stringify(v)),
-  delete: async k => mem.delete(k),
+  getWithMetadata: async k => mem.has(k) ? { data: JSON.parse(mem.get(k)), etag: etags.get(k) || 'e0' } : null,
+  setJSON: async (k, v, opt) => {
+    if (hook && hook.key === k) { const f = hook.fn; hook = null; await f(); }
+    if (opt && opt.onlyIfNew && mem.has(k)) return { modified: false };
+    if (opt && opt.onlyIfMatch && (etags.get(k) || 'e0') !== opt.onlyIfMatch) return { modified: false };
+    mem.set(k, JSON.stringify(v)); etags.set(k, 'e' + ((parseInt((etags.get(k) || 'e0').slice(1), 10)) + 1)); return { modified: true };
+  },
+  delete: async k => { mem.delete(k); etags.delete(k); },
   list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }),
 });
+const rawSet = (k, v) => { mem.set(k, JSON.stringify(v)); etags.set(k, 'e' + ((parseInt((etags.get(k) || 'e0').slice(1), 10)) + 1)); };
 const bp = require.resolve('@netlify/blobs'); require.cache[bp] = { id: bp, filename: bp, loaded: true, exports: { getStore: fakeStore, connectLambda: () => {} } };
 const gl = require('../netlify/functions/greenlane-core.js'); gl.authed = async e => (e.headers || {})['x-gl-pass'] === 'owner-test';
 const A = require('../netlify/functions/greenlane-auth.js');
@@ -60,6 +68,16 @@ const draft = n => ({ invoice: { number: n, lines: [{ description: 'x', hs: '100
   ok('deleting clears the house', !(await houseEntry('H1')));
   const r5 = await call('save', { entry: { draft: draft('INV-A-new'), batch: { id: bid, key: 'H1' } } }, {}, H);
   ok('after delete a fresh entry is created (not the dead id)', r5.id && r5.id !== r1.id, JSON.stringify(r5));
+
+  // ---- audit: a second tab "creating" the house's entry must not overwrite it while another tab has it OPEN for work
+  await call('entryOpen', { entryId: r5.id, opid: 'tab-1' }, {}, H);
+  await call('save', { opid: 'tab-1', entry: { id: r5.id, draft: draft('INV-TAB1-WORK'), batch: { id: bid, key: 'H1' } } }, {}, H);
+  const tab2 = await call('save', { opid: 'tab-2', entry: { draft: draft('INV-TAB2-NEW'), batch: { id: bid, key: 'H1' } } }, {}, H);
+  ok('a fresh save that would adopt an entry open elsewhere is refused', tab2.status === 409 && tab2.busy, JSON.stringify(tab2));
+  ok('the open entry keeps tab 1\'s work', (await call('get', null, { id: r5.id }, H)).draft.invoice.number === 'INV-TAB1-WORK');
+  await call('entryRelease', { entryId: r5.id, opid: 'tab-1' }, {}, H);
+  const tab2b = await call('save', { opid: 'tab-2', entry: { draft: draft('INV-TAB2-AFTER'), batch: { id: bid, key: 'H1' } } }, {}, H);
+  ok('once nobody has it open, the fresh save adopts it as before', tab2b.ok && tab2b.id === r5.id, JSON.stringify(tab2b));
 
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL crashed', e.stack); process.exit(1); });

@@ -679,7 +679,9 @@ async function acquireOpen(id, silent) {
   try {
     const r = await api('entryOpen', { entryId: id, opid: op });
     if (r && r.busy) {
-      if (silent) return false;
+      // silent (reopened from a file): don't prompt, but keep this open-id so any save here is refused by the server
+      // instead of writing over the place that has it open — and say so now rather than at save time
+      if (silent) { OPID = op; OPEN_ID = id; lostLock(r.by); return false; }
       const mine = r.by && WHO && r.by === WHO.email;
       if (!await ask(`This entry is already open${r.by ? ' by ' + r.by : ''}${mine ? ' (another tab or device of yours)' : ''}.\n\nTake over here? The other place becomes read-only.`, 'Take over', 'Cancel')) return false;
       await api('entryTakeover', { entryId: id, opid: op });
@@ -1558,7 +1560,7 @@ $('#dlAll').onclick = async () => { if (S.draft && !S.prep) await doPrep(); cons
 
 // ---- opening files
 function openInEditor(o) {
-  if (o && o.id) acquireOpen(o.id, true);   // best-effort hold; if it's open elsewhere the server refuses the save with a clear message
+  if (o && o.id) acquireOpen(o.id, true);   // best-effort hold; if it's open elsewhere this copy is marked read-only and the server refuses its saves
   S = { id: o.id || null, photos: (o.documents || []).map(x => ({ ...x, url: (x.mediaType || '').startsWith('image/') ? `data:${x.mediaType};base64,${x.data}` : null })), draft: o.draft, uncertain: [], prep: null, manifestBols: [], batch: o.batch || undefined };
   S.readN = S.photos.length; drawThumbs(); show('new'); renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if ((S.draft.items || []).length) renderCls(); refresh();
   $('#openOut').innerHTML = (o.notes || []).map(([c, t]) => `<div class="msg ${c}">${esc2(t)}</div>`).join('') + (o.file ? `<p class="muted">Opened ${esc2(o.file)}${o.id ? '' : '. Save entry keeps it in Green Lane'}.</p>` : '');

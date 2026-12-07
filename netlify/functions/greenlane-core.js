@@ -104,8 +104,12 @@ function store(getStore) {
     // Atomic conditional writes (for the shared-batch live lock). getMeta hands back the value + its etag;
     // setIf writes only if the key is still untouched since then (onlyIfMatch) or still absent (onlyIfNew),
     // returning { modified } so the caller knows whether it won the race. Airtight even on simultaneous clicks.
-    getMeta: async k => { const r = await run(st => st.getWithMetadata(k, { type: 'json' })).catch(() => null); return r ? { data: r.data, etag: r.etag } : { data: null, etag: null }; },
-    setIf: (k, v, opt) => run(st => st.setJSON(k, v, (opt && opt.etag) ? { onlyIfMatch: opt.etag } : { onlyIfNew: true })),
+    // A real store error propagates (callers must not mistake an outage for "nobody holds this"). A store without etags
+    // (a plain test double) reads normally with etag null, and callers fall back to a plain write.
+    getMeta: async k => { const r = await run(st => typeof st.getWithMetadata === 'function' ? st.getWithMetadata(k, { type: 'json' }) : st.get(k, { type: 'json' }).then(d => (d == null ? null : { data: d, etag: null }))); return r ? { data: r.data, etag: r.etag || null } : { data: null, etag: null }; },
+    setIf: (k, v, opt) => run(st => typeof st.getWithMetadata === 'function'
+      ? st.setJSON(k, v, (opt && opt.etag) ? { onlyIfMatch: opt.etag } : { onlyIfNew: true })
+      : st.setJSON(k, v).then(() => ({ modified: true }))),   // a store without etags can't compare-and-set: plain write
   };
 }
 const memKey = (desc) => 'memory/' + String(desc || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 12).join('-').slice(0, 120);
