@@ -101,6 +101,11 @@ function store(getStore) {
     set: (k, v) => run(st => st.setJSON(k, v)),
     del: k => run(st => st.delete(k)),
     list: async p => (await run(st => st.list({ prefix: p }))).blobs.map(b => b.key),
+    // Atomic conditional writes (for the shared-batch live lock). getMeta hands back the value + its etag;
+    // setIf writes only if the key is still untouched since then (onlyIfMatch) or still absent (onlyIfNew),
+    // returning { modified } so the caller knows whether it won the race. Airtight even on simultaneous clicks.
+    getMeta: async k => { const r = await run(st => st.getWithMetadata(k, { type: 'json' })).catch(() => null); return r ? { data: r.data, etag: r.etag } : { data: null, etag: null }; },
+    setIf: (k, v, opt) => run(st => st.setJSON(k, v, (opt && opt.etag) ? { onlyIfMatch: opt.etag } : { onlyIfNew: true })),
   };
 }
 const memKey = (desc) => 'memory/' + String(desc || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length > 1).slice(0, 12).join('-').slice(0, 120);

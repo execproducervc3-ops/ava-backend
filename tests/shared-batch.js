@@ -6,7 +6,18 @@ process.env.SUPABASE_URL ||= 'http://x'; process.env.SUPABASE_SERVICE_ROLE_KEY |
 let pass = 0, fail = 0;
 const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
 const mem = new Map();
-const fakeStore = () => ({ get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null, setJSON: async (k, v) => mem.set(k, JSON.stringify(v)), delete: async k => mem.delete(k), list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) });
+const etags = new Map();   // emulate Netlify Blobs etags for the conditional-write (compare-and-set) path
+const fakeStore = () => ({
+  get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null,
+  getWithMetadata: async k => mem.has(k) ? { data: JSON.parse(mem.get(k)), etag: etags.get(k) || 'e0' } : null,
+  setJSON: async (k, v, opt) => {
+    if (opt && opt.onlyIfNew && mem.has(k)) return { modified: false };
+    if (opt && opt.onlyIfMatch && (etags.get(k) || 'e0') !== opt.onlyIfMatch) return { modified: false };
+    mem.set(k, JSON.stringify(v)); etags.set(k, 'e' + ((parseInt((etags.get(k) || 'e0').slice(1), 10)) + 1)); return { modified: true };
+  },
+  delete: async k => { mem.delete(k); etags.delete(k); },
+  list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }),
+});
 const bp = require.resolve('@netlify/blobs'); require.cache[bp] = { id: bp, filename: bp, loaded: true, exports: { getStore: fakeStore, connectLambda: () => {} } };
 const gl = require('../netlify/functions/greenlane-core.js'); gl.authed = async e => (e.headers || {})['x-gl-pass'] === 'owner-test';
 const A = require('../netlify/functions/greenlane-auth.js');
@@ -29,6 +40,8 @@ const by = (hs, k) => hs.find(h => h.key === k);
 const batchKey = bid => [...mem.keys()].find(k => k.endsWith('/batches/' + bid) || k === 'batches/' + bid);
 const getBatch = bid => JSON.parse(mem.get(batchKey(bid)));
 const putBatch = (bid, b) => mem.set(batchKey(bid), JSON.stringify(b));
+// live locks now live in their own keys (claim/<org>/<bid>/<key>), not in the batch json
+const putClaim = (bid, k, c) => mem.set(`claim/fast-forwarding/${bid}/${encodeURIComponent(k)}`, JSON.stringify(c));
 
 (async () => {
   const O = { email: 'owner', name: 'o', org: 'main', role: 'owner' };
@@ -69,7 +82,7 @@ const putBatch = (bid, b) => mem.set(batchKey(bid), JSON.stringify(b));
   ok('b1 cannot claim H4 (assigned to b2)', r.status === 403, JSON.stringify(r));
 
   // a stale claim frees up: age H1's claim past the TTL
-  const bb = getBatch(bid); by(bb.houses, 'H1').claim.at = new Date(Date.now() - 31 * 60000).toISOString(); putBatch(bid, bb);
+  putClaim(bid, 'H1', { by: 'b1@fast.test', at: new Date(Date.now() - 31 * 60000).toISOString() });
   r = await call('batchClaim', { batchId: bid, key: 'H1' }, {}, b1);   // b1 re-takes their own (still assigned to them)
   ok('a stale claim can be re-taken', r.status === 200);
 
@@ -100,6 +113,22 @@ const putBatch = (bid, b) => mem.set(batchKey(bid), JSON.stringify(b));
   await call('batchAssignSet', { batchId: bid, keys: ['H1'], assignee: '' }, {}, lead);
   r = await call('batchClaim', { batchId: bid, key: 'H1' }, {}, b1);
   ok('per-batch override (lead) blocks claiming an unassigned waybill', r.status === 403, JSON.stringify(r));
+
+  // ---- the live lock is atomic: two brokers clicking the same free waybill at the same instant -> exactly one wins
+  await call('batchMode', { mode: 'queue' }, {}, lead);
+  const cb = await call('batchSave', { batch: { name: 'RACE', houses: houses(1) } }, {}, lead); const rid = cb.id;
+  const fire = await Promise.all([b1, b2].map(u => call('batchClaim', { batchId: rid, key: 'H1' }, {}, u)));
+  const wins = fire.filter(r => r.status === 200), lost = fire.filter(r => r.status === 409 && r.taken);
+  ok('simultaneous claims: exactly one winner', wins.length === 1 && lost.length === 1, JSON.stringify(fire.map(r => r.status)));
+  const winner = (await H(rid)).find(h => h.key === 'H1').claim;
+  ok('the winner holds the only lock', !!winner && lost[0] && lost[0].by === winner.by, JSON.stringify(winner));
+  // and ten at once (both brokers interleaved) on one fresh waybill still yields exactly one holder
+  const cb2 = await call('batchSave', { batch: { name: 'RACE2', houses: houses(1) } }, {}, lead); const rid2 = cb2.id;
+  const who2 = ['b1@fast.test', 'b2@fast.test'];
+  const many = await Promise.all(Array.from({ length: 10 }, (_, i) => call('batchClaim', { batchId: rid2, key: 'H1' }, {}, i % 2 ? b2 : b1).then(r => ({ ...r, me: who2[i % 2] }))));
+  const holder = (await H(rid2)).filter(h => h.claim).map(h => h.claim.by);
+  const winners = new Set(many.filter(r => r.status === 200).map(r => r.me));   // only one broker may ever succeed
+  ok('ten simultaneous claims never double-book', holder.length === 1 && winners.size === 1 && [...winners][0] === holder[0], JSON.stringify({ holder, winners: [...winners] }));
 
   // ---- Enterprise only
   ok('a non-enterprise company cannot use shared batch work', (await call('batchMode', { mode: 'queue' }, {}, solo)).status === 403);

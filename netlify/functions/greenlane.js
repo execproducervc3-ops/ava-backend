@@ -17,6 +17,39 @@ const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringif
 // a no-entry waybill: waiting, paid (goods still on the shelf), collected but still owed, or done
 const neStatus = ne => ne.paid && ne.collected ? 'ne-done' : ne.paid ? 'ne-paid' : ne.collected ? 'ne-owed' : 'ne-waiting';
 const CLAIM_TTL = 30 * 60 * 1000;   // a broker's live claim on a waybill goes stale after 30 min, so an abandoned one frees up
+
+// Shared-batch live locks. Each waybill's claim is its own key, written through the store's conditional
+// primitives (compare-and-set), so two brokers clicking the same free waybill at the same instant can't both win.
+const CKEY = (org, bid, key) => `claim/${String(org || '_')}/${String(bid).replace(/[^a-z0-9]/gi, '')}/${encodeURIComponent(String(key))}`;
+const claimActive = c => !!c && Date.now() - Date.parse(c.at) < CLAIM_TTL;
+// Take or refresh the lock on one waybill. Wins only if it's free, stale, or already ours; otherwise reports who holds it.
+async function claimTake(st, org, bid, key, email) {
+  const ck = CKEY(org, bid, key);
+  for (let i = 0; i < 6; i++) {
+    const { data, etag } = await st.getMeta(ck);
+    if (claimActive(data) && data.by !== email) return { taken: true, by: data.by, at: data.at };
+    const at = new Date().toISOString();
+    const r = await st.setIf(ck, { by: email, at }, etag ? { etag } : {});   // {} => onlyIfNew
+    if (r && r.modified) return { ok: true, claim: { by: email, at } };
+    // someone wrote between our read and our write — look again
+  }
+  const { data } = await st.getMeta(ck);
+  return (claimActive(data) && data.by !== email) ? { taken: true, by: data.by, at: data.at } : { ok: true, claim: data || null };
+}
+// Free the lock when the broker finishes or steps away (only our own, or an already-stale one — never another's live claim).
+async function claimFree(st, org, bid, key, email) {
+  const { data } = await st.getMeta(CKEY(org, bid, key));
+  if (data && (data.by === email || !claimActive(data))) await st.del(CKEY(org, bid, key)).catch(() => {});
+}
+// Attach each waybill's live claim (from its own key) to the batch's houses for display; stale ones read as free.
+async function withClaims(st, org, b) {
+  if (!b || !Array.isArray(b.houses)) return b;
+  const keys = await st.list(`claim/${String(org || '_')}/${String(b.id).replace(/[^a-z0-9]/gi, '')}/`);
+  const m = new Map();
+  for (const k of keys) { const c = await st.get(k); if (claimActive(c)) m.set(decodeURIComponent(k.split('/').pop()), c); }
+  for (const h of b.houses) { const c = m.get(String(h.key)); if (c) h.claim = c; else delete h.claim; }
+  return b;
+}
 async function saveEntry(os, st, who, e) {
   e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
   e.updated = new Date().toISOString();
@@ -36,12 +69,11 @@ async function saveEntry(os, st, who, e) {
     const b = await os.get('batches/' + e.batch.id);
     const h = b && (b.houses || []).find(x => x.key === e.batch.key);
     if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting', 'query', 'amended', 'relodged'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
-      // keep this broker's live claim fresh while they work; a finished waybill frees up for the team.
-      // don't seize a waybill another broker is actively holding — only refresh your own (or an unheld / stale) claim.
-      const held = h.claim && h.claim.by !== who.email && (Date.now() - Date.parse(h.claim.at) < CLAIM_TTL);
-      if (['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)) { if (!held) delete h.claim; }
-      else if (!held) h.claim = { by: who.email, at: e.updated };
-      b.updated = e.updated; await os.set('batches/' + b.id, b); }
+      b.updated = e.updated; await os.set('batches/' + b.id, b);
+      // keep this broker's live lock fresh while they work; a finished waybill frees up for the team.
+      // claimTake refreshes our own (or an unheld/stale) lock and never seizes another broker's live one.
+      if (['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)) await claimFree(st, who.org, b.id, h.key, who.email);
+      else await claimTake(st, who.org, b.id, h.key, who.email).catch(() => {}); }
   }
   return e;
 }
@@ -465,11 +497,11 @@ async function handle(event) {
         // "no entry" and its Paid / Collected ticks are set on the server only (noEntry, noEntryMark): a stale page copy can't undo them
         .map(h => { const o = keep.get(h.key); if (!(o && o.lane === 'noentry') && h.lane !== 'noentry') return h;
           const { lane, ne, ...rest } = h; return o && o.lane === 'noentry' ? { ...rest, lane: 'noentry', ne: o.ne, entryId: o.entryId, status: o.status, totalDue: o.totalDue } : rest; })
-        // who a waybill is assigned to and who holds it now are set on the server only (batchAssignSet / batchClaim / batchPull / batchRelease): a stale page copy carries neither back
-        .map(h => { const o = keep.get(h.key); const { assignee, claim, ...rest } = h; return o ? { ...rest, ...(o.assignee ? { assignee: o.assignee } : {}), ...(o.claim ? { claim: o.claim } : {}) } : rest; });
+        // who a waybill is assigned to is set on the server only (batchAssignSet); the live lock lives in its own key, never in the batch json — a stale page copy carries neither back
+        .map(h => { const o = keep.get(h.key); const { assignee, claim, ...rest } = h; return (o && o.assignee) ? { ...rest, assignee: o.assignee } : rest; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
       await os.set('batches/' + b.id, b); if (!old) await T.afterBatchSave(st, who, b.id);
-      return out(200, { ok: true, id: b.id, batch: b });
+      return out(200, { ok: true, id: b.id, batch: await withClaims(st, who.org, b) });
     }
     if (action === 'batchList') {
       const rows = [];
@@ -508,7 +540,7 @@ async function handle(event) {
       }
       b.updated = now; await os.set('batches/' + b.id, b);
       await A.log(st, who, 'noEntry', { batch: b.id, on, n: r.changed });
-      return out(200, { ok: true, ...r, batch: b });
+      return out(200, { ok: true, ...r, batch: await withClaims(st, who.org, b) });
     }
     if (action === 'noEntryMark') {
       const e = await os.get('entries/' + String(body.id || '').replace(/[^a-z0-9]/gi, ''));
@@ -523,9 +555,9 @@ async function handle(event) {
       if (e.batch && e.batch.id) { const b = await os.get('batches/' + e.batch.id), h = b && (b.houses || []).find(x => x.key === e.batch.key);
         if (h) { Object.assign(h, { ne: e.ne, status: e.status }); b.updated = now; await os.set('batches/' + b.id, b); batch = b; } }
       await A.log(st, who, 'noEntryMark', { entry: e.id, paid: !!e.ne.paid, collected: !!e.ne.collected });
-      return out(200, { ok: true, ne: e.ne, status: e.status, batch });
+      return out(200, { ok: true, ne: e.ne, status: e.status, batch: batch ? await withClaims(st, who.org, batch) : null });
     }
-    if (action === 'batchGet') return out(200, (await os.get('batches/' + String(q.id || '').replace(/[^a-z0-9]/gi, ''))) || { error: 'not found' });
+    if (action === 'batchGet') { const b = await os.get('batches/' + String(q.id || '').replace(/[^a-z0-9]/gi, '')); return out(200, b ? await withClaims(st, who.org, b) : { error: 'not found' }); }
     if (action === 'batchDelete') {
       const id = String((body || {}).id || '').replace(/[^a-z0-9]/gi, ''); if (!id) return out(200, { ok: true, entries: 0 });
       // the entries made from the batch go with it (only ones that still belong to this batch)
@@ -536,6 +568,7 @@ async function handle(event) {
         await os.del('entries/' + eid); if (e._ix) await os.del(e._ix).catch(() => {}); await D.delAll(os, eid).catch(() => {}); n++;
       }
       await os.del('batches/' + id);
+      for (const ck of await st.list(`claim/${String(who.org || '_')}/${id}/`)) await st.del(ck).catch(() => {});   // drop the batch's live locks
       await A.log(st, who, 'delete', { batch: id, name: (bt && bt.name) || null, entries: n });
       return out(200, { ok: true, entries: n });
     }
@@ -587,7 +620,6 @@ async function handle(event) {
       const id = String((body || {}).batchId || '').replace(/[^a-z0-9]/gi, '');
       const b = id && await os.get('batches/' + id); if (!b) return out(404, { error: 'Save the batch first' });
       const mode = b.assignMode && A.BATCH_MODES.includes(b.assignMode) ? b.assignMode : (who.batchAssign || 'queue');   // per-batch override, else the company setting
-      const now = Date.now(), active = h => h.claim && now - Date.parse(h.claim.at) < CLAIM_TTL;   // a claim goes stale after CLAIM_TTL so an abandoned one frees up
       const house = k => (b.houses || []).find(h => String(h.key) === String(k));
       const mine = h => (mode === 'lead' ? h.assignee === who.email : mode === 'both' ? (h.assignee ? h.assignee === who.email : true) : true);  // which waybills this broker may work
       const done = h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status);
@@ -600,26 +632,29 @@ async function handle(event) {
         for (const h of b.houses || []) { if (!keys.has(String(h.key))) continue; if (to) h.assignee = to; else delete h.assignee; n++; }
         b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
         await A.log(st, who, 'batchAssign', { batch: b.id, to: to || '(cleared)', n });
-        return out(200, { ok: true, assigned: n, batch: b });
+        return out(200, { ok: true, assigned: n, batch: await withClaims(st, who.org, b) });
       }
-      if (action === 'batchClaim') {   // take the live lock on one waybill (when opening its entry)
+      if (action === 'batchClaim') {   // take the live lock on one waybill (when opening its entry) — atomic, so a simultaneous click can't double-book
         const h = house(body.key); if (!h) return out(404, { error: 'No such waybill' });
-        if (active(h) && h.claim.by !== who.email) return out(409, { taken: true, by: h.claim.by, at: h.claim.at, error: `${h.claim.by} is working this waybill.` });
+        const held = (await st.getMeta(CKEY(who.org, b.id, h.key))).data;   // peek: if someone else holds it, say so before the assignment check
+        if (claimActive(held) && held.by !== who.email) return out(409, { taken: true, by: held.by, at: held.at, error: `${held.by} is working this waybill.` });
         if (!mine(h)) return out(403, { error: mode === 'lead' ? 'This waybill is assigned to someone else.' : 'This waybill belongs to another broker.' });
-        h.claim = { by: who.email, at: new Date().toISOString() };
-        b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
-        return out(200, { ok: true, batch: b });
+        const r = await claimTake(st, who.org, b.id, h.key, who.email);
+        if (r.taken) return out(409, { taken: true, by: r.by, at: r.at, error: `${r.by} is working this waybill.` });
+        return out(200, { ok: true, batch: await withClaims(st, who.org, b) });
       }
-      if (action === 'batchPull') {   // queue: take the next waybill that's free and mine to work
-        const h = (b.houses || []).find(h => !done(h) && !active(h) && mine(h) && h.status !== 'noentry' && h.lane !== 'noentry');
-        if (!h) return out(200, { ok: true, none: true, batch: b });
-        h.claim = { by: who.email, at: new Date().toISOString() };
-        b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
-        return out(200, { ok: true, key: h.key, batch: b });
+      if (action === 'batchPull') {   // queue: take the next waybill that's free and mine to work — each claim is atomic, so two pulls grab different waybills
+        const cands = (b.houses || []).filter(h => !done(h) && mine(h) && h.status !== 'noentry' && h.lane !== 'noentry');
+        for (const h of cands) {
+          if (claimActive((await st.getMeta(CKEY(who.org, b.id, h.key))).data)) continue;   // already being worked (by anyone, me included) — find a fresh one
+          const r = await claimTake(st, who.org, b.id, h.key, who.email);
+          if (r.ok) return out(200, { ok: true, key: h.key, batch: await withClaims(st, who.org, b) });
+        }
+        return out(200, { ok: true, none: true, batch: await withClaims(st, who.org, b) });
       }
       if (action === 'batchRelease') {   // let a waybill go (only your own claim)
-        const h = house(body.key); if (h && h.claim && h.claim.by === who.email) { delete h.claim; b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b); }
-        return out(200, { ok: true, batch: b });
+        const h = house(body.key); if (h) await claimFree(st, who.org, b.id, h.key, who.email);
+        return out(200, { ok: true, batch: await withClaims(st, who.org, b) });
       }
     }
     // Savings check: the legal savings on this entry (with the importer's remembered procedure, if any)

@@ -10,7 +10,18 @@ const OPS = +process.argv[2] || 4000; let seed = +process.argv[3] || 20261206;
 const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
 const pick = a => a[Math.floor(rnd() * a.length)];
 const mem = new Map();
-const fakeStore = () => ({ get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null, setJSON: async (k, v) => mem.set(k, JSON.stringify(v)), delete: async k => mem.delete(k), list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }) });
+const etags = new Map();   // emulate Netlify Blobs etags for the conditional-write (compare-and-set) path
+const fakeStore = () => ({
+  get: async k => mem.has(k) ? JSON.parse(mem.get(k)) : null,
+  getWithMetadata: async k => mem.has(k) ? { data: JSON.parse(mem.get(k)), etag: etags.get(k) || 'e0' } : null,
+  setJSON: async (k, v, opt) => {
+    if (opt && opt.onlyIfNew && mem.has(k)) return { modified: false };
+    if (opt && opt.onlyIfMatch && (etags.get(k) || 'e0') !== opt.onlyIfMatch) return { modified: false };
+    mem.set(k, JSON.stringify(v)); etags.set(k, 'e' + ((parseInt((etags.get(k) || 'e0').slice(1), 10)) + 1)); return { modified: true };
+  },
+  delete: async k => { mem.delete(k); etags.delete(k); },
+  list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }),
+});
 const bp = require.resolve('@netlify/blobs'); require.cache[bp] = { id: bp, filename: bp, loaded: true, exports: { getStore: fakeStore, connectLambda: () => {} } };
 const gl = require('../netlify/functions/greenlane-core.js'); gl.authed = async e => (e.headers || {})['x-gl-pass'] === 'owner-test';
 const A = require('../netlify/functions/greenlane-auth.js');
@@ -41,6 +52,9 @@ const putStored = (bid, b) => mem.set(batchKey(bid), JSON.stringify(b));
   const KEYS = Array.from({ length: 8 }, (_, i) => 'H' + (i + 1));
   const bs = await call('batchSave', { batch: { name: 'FZ', houses: KEYS.map(k => ({ key: k, bol_reference: k, consignee: 'C' + k })) } }, {}, lead);
   const bid = bs.id;
+  // live locks live in their own keys now (claim/<org>/<bid>/<key>), not in the batch json
+  const claimKey = k => `claim/fuzz-forwarding/${bid}/${encodeURIComponent(k)}`;
+  const storedClaimOf = k => { const v = mem.get(claimKey(k)); return v ? JSON.parse(v) : null; };
 
   // reference model
   let companyMode = 'queue', overrideMode = '';   // '' = use company
@@ -55,7 +69,8 @@ const putStored = (bid, b) => mem.set(batchKey(bid), JSON.stringify(b));
     for (const h of b.houses) {
       const mk = model[h.key];
       if ((h.assignee || null) !== mk.assignee) bad(`${where}: ${h.key} assignee stored=${h.assignee} model=${mk.assignee}`);
-      const storedOwner = h.claim && (now - Date.parse(h.claim.at)) < TTL ? h.claim.by : null;
+      const sc = storedClaimOf(h.key);
+      const storedOwner = sc && (now - Date.parse(sc.at)) < TTL ? sc.by : null;
       const modelOwner = activeOf(h.key, now) ? model[h.key].claimBy : null;
       if (storedOwner !== modelOwner) bad(`${where}: ${h.key} claim stored=${storedOwner} model=${modelOwner}`);
       // structural: a stored active claim names exactly one broker
@@ -104,9 +119,9 @@ const putStored = (bid, b) => mem.set(batchKey(bid), JSON.stringify(b));
       overrideMode = pick(['', 'lead', 'queue', 'both']);
       const b = getStored(bid); b.assignMode = overrideMode || undefined; putStored(bid, b);
     } else if (op === 'age') {
-      // time passes: age every claim past the TTL in the store, and in the model
-      const b = getStored(bid); const old = new Date(now - TTL - 1000).toISOString();
-      for (const h of b.houses) if (h.claim) h.claim.at = old; putStored(bid, b);
+      // time passes: age every live lock past the TTL in the store (its own key), and in the model
+      const old = new Date(now - TTL - 1000).toISOString();
+      for (const k of KEYS) { const c = storedClaimOf(k); if (c) { c.at = old; mem.set(claimKey(k), JSON.stringify(c)); } }
       for (const k of KEYS) if (model[k].claimBy) model[k].claimAt = now - TTL - 1000;
     }
     checkConsistent(op, Date.now());
