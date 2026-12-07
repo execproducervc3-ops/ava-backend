@@ -23,8 +23,10 @@ const usdCents = qty => Math.round(qty * PRICE_XCD / XCD_PER_USD * 100);
 const money = c => (c / 100).toFixed(2);
 
 function square() {
-  const env = (process.env.SQUARE_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox';
-  const appId = process.env.SQUARE_APPLICATION_ID, locationId = process.env.SQUARE_LOCATION_ID, token = process.env.SQUARE_ACCESS_TOKEN;
+  // trim every value: a pasted env var often carries a trailing space or newline, and "production\n" would
+  // silently fall back to sandbox (the SDK then loads sandbox while the App ID is production — a visible mismatch)
+  const env = (process.env.SQUARE_ENV || 'sandbox').trim().toLowerCase() === 'production' ? 'production' : 'sandbox';
+  const appId = (process.env.SQUARE_APPLICATION_ID || '').trim(), locationId = (process.env.SQUARE_LOCATION_ID || '').trim(), token = (process.env.SQUARE_ACCESS_TOKEN || '').trim();
   if (!appId || !locationId || !token) return null;
   return { env, appId, locationId, token, api: env === 'production' ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com',
     sdk: env === 'production' ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js' };
