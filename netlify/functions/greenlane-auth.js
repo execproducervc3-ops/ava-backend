@@ -27,7 +27,7 @@ function sessionKey() {
   return crypto.createHash('sha256').update('greenlane-session:' + base).digest();
 }
 function makeToken(u) {
-  const payload = Buffer.from(JSON.stringify({ e: u.email, o: u.org, r: u.role, n: u.name, v: u.tokenVersion || 0, x: Date.now() + SESSION_DAYS * 864e5 })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ e: u.email, o: u.org, r: u.role, n: u.name, v: u.tokenVersion || 0, s: u.sid || null, x: Date.now() + SESSION_DAYS * 864e5 })).toString('base64url');
   const mac = crypto.createHmac('sha256', sessionKey()).update(payload).digest('base64url');
   return payload + '.' + mac;
 }
@@ -65,6 +65,7 @@ async function identify(event, st, gl) {
       if (await st.get('auth/gone/' + p.e)) return null;
     }
     if (u && (u.active === false || (u.tokenVersion || 0) !== (p.v || 0))) return null;
+    if (u && (u.sid || null) !== (p.s || null)) return { ended: 'elsewhere' };   // this account signed in somewhere else — only the newest session stays live
     const org = u ? u.org : p.o;
     const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
     if (o && o.active === false) return null;
@@ -164,8 +165,11 @@ async function signIn(st, email, password) {
   }
   if (u.org !== MAIN) { const o = await st.get('auth/org/' + u.org); if (!o || o.active === false) return { error: 'This company account is suspended. Contact Green Lane.' }; }
   if (f.n) await st.del(failKey);
-  const token = makeToken(u);
+  // one live session per account: each sign-in stamps a new session id, so the previous token stops working on its
+  // next request (newest wins). Someone needing two people signed in at once uses separate accounts (enterprise).
+  u.sid = crypto.randomBytes(9).toString('base64url');
   u.lastLogin = new Date().toISOString(); await st.set('auth/user/' + email, u);
+  const token = makeToken(u);
   return { token, user: { email, name: u.name, org: u.org, role: u.role, mustChange: !!u.mustChange } };
 }
 

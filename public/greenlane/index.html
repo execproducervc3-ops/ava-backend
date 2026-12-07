@@ -289,7 +289,7 @@ async function api(action, body, q = '') {
   try { r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined }); }
   catch (e) { return offlineApi(action, body, q); }   // no connection: carry on from this computer
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status }));
-  if (!r.ok) { if (j.trialLimit) trialNotice(j.error); throw new Error(j.error || 'error ' + r.status); }
+  if (!r.ok) { if (r.status === 401 && j.ended === 'elsewhere') { sessionEndedElsewhere(j.error); throw new Error(j.error); } if (j.trialLimit) trialNotice(j.error); throw new Error(j.error || 'error ' + r.status); }
   if (OFF.online === false) offOnline();
   if (OFF_CACHE.includes(action)) offPut(action + q, j);
   return j;
@@ -483,6 +483,16 @@ const chunks = (a, n) => a.reduce((o, x, i) => (i % n ? o[o.length - 1].push(x) 
 
 // ---------- login
 const setSess = t => { SESS = t || ''; try { t ? localStorage.setItem('gl.session', t) : localStorage.removeItem('gl.session'); } catch (e) {} };
+// One live session per account: if this account signs in somewhere else, the server ends this token and the next
+// request comes back 401 ended:'elsewhere'. Show the sign-in screen with a clear reason rather than a stray error —
+// and don't reload, so any entry open in front of them stays put until they sign back in.
+let BOOTED = false;
+function sessionEndedElsewhere(msg) {
+  if (BOOTED) return; BOOTED = true;
+  setSess('');
+  $('#nav').classList.add('hide'); $('#login').classList.remove('hide');
+  $('#loginMsg').textContent = msg || 'You\'ve been signed out because this account signed in on another device.';
+}
 // Trial companies: what's left, in a bar under the header, with the consultation button
 let TRIAL = null, TRIAL_MSG = '';
 function trialBar(t) {
@@ -617,7 +627,7 @@ async function login() {
     } else if (pw) { PW = pw; setSess(''); }
     const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); creditRefresh(); loadRates(); handlePaymentReturn(); if (batchOk()) loadBrokers();
     if (PW) sessionStorage.setItem('glpw', PW);
-    $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
+    $('#pw').value = ''; BOOTED = false; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
     $('#tMon').classList.toggle('hide', !WHO || !['owner', 'admin'].includes(WHO.role));
     $('#tPw').classList.toggle('hide', !WHO || WHO.email === 'owner');

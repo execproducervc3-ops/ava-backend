@@ -25,7 +25,8 @@ const sign = (secret, p) => { const pl = Buffer.from(JSON.stringify(p)).toString
   ok('empty / odd tokens refused', (await who('')) === null && (await who('.')) === null && (await who('a.b.c')) === null && (await who('null')) === null);
   // validly signed but claims owner for a real user: server must use the stored record
   const esc = await who(sign('adv-secret', { e: 'broker@a.test', o: 'main', r: 'owner', n: 'x', v: 0, x: exp }));
-  ok('signed claim of owner/main does not escalate', !esc || (esc.role === 'broker' && esc.org === 'co-a'), JSON.stringify(esc));
+  // a token with no (or stale) session id is rejected once the user has an active session; either way it never escalates to owner
+  ok('signed claim of owner/main does not escalate', !esc || esc.ended || (esc.role === 'broker' && esc.org === 'co-a'), JSON.stringify(esc));
   // header case and x-gl-pass cannot be smuggled through the session header
   ok('owner password in session header refused', (await who('ownerpw')) === null);
 

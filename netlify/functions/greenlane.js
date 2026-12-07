@@ -51,6 +51,14 @@ async function withClaims(st, org, b) {
   return b;
 }
 async function saveEntry(os, st, who, e) {
+  // Degroupage: one house waybill gets one entry. If this is a brand-new entry (no id from the page) for a batch
+  // waybill that already has one — a second tab, or a double-submit, got there first — adopt that entry instead of
+  // creating a duplicate, so a consolidated manifest can't split into two entries for the same house.
+  if (!e.id && e.batch && e.batch.id && e.batch.key && e.kind !== 'noentry') {
+    const b0 = await os.get('batches/' + String(e.batch.id).replace(/[^a-z0-9]/gi, ''));
+    const h0 = b0 && (b0.houses || []).find(x => String(x.key) === String(e.batch.key) && x.entryId);
+    if (h0) e.id = h0.entryId;
+  }
   e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
   e.updated = new Date().toISOString();
   // what was sent to ASYCUDA and any Customs query belong to the server: a save from the page never wipes them
@@ -190,7 +198,9 @@ async function handle(event) {
       return out(200, r);
     }
     const who = await A.identify(event, st, gl);
-    if (!who) return out(401, { error: 'Wrong password, or your session has ended — sign in again' });
+    if (!who || who.ended) return out(401, who && who.ended === 'elsewhere'
+      ? { error: 'You\'ve been signed out because this account signed in on another device.', ended: 'elsewhere' }
+      : { error: 'Wrong password, or your session has ended — sign in again' });
     const os = DB.wrap(A.scoped(st, who.org), who.org, st);   // this company's own entries, memory and choices
     const meter = gl.meterHere(); if (meter) Object.assign(meter, { st, org: who.org, action });
     if (action === 'login') return out(200, { ok: true, tariffLines: Object.keys(gl.tariff()).length, who, trial: await T.status(st, who) });
