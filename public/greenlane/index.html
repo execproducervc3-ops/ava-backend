@@ -208,7 +208,10 @@ details.more .menu .btn{text-align:left}
       <div class="row" style="margin-top:8px"><button class="btn sec" id="bDegGo">Download Awbolds XML</button><span id="bDegMsg" class="muted"></span></div>
       <p class="muted" style="margin:6px 0 0">Builds the degroupage file from this batch's waybills, for the consolidator to lodge in ASYCUDA. Each waybill needs a shipper/exporter, place of loading, package type, count and weight.</p>
     </details>
-    <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><span id="bFindN" class="muted"></span></div>
+    <details id="bTeam" style="margin-top:10px"><summary style="cursor:pointer">Team — share this batch between your brokers</summary>
+      <div id="bTeamBody" style="margin-top:8px"></div>
+    </details>
+    <div class="row" style="margin-top:10px;gap:8px;align-items:center"><input id="bFind" placeholder="Search name, waybill, code, invoice or status" style="flex:1;min-width:220px" autocomplete="off"><button class="btn sec sm" id="bFindX" title="Clear search">×</button><label class="muted" style="white-space:nowrap"><input type="checkbox" id="bMine" style="width:auto;margin:0 4px 0 0">My waybills</label><button class="btn sec sm hide" id="bTakeNext">Take next waybill</button><span id="bFindN" class="muted"></span></div>
     <div style="overflow:auto;margin-top:6px"><table><thead><tr><th><input type="checkbox" id="bAll" title="Tick the waybills on this page (show more per page to tick more)"></th><th>Line</th><th>Waybill</th><th>Consignee</th><th>Type</th><th class="r">Pkgs</th><th class="r">Kg</th><th class="r">Freight</th><th>Shed</th><th>Entry</th><th class="r">Duty</th><th></th></tr></thead><tbody id="bHouses"></tbody></table></div>
     <div class="row" id="bPager" style="margin-top:8px;gap:6px"></div>
     <div class="dropzone" id="bDropZone"><b>Drop invoices here</b> — photos, PDFs or spreadsheets, as many as you like. Each one goes to its customer's entry. Drop on a waybill's row to put it there yourself.
@@ -612,7 +615,7 @@ async function login() {
       if (j.owner) { PW = pw; setSess(''); $('#em').value = ''; }   // the admin password, with an email typed too
       else { setSess(j.token); PW = ''; sessionStorage.removeItem('glpw'); }
     } else if (pw) { PW = pw; setSess(''); }
-    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); creditRefresh(); loadRates(); handlePaymentReturn();
+    const j = await api('login'); WHO = j.who; lockBatches(); trialBar(j.trial || null); creditRefresh(); loadRates(); handlePaymentReturn(); if (batchOk()) loadBrokers();
     if (PW) sessionStorage.setItem('glpw', PW);
     $('#pw').value = ''; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
@@ -1846,7 +1849,10 @@ function drawBatch() {
   if ($('#bDegOffice') && !$('#bDegOffice').value) $('#bDegOffice').value = (B.houses[0] && B.houses[0].office) || 'VCKTN';
   // search: every word typed must appear in the row (name, waybill, code, invoice, status)
   const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
-  const shown = h => !terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.account || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t));
+  const meMail = (WHO && WHO.email) || '';
+  const claimActive = h => h.claim && Date.now() - Date.parse(h.claim.at) < 30 * 60000;
+  const isMine = h => h.assignee === meMail || (h.claim && h.claim.by === meMail);
+  const shown = h => (!MYONLY || isMine(h)) && (!terms.length || terms.every(t => `${h.bol_reference} ${h.consignee} ${h.consignee_code || ''} ${h.account || ''} ${h.invoice || ''} ${(STATUS[h.status] || STATUS.waiting)[0]}`.toUpperCase().includes(t)));
   // a page at a time (10, 20, 50 or all): long manifests have hundreds or thousands of waybills
   const bid = B.id || 'new';   // another batch, or a new search: back to the first page
   if (BP.of !== bid || BP.q !== terms.join(' ')) { if (!(BP.of === 'new' && bid !== 'new' && BP.q === terms.join(' '))) BP.page = 0; BP.of = bid; BP.q = terms.join(' '); }
@@ -1856,7 +1862,7 @@ function drawBatch() {
   // ticks only ever cover the waybills on screen: changing the page, page size or search clears ticks you can't see
   BP.onPage = onPage; B.houses.forEach(h => { if (h.sel && !onPage.has(h.key)) h.sel = false; });
   $('#bHouses').innerHTML = B.houses.map((h, k) => { const [label, cls] = STATUS[h.status] || STATUS.waiting; if (!onPage.has(h.key)) return '';
-    return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code || h.account ? `<div class="muted">${[h.consignee_code, h.account ? 'Acct ' + h.account : ''].filter(Boolean).map(esc2).join(' · ')}</div>` : ''}</td>
+    return `<tr data-bkey="${esc2(h.key)}"><td><input type="checkbox" data-bsel="${k}" ${h.sel ? 'checked' : ''}></td><td>${h.line_number ?? ''}</td><td><b>${esc2(h.bol_reference)}</b>${h.master_bol ? `<div class="muted">under ${esc2(h.master_bol)}</div>` : ''}</td><td>${esc2(h.consignee)}${h.consignee_code || h.account ? `<div class="muted">${[h.consignee_code, h.account ? 'Acct ' + h.account : ''].filter(Boolean).map(esc2).join(' · ')}</div>` : ''}${(() => { const who = h.claim && claimActive(h) ? h.claim.by : null; const name = e => brokerName(e); return who ? `<div class="msg ${who === meMail ? 'ok' : 'check'}" style="padding:1px 7px;margin:3px 0 0;font-size:11px;display:inline-block">● ${who === meMail ? 'you' : esc2(name(who))} working</div>` : h.assignee ? `<div class="muted" style="font-size:11px">→ ${h.assignee === meMail ? 'you' : esc2(name(h.assignee))}</div>` : ''; })()}</td>
       <td>${h.lane === 'noentry' ? '<span class="lane noentry" style="white-space:nowrap">No entry</span>' : (() => { const [rl, rc] = REGIME[h.regime] || REGIME.im4; return `<span class="msg ${rc}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${rl}</span>`; })()}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td>${h.lane === 'noentry' ? neCell(h) : `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>`}${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
@@ -1881,9 +1887,63 @@ function drawBatch() {
   $('#bHouses').querySelectorAll('[data-bok]').forEach(b => b.onclick = () => { B.houses[+b.dataset.bok].doubt = ''; drawBatch(); });
   $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => { const h = B.houses[+b.dataset.bdel]; if (!await ask(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
   $('#bHouses').querySelectorAll('[data-bsel]').forEach(b => b.onchange = () => { B.houses[+b.dataset.bsel].sel = b.checked; drawBatch(); });
+  drawTeam();
   if (TRIAL) trialBar();
 }
+
+// ---------- Shared batch work: a team of brokers works one batch, no two on the same customer.
+let BROKERS = [], MYONLY = false;
+const brokerName = email => { const b = BROKERS.find(x => x.email === email); return b ? b.name : (email || '').split('@')[0]; };
+const isLead = () => !!(WHO && ['owner', 'admin'].includes(WHO.role));
+const teamMode = () => (B && B.assignMode) || (WHO && WHO.batchAssign) || 'queue';
+async function loadBrokers() { try { const r = await api('batchBrokers', {}); BROKERS = r.brokers || []; } catch (e) { BROKERS = []; } }
+// merge a server copy of the batch back into B, keeping the ticks the broker has on screen
+function adoptBatch(b) { if (!b || !B) return; const sel = new Set(B.houses.filter(h => h.sel).map(h => h.key)); B = b; B.houses.forEach(h => { if (sel.has(h.key)) h.sel = true; }); }
+// take the live lock before opening an entry, so two brokers never work the same customer
+async function claimHouse(h) {
+  if (!B.id) return true;
+  try { const r = await api('batchClaim', { batchId: B.id, key: h.key }); if (r.batch) adoptBatch(r.batch); return true; }
+  catch (e) { await askChoice('Already being worked', `<p>${esc2(e.message)}</p><p class="muted">A waybill frees up after 30 minutes with no activity, or the lead can reassign it.</p>`, 'OK', '', { plain: true, one: true }); try { B = await api('batchGet', null, '&id=' + B.id); } catch (er) {} drawBatch(); return false; }
+}
+function drawTeam() {
+  const body = $('#bTeamBody'); if (!body || !B) return;
+  const mode = teamMode(), me = (WHO && WHO.email) || '';
+  const hs = B.houses || [], active = h => h.claim && Date.now() - Date.parse(h.claim.at) < 30 * 60000;
+  const done = h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status);
+  // per-broker progress (lead view)
+  const prog = {}; for (const b of BROKERS) prog[b.email] = { name: b.name, assigned: 0, working: 0, done: 0 };
+  for (const h of hs) { const a = h.assignee && prog[h.assignee]; if (a) a.assigned++; if (active(h) && prog[h.claim.by]) prog[h.claim.by].working++; if (done(h) && h.claim && prog[h.claim.by]) prog[h.claim.by].done++; }
+  const modeLabel = { lead: 'Lead assigns', queue: 'Shared queue', both: 'Both (lead assigns the tricky ones, rest to the queue)' };
+  let html = '';
+  if (isLead()) {
+    html += `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><label class="muted">How your company shares work:</label>
+      <select id="bModeCo" style="width:auto">${Object.entries(modeLabel).map(([v, l]) => `<option value="${v}" ${(WHO.batchAssign || 'queue') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <label class="muted">This batch:</label><select id="bModeOver" style="width:auto"><option value="">Use company setting</option>${Object.entries(modeLabel).map(([v, l]) => `<option value="${v}" ${B.assignMode === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+    html += `<div class="row" style="gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><label class="muted">Assign ticked waybills to:</label>
+      <select id="bAssignee" style="width:auto"><option value="">— choose a broker —</option>${BROKERS.map(b => `<option value="${esc2(b.email)}">${esc2(b.name)}${b.role === 'admin' ? ' (lead)' : ''}</option>`).join('')}</select>
+      <button class="btn sec sm" id="bAssignGo">Assign</button><button class="btn sec sm" id="bUnassign">Clear assignment</button><span id="bAssignMsg" class="muted"></span></div>`;
+    const rows = Object.values(prog).filter(p => p.assigned || p.working || p.done);
+    if (rows.length) html += `<div class="muted" style="margin-top:8px">Progress: ${rows.map(p => `${esc2(p.name)} — ${p.assigned} assigned, ${p.working} working, ${p.done} done`).join(' · ')}</div>`;
+  } else {
+    html += `<p class="muted" style="margin:0">Work sharing: <b>${modeLabel[mode]}</b>. ${mode === 'lead' ? 'Open the waybills assigned to you.' : 'Press “Take next waybill” to pick up the next one, or open any that’s free.'}</p>`;
+  }
+  body.innerHTML = html;
+  if (isLead()) {
+    $('#bModeCo').onchange = async e => { try { await api('batchMode', { mode: e.target.value }); WHO.batchAssign = e.target.value; drawBatch(); } catch (er) { alert(er.message); } };
+    $('#bModeOver').onchange = async e => { B.assignMode = e.target.value || undefined; await saveBatchQuiet(); drawBatch(); };
+    const assign = async to => { const keys = B.houses.filter(h => h.sel).map(h => h.key); if (!keys.length) { $('#bAssignMsg').textContent = 'Tick the waybills to assign first.'; return; }
+      if (to && !$('#bAssignee').value) { $('#bAssignMsg').textContent = 'Choose a broker first.'; return; }
+      try { const r = await api('batchAssignSet', { batchId: B.id, keys, assignee: to ? $('#bAssignee').value : '' }); adoptBatch(r.batch); B.houses.forEach(h => h.sel = false); drawBatch(); }
+      catch (er) { $('#bAssignMsg').textContent = er.message; } };
+    $('#bAssignGo').onclick = () => assign(true); $('#bUnassign').onclick = () => assign(false);
+  }
+  // Take next (queue / both): only when there is a free one to take
+  const canPull = mode !== 'lead' && hs.some(h => !done(h) && !active(h) && h.lane !== 'noentry' && (mode === 'queue' || !h.assignee || h.assignee === me));
+  $('#bTakeNext').classList.toggle('hide', !canPull);
+}
 for (const [id, k] of [['bName', 'name'], ['bRef', 'manifestRef'], ['bFlight', 'flight']]) $('#' + id).onchange = () => { if (B) B[k] = $('#' + id).value.trim(); };
+$('#bMine').onchange = () => { MYONLY = $('#bMine').checked; drawBatch(); };
+$('#bTakeNext').onclick = async () => { if (!B || !B.id) return; try { const r = await api('batchPull', { batchId: B.id }); if (r.none) { $('#bWh4Msg').textContent = 'No free waybills left to take.'; adoptBatch(r.batch); drawBatch(); return; } adoptBatch(r.batch); const h = B.houses.find(x => x.key === r.key); if (h) startHouse(h); } catch (e) { alert(e.message); } };
 // Box 21 for the whole batch: typed once, filled into every entry already started that doesn't have it, and re-checked
 for (const [id, k] of [['bCarrier', 'carrier'], ['bNat', 'nationality']]) $('#' + id).onchange = () => batchBox21(k, $('#' + id).value);
 async function batchBox21(k, raw) {
@@ -2106,7 +2166,7 @@ async function loadBatches() {
     if ($('#bListSize')) $('#bListSize').onchange = e => { const v = e.target.value; BL.size = v === 'all' ? 'all' : Number(v); try { localStorage.setItem('gl.bListPage', String(BL.size)); } catch (er) {} BL.page = 0; loadBatches(); };
     if ($('#bListPrev')) { $('#bListPrev').onclick = () => { BL.page--; loadBatches(); }; $('#bListNext').onclick = () => { BL.page++; loadBatches(); }; }
     $('#bRows').innerHTML = hit.slice(BL.page * size, BL.page * size + size).map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">${BL.all.length ? 'Nothing matches.' : 'No batches yet.'}</td></tr>`;
-    $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } drawBatch(); });
+    $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } if (B) loadBrokers().then(drawBatch); drawBatch(); });
     $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { const id = x.dataset.bdrop, row = BL.all.find(r => r.id === id) || {}, n = row.started || 0;
       if (!await ask(n ? `Delete this batch and the ${n} entr${n === 1 ? 'y' : 'ies'} made from it? This can't be undone.` : 'Delete this batch? This can\'t be undone.', 'Delete')) return;
       const r = await api('batchDelete', { id }); if (B && B.id === id) B = null;
@@ -2137,6 +2197,7 @@ function applyPrefill(d, pf) {
 }
 async function startHouse(h) {
   if (!B.id) await saveBatchQuiet();
+  if (!(await claimHouse(h))) return;   // take the live lock first; stops if another broker holds it
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
   S = { id: h.entryId || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, prefill: houseDraft(h) };
   drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = '';

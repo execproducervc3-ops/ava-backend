@@ -68,7 +68,7 @@ async function identify(event, st, gl) {
     const org = u ? u.org : p.o;
     const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
     if (o && o.active === false) return null;
-    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null };
+    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null, batchAssign: (o && o.batchAssign) || 'queue' };
   }
   if (await gl.authed(event)) return { email: 'owner', name: 'Green Lane admin', org: MAIN, orgName: 'Green Lane', role: 'owner' };
   return null;
@@ -226,6 +226,22 @@ async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDa
   return { ok: true, org: o };
 }
 
+// How a company shares out batch work: 'lead' (admin hands out waybills), 'queue' (brokers pull the next one),
+// 'both' (lead pre-assigns the tricky ones, the rest go to the queue). An admin sets it for their own company.
+const BATCH_MODES = ['lead', 'queue', 'both'];
+async function setCompanyBatchMode(st, who, mode) {
+  if (!canManage(who, who.org) || who.org === MAIN) return { error: 'Admins only' };
+  if (!BATCH_MODES.includes(mode)) return { error: 'Pick lead, queue or both' };
+  const o = await st.get('auth/org/' + who.org); if (!o) return { error: 'No such company' };
+  o.batchAssign = mode; await st.set('auth/org/' + who.org, o);
+  return { ok: true, batchAssign: mode };
+}
+// The brokers of a company (email + name), for the lead's assignment menu
+async function brokersOf(st, who) {
+  const list = await listUsers(st, who, who.org);
+  return list.filter(u => u.active !== false).map(u => ({ email: u.email, name: u.name, role: u.role }));
+}
+
 async function listUsers(st, who, org) {
   const ids = await allIds(st, 'users', 'auth/user/');
   const users = (await Promise.all(ids.map((e) => st.get('auth/user/' + e)))).filter(Boolean)
@@ -357,4 +373,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { setupAccount, enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha };
+module.exports = { setupAccount, enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha, BATCH_MODES, setCompanyBatchMode, brokersOf };

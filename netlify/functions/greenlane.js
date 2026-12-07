@@ -16,6 +16,7 @@ const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringif
 
 // a no-entry waybill: waiting, paid (goods still on the shelf), collected but still owed, or done
 const neStatus = ne => ne.paid && ne.collected ? 'ne-done' : ne.paid ? 'ne-paid' : ne.collected ? 'ne-owed' : 'ne-waiting';
+const CLAIM_TTL = 30 * 60 * 1000;   // a broker's live claim on a waybill goes stale after 30 min, so an abandoned one frees up
 async function saveEntry(os, st, who, e) {
   e.id = String(e.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))).replace(/[^a-z0-9]/gi, '');
   e.updated = new Date().toISOString();
@@ -35,6 +36,8 @@ async function saveEntry(os, st, who, e) {
     const b = await os.get('batches/' + e.batch.id);
     const h = b && (b.houses || []).find(x => x.key === e.batch.key);
     if (h) { Object.assign(h, { entryId: e.id, status: ['ready', 'stops', 'draft', 'invoice', 'waiting', 'query', 'amended', 'relodged'].includes(e.batchStatus) ? e.batchStatus : 'draft', totalDue: e.totalDue ?? null, invoice: (((e.draft || {}).invoice) || {}).number || null, updated: e.updated });
+      // keep this broker's live claim fresh while they work; a finished waybill frees up for the team
+      if (['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)) delete h.claim; else h.claim = { by: who.email, at: e.updated };
       b.updated = e.updated; await os.set('batches/' + b.id, b); }
   }
   return e;
@@ -161,7 +164,7 @@ async function handle(event) {
     // A temporary password must be replaced before anything else works.
     if (who.mustChange) return out(403, { error: 'Choose your own password first', mustChange: true });
     // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
-    if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark'].includes(action) && !A.batchAllowed(who))
+    if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark', 'batchMode', 'batchBrokers', 'batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action) && !A.batchAllowed(who))
       return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
     // Administration and the monitor (owner: everything; company admin: their own company)
     if (action.startsWith('admin')) {
@@ -458,7 +461,9 @@ async function handle(event) {
         .map(h => { const o = keep.get(h.key); return o && ['query', 'amended', 'relodged'].includes(o.status) && o.entryId === h.entryId && !['query', 'amended', 'relodged'].includes(h.status) ? { ...h, status: o.status } : h; })
         // "no entry" and its Paid / Collected ticks are set on the server only (noEntry, noEntryMark): a stale page copy can't undo them
         .map(h => { const o = keep.get(h.key); if (!(o && o.lane === 'noentry') && h.lane !== 'noentry') return h;
-          const { lane, ne, ...rest } = h; return o && o.lane === 'noentry' ? { ...rest, lane: 'noentry', ne: o.ne, entryId: o.entryId, status: o.status, totalDue: o.totalDue } : rest; });
+          const { lane, ne, ...rest } = h; return o && o.lane === 'noentry' ? { ...rest, lane: 'noentry', ne: o.ne, entryId: o.entryId, status: o.status, totalDue: o.totalDue } : rest; })
+        // who a waybill is assigned to and who holds it now are set on the server only (batchAssignSet / batchClaim / batchPull / batchRelease): a stale page copy carries neither back
+        .map(h => { const o = keep.get(h.key); const { assignee, claim, ...rest } = h; return o ? { ...rest, ...(o.assignee ? { assignee: o.assignee } : {}), ...(o.claim ? { claim: o.claim } : {}) } : rest; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
       await os.set('batches/' + b.id, b); if (!old) await T.afterBatchSave(st, who, b.id);
       return out(200, { ok: true, id: b.id, batch: b });
@@ -569,6 +574,51 @@ async function handle(event) {
     if (action === 'procList') return out(200, L.localAction('procList', body, q));
     // Batch drop: which waybill each dropped document belongs to
     if (action === 'batchMatch') return out(200, L.localAction('batchMatch', body, q));
+
+    // ---- Shared batch work: a team of brokers works one batch together, no two on the same customer.
+    // How the work is shared is a company setting (lead / queue / both), overridable per batch. Assignment (who
+    // owns a waybill) and the live claim (who's in it now) are the server's, so a stale page can't move them.
+    if (action === 'batchMode') { const r = await A.setCompanyBatchMode(st, who, (body || {}).mode); return out(r.error ? 403 : 200, r); }
+    if (action === 'batchBrokers') return out(200, { brokers: await A.brokersOf(st, who), you: who.email, lead: ['owner', 'admin'].includes(who.role) });
+    if (['batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action)) {
+      const id = String((body || {}).batchId || '').replace(/[^a-z0-9]/gi, '');
+      const b = id && await os.get('batches/' + id); if (!b) return out(404, { error: 'Save the batch first' });
+      const mode = b.assignMode && A.BATCH_MODES.includes(b.assignMode) ? b.assignMode : (who.batchAssign || 'queue');   // per-batch override, else the company setting
+      const now = Date.now(), active = h => h.claim && now - Date.parse(h.claim.at) < CLAIM_TTL;   // a claim goes stale after CLAIM_TTL so an abandoned one frees up
+      const house = k => (b.houses || []).find(h => String(h.key) === String(k));
+      const mine = h => (mode === 'lead' ? h.assignee === who.email : mode === 'both' ? (h.assignee ? h.assignee === who.email : true) : true);  // which waybills this broker may work
+      const done = h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status);
+
+      if (action === 'batchAssignSet') {   // the lead hands ticked waybills to a broker (or clears them)
+        if (!['owner', 'admin'].includes(who.role)) return out(403, { error: 'Only a lead (admin) can assign waybills' });
+        const to = (body.assignee || '').trim().toLowerCase();
+        if (to && !(await A.brokersOf(st, who)).some(x => x.email === to)) return out(400, { error: 'That broker isn\'t in your company' });
+        const keys = new Set(((body.keys) || []).map(String)); let n = 0;
+        for (const h of b.houses || []) { if (!keys.has(String(h.key))) continue; if (to) h.assignee = to; else delete h.assignee; n++; }
+        b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
+        await A.log(st, who, 'batchAssign', { batch: b.id, to: to || '(cleared)', n });
+        return out(200, { ok: true, assigned: n, batch: b });
+      }
+      if (action === 'batchClaim') {   // take the live lock on one waybill (when opening its entry)
+        const h = house(body.key); if (!h) return out(404, { error: 'No such waybill' });
+        if (active(h) && h.claim.by !== who.email) return out(409, { taken: true, by: h.claim.by, at: h.claim.at, error: `${h.claim.by} is working this waybill.` });
+        if (!mine(h)) return out(403, { error: mode === 'lead' ? 'This waybill is assigned to someone else.' : 'This waybill belongs to another broker.' });
+        h.claim = { by: who.email, at: new Date().toISOString() };
+        b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
+        return out(200, { ok: true, batch: b });
+      }
+      if (action === 'batchPull') {   // queue: take the next waybill that's free and mine to work
+        const h = (b.houses || []).find(h => !done(h) && !active(h) && mine(h) && h.status !== 'noentry' && h.lane !== 'noentry');
+        if (!h) return out(200, { ok: true, none: true, batch: b });
+        h.claim = { by: who.email, at: new Date().toISOString() };
+        b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
+        return out(200, { ok: true, key: h.key, batch: b });
+      }
+      if (action === 'batchRelease') {   // let a waybill go (only your own claim)
+        const h = house(body.key); if (h && h.claim && h.claim.by === who.email) { delete h.claim; b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b); }
+        return out(200, { ok: true, batch: b });
+      }
+    }
     // Savings check: the legal savings on this entry (with the importer's remembered procedure, if any)
     if (action === 'savings') {
       const draft = { ...(body.draft || {}) }; const imp = gl.importerKey(((draft.invoice || {}).buyer || {}).name);
