@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="theme-color" content="#F4F5F2">
+<meta name="theme-color" content="#0E3B5C">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Landed: what it really costs in St Vincent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script>
 (function () { // dark or light before the page draws: the saved choice (shared with AVA), else the phone's setting
   var t = null; try { t = localStorage.getItem('ava_theme'); } catch (e) {}
@@ -16,61 +16,76 @@
 })();
 </script>
 <style>
-:root{--ink:#15211B;--ink2:#4A5A51;--mute:#5C6B62;--line:#DCE2DE;--bg:#F4F5F2;--green:#1F6B45;--green2:#EAF4EE;--amber:#6B3E07;--amberbg:#FDF3E4;
-  --card:#FFFFFF;--field:#FFFFFF;--fieldline:#C5CEC8;--soft:#E3E8E4;--dash:#B8C6BD;--row:#EEF1EF;--gtext:#1F6B45;--gline:#CFE3D7;--amberline:#F0D3A8;--capline:#B8CFC1;--panel:#F2F4F3;--brand:#123F3F;--gold:#E8A317;--focus:#8FC3A6;color-scheme:light}
+:root{ /* Price tag: harbour blue, sun yellow, hibiscus pink; Bricolage Grotesque for headings and prices, Figtree for text */
+  --bg:#0E3B5C;--onbg:#FFFFFF;--onbg2:#C9DBE8;--card:#FFFFFF;--ink:#0E3B5C;--ink2:#3F5A6E;--mute:#5E7587;--line:#E3EAF0;
+  --field:#FFFFFF;--fieldline:#C3D1DC;--soft:#EEF3F7;--sun:#FFC845;--onsun:#0E3B5C;--hib:#E6417A;
+  --green:#0E3B5C;--onsel:#FFFFFF;--green2:#EAF2F8;--gtext:#0E5E91;--gline:#D6E2EC;--panel:#F1F5F8;--row:#EDF2F6;
+  --amber:#6B3E07;--amberbg:#FDF3E4;--amberline:#F0D3A8;--capline:#C3D1DC;--dash:#4D7A99;--brand:#FFFFFF;--gold:#FFC845;--focus:#FFC845;color-scheme:light}
 /* dark: the phone's own setting, unless the switch says otherwise (shared with AVA: same saved choice) */
-html[data-theme="dark"]{--ink:#E8EDEA;--ink2:#B7C3BC;--mute:#8F9D95;--line:#2C3531;--bg:#0F1412;--green:#2E8B5B;--green2:#15281E;--amber:#F3C98B;--amberbg:#2A2013;
-  --card:#181E1B;--field:#111714;--fieldline:#3A4540;--soft:#26302B;--dash:#3A4842;--row:#222A26;--gtext:#6CCF9A;--gline:#24402F;--amberline:#5A4320;--capline:#2F4A3A;--panel:#202825;--brand:#EAF2EF;--gold:#F0B840;--focus:#3F7A5A;color-scheme:dark}
+html[data-theme="dark"]{--bg:#061824;--onbg:#E9F1F7;--onbg2:#9FB7C9;--card:#0F2A3D;--ink:#E9F1F7;--ink2:#B3C6D4;--mute:#8AA2B4;--line:#23415A;
+  --field:#0A2233;--fieldline:#2C4B63;--soft:#183650;--green:#FFC845;--onsel:#0E3B5C;--green2:#14324A;--gtext:#FFC845;--gline:#23415A;--panel:#0A2233;--row:#1A3850;
+  --amber:#F3C98B;--amberbg:#2A2013;--amberline:#5A4320;--capline:#2C4B63;--dash:#2C4B63;--brand:#E9F1F7;--gold:#FFC845;color-scheme:dark}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.mode{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.mode{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:transparent;color:var(--onbg);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
 .mode svg{width:20px;height:20px}
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:16px}
+body{margin:0;font-family:Figtree,system-ui,sans-serif;color:var(--onbg);background:var(--bg);font-size:16px}
 .wrap{max-width:640px;margin:0 auto;padding:28px 16px 48px}
 h1{margin:0 0 10px;line-height:1}
 /* the Landed wordmark: tight heavy lettering over a gold double rule, the line under a final total */
-.wordmark{display:inline-flex;flex-direction:column;gap:2px;font:800 32px/0.9 Inter,sans-serif;letter-spacing:-.035em;color:var(--brand)}
+.wordmark{display:inline-flex;flex-direction:column;gap:2px;font:800 30px/0.9 'Bricolage Grotesque',sans-serif;letter-spacing:-.035em;color:var(--brand)}
 .wordmark i{display:block;height:2px;border-radius:2px;background:var(--gold)}
 .wordmark i:first-of-type{margin-top:2px}
-.sub{color:var(--ink2);margin:0 0 22px;line-height:1.45}
-.box{background:var(--card);border:2px dashed var(--dash);border-radius:16px;padding:18px;transition:border-color .15s,background .15s}
-.box.drag{border-color:var(--green);background:var(--green2)}
-input,select{font:16px Inter;padding:12px;border:1px solid var(--fieldline);border-radius:10px;min-height:48px;background:var(--field);color:var(--ink);width:100%}
+.hl{font:800 34px/1.02 'Bricolage Grotesque',sans-serif;letter-spacing:-.025em;margin:26px 0 10px;max-width:14ch}
+.sub{color:var(--onbg2);margin:0 0 22px;line-height:1.45;font-size:16px;max-width:36ch}
+.box{border-radius:18px;transition:background .15s,outline-color .15s;outline:2px dashed transparent;outline-offset:6px}
+.box.drag{outline-color:var(--sun)}
+.paste{display:flex;gap:6px;background:var(--field);border-radius:14px;padding:6px;border:1px solid var(--fieldline)}
+.paste input{border:0;min-height:44px;padding:10px;flex:1;min-width:0;background:transparent}
+.paste input:focus{outline:0}.paste:focus-within{outline:3px solid var(--sun);outline-offset:1px}
+.paste .btn{flex:0 0 auto;min-height:44px;padding:10px 18px}
+.shotbtn{margin-top:10px;width:100%;display:flex;gap:12px;align-items:center;background:transparent;border:1.5px solid var(--dash);border-radius:14px;padding:11px 12px;color:var(--onbg);font:500 15px Figtree,sans-serif;cursor:pointer;text-align:left;min-height:56px}
+.shotbtn .sq{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font:600 20px Figtree;flex:0 0 auto}
+input,select{font:16px Figtree,sans-serif;padding:12px;border:1px solid var(--fieldline);border-radius:10px;min-height:48px;background:var(--field);color:var(--ink);width:100%}
 input:focus,select:focus{outline:2px solid var(--focus);border-color:var(--green)}
-.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:12px 0}
-.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
-.btn{border:0;border-radius:10px;padding:14px 18px;font:600 15px Inter;cursor:pointer;min-height:50px}
-.pri{background:var(--green);color:#fff;flex:1}.pri:disabled{opacity:.6;cursor:default}
+.btn{border:0;border-radius:10px;padding:14px 18px;font:700 15px Figtree,sans-serif;cursor:pointer;min-height:50px}
+.pri{background:var(--sun);color:var(--onsun);flex:1}.pri:disabled{opacity:.6;cursor:default}
 .sec{background:var(--soft);color:var(--ink)}
+.again{background:transparent;color:var(--onbg);border:1.5px solid var(--dash)}
 .shots{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .shots figure{position:relative;margin:0}
 .shots img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
-.shots button{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:var(--ink);color:#fff;font:700 14px Inter;cursor:pointer}
-.shots .count{align-self:center;font-size:14px;color:var(--ink2)}
+.shots button{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:var(--ink);color:#fff;font:700 14px Figtree;cursor:pointer}
+.shots .count{align-self:center;font-size:14px;color:var(--onbg2)}
+.box .hint{color:var(--onbg2)}
 .hint{font-size:13px;color:var(--mute);margin:10px 0 0;line-height:1.45}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
-.status{margin:18px 2px;color:var(--ink2);font-size:15px;display:flex;gap:10px;align-items:center}
-.spin{width:18px;height:18px;border:3px solid var(--gline);border-top-color:var(--gtext);border-radius:50%;animation:s 1s linear infinite}
+.status{margin:18px 2px;color:var(--onbg2);font-size:15px;display:flex;gap:10px;align-items:center}
+.spin{width:18px;height:18px;border:3px solid rgba(255,255,255,.2);border-top-color:var(--sun);border-radius:50%;animation:s 1s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
 .err{background:var(--amberbg);border:1px solid var(--amberline);color:var(--amber);border-radius:12px;padding:12px 14px;margin-top:16px;line-height:1.45}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:18px}
+/* the result hangs as a price tag: cut corners and a punched hole */
+.card{background:var(--card);color:var(--ink);border-radius:16px;padding:40px 18px 18px;margin-top:26px;position:relative;
+  clip-path:polygon(22% 0,78% 0,100% 26px,100% 100%,0 100%,0 26px)}
+.card::before{content:"";position:absolute;left:50%;top:14px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--bg)}
 .item{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--row)}
 .item .name{font-weight:600}
 .item .who{display:flex;gap:12px;align-items:flex-start;min-width:0;flex:1}
 .thumb{flex:0 0 auto;width:72px;height:72px;border-radius:10px;border:1px solid var(--line);background:var(--panel);object-fit:contain;display:block}
-.thumb.none{display:flex;align-items:center;justify-content:center;color:var(--mute);font:600 22px Inter}
+.thumb.none{display:flex;align-items:center;justify-content:center;color:var(--mute);font:700 22px 'Bricolage Grotesque'}
 .item small{color:var(--mute);display:block;margin-top:3px;line-height:1.4}
 .qty{width:64px!important;min-height:36px!important;padding:6px 8px!important;font-size:15px!important;margin-left:6px}
 .ship{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
 .shipnote{font-size:13px;color:var(--mute);margin:8px 0 0;line-height:1.45}
 .big{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px}
-.big .num{font-family:'Space Grotesk';font-size:32px;font-weight:700;color:var(--gtext)}
-.slider{background:var(--green2);border-radius:14px;padding:16px;margin-top:14px}
+.big{flex-wrap:wrap;gap:4px 12px}.big .num{font:800 42px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;color:var(--ink)}
+.slider{background:var(--hib);color:#fff;border-radius:14px;padding:16px;margin-top:16px}
+.slider .sell{border-color:rgba(255,255,255,.35)!important}
 .slider .head{display:flex;justify-content:space-between;font-weight:600}
-.slider input{accent-color:var(--green);min-height:36px;padding:0;border:0;background:none}
+.slider input{accent-color:#FFFFFF;min-height:36px;padding:0;border:0;background:none}
 .sell{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:15px}
-.sell strong{font-family:'Space Grotesk';font-size:19px;white-space:nowrap}
+.sell strong{font:800 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;white-space:nowrap}
 details{margin-top:14px;font-size:14px}
 summary{cursor:pointer;color:var(--gtext);font-weight:600;min-height:32px}
 .lines div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
@@ -80,12 +95,12 @@ summary{cursor:pointer;color:var(--gtext);font-weight:600;min-height:32px}
 .cap{border:1px solid var(--capline);border-radius:12px;padding:12px;margin-top:12px;font-size:14px;line-height:1.5}
 .again{margin-top:18px;width:100%}
 .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.btns .seeme{margin-top:0}
-button.seeme{white-space:nowrap;margin-top:6px;background:var(--card);color:var(--gtext);border:1px solid var(--gtext);border-radius:8px;padding:7px 10px;font:600 13px Inter;cursor:pointer;min-height:36px}
+button.seeme{white-space:nowrap;margin-top:6px;background:var(--card);color:var(--gtext);border:1px solid var(--gtext);border-radius:8px;padding:7px 10px;font:600 13px Figtree;cursor:pointer;min-height:36px}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 @media (min-width:700px){.ov{align-items:center}}
 .sheet{background:var(--card);color:var(--ink);width:100%;max-width:520px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 24px}
 @media (min-width:700px){.sheet{border-radius:18px}}
-.sheet h2{font-family:'Space Grotesk';margin:0 0 4px;font-size:20px}
+.sheet h2{font:800 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;margin:0 0 4px}
 .sheet .row2{display:flex;gap:12px;align-items:flex-start;margin-top:12px}
 .sheet canvas,.sheet .pimg{width:120px;height:160px;object-fit:contain;background:var(--panel);border-radius:10px;border:1px solid var(--line);flex:0 0 auto}
 .sheet .col{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;font-size:14px}
@@ -96,7 +111,7 @@ button.seeme{white-space:nowrap;margin-top:6px;background:var(--card);color:var(
 .consent input{width:20px;height:20px;min-height:0;margin-top:1px;flex:0 0 auto}
 .result img{width:100%;border-radius:12px;margin-top:12px;display:block}
 .x{float:right;background:none;border:0;font-size:26px;line-height:1;cursor:pointer;color:var(--mute);min-height:36px}
-footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
+footer{font-size:12px;color:var(--onbg2);line-height:1.55;margin-top:28px}
 .hide{display:none!important}
 </style>
 </head>
@@ -104,19 +119,17 @@ footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
 <div class="wrap">
   <div class="top"><h1><span class="wordmark" aria-label="Landed">Landed<i aria-hidden="true"></i><i aria-hidden="true"></i></span></h1>
   <button class="mode" id="mode" type="button" aria-label="Dark mode" aria-pressed="false"></button></div>
-  <p class="sub">Paste the link to anything you're buying, or add a screenshot. See what it really costs once it's in St Vincent, and what to sell it for.</p>
+  <h2 class="hl">Know your price before it ships</h2>
+  <p class="sub">Shein, Amazon, Temu, anywhere. We add the shipping, duty and VAT to St Vincent, and show what to sell it for.</p>
 
   <div class="box" id="box">
-    <label for="url" class="hide">Link to the item</label>
-    <input type="url" id="url" placeholder="Paste a link (Shein, Amazon, Temu, BE FORWARD…)" autocomplete="off">
-    <div class="or">or</div>
-    <div class="actions">
-      <button class="btn sec" id="pick" type="button">Add a screenshot</button>
-      <button class="btn pri" id="go" type="button">Show me the cost</button>
-    </div>
+    <div class="paste"><label for="url" class="hide">Link to the item</label>
+      <input type="url" id="url" placeholder="Paste a link" autocomplete="off">
+      <button class="btn pri" id="go" type="button">Price it</button></div>
+    <button class="shotbtn" id="pick" type="button"><span class="sq" aria-hidden="true">+</span><span id="pickTxt">Or add screenshots of your cart</span></button>
     <input type="file" id="file" accept="image/*" multiple class="hide">
     <div class="shots hide" id="shots"></div>
-    <p class="hint">Add as many screenshots as you need (up to 8): a long cart over several screens, or items from different pages. You can also paste screenshots straight in.</p>
+    <p class="hint">Up to 8 screenshots: a long cart over several screens, or items from different pages. You can also paste them straight in.</p>
   </div>
 
   <div class="status hide" id="status"><div class="spin" aria-hidden="true"></div><span id="statusText"></span></div>
@@ -208,7 +221,7 @@ function drawShots() {
   $('shots').classList.toggle('hide', !shots.length);
   $('shots').innerHTML = shots.map((s, i) => `<figure><img src="${s.src}" alt="Screenshot ${i + 1}"><button type="button" data-x="${i}" aria-label="Remove screenshot ${i + 1}">×</button></figure>`).join('')
     + (shots.length ? `<span class="count">${shots.length} screenshot${shots.length > 1 ? 's' : ''}${shots.length >= MAX_SHOTS ? ' (the most)' : ''}</span>` : '');
-  $('pick').textContent = shots.length ? 'Add another screenshot' : 'Add a screenshot';
+  $('pickTxt').textContent = shots.length ? 'Add another screenshot' : 'Or add screenshots of your cart';
 }
 ['dragover', 'dragenter'].forEach((ev) => $('box').addEventListener(ev, (e) => { e.preventDefault(); $('box').classList.add('drag'); }));
 ['dragleave', 'drop'].forEach((ev) => $('box').addEventListener(ev, (e) => { e.preventDefault(); $('box').classList.remove('drag'); }));
@@ -430,7 +443,7 @@ $('cMark').addEventListener('input', showCarMarkup);
   var moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
   function show() { var d = document.documentElement.getAttribute('data-theme') === 'dark';
     b.innerHTML = d ? sun : moon; b.setAttribute('aria-pressed', String(d)); b.title = d ? 'Light mode' : 'Dark mode';
-    var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = d ? '#0F1412' : '#F4F5F2'; }
+    var m = document.querySelector('meta[name=theme-color]'); if (m) m.content = d ? '#061824' : '#0E3B5C'; }
   b.addEventListener('click', function () { var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next); try { localStorage.setItem('ava_theme', next); } catch (e) {} show(); });
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function (e) {

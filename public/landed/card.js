@@ -305,8 +305,8 @@
 .pc-fonts button{min-height:48px;border:1px solid var(--fieldline,#C5CEC8);border-radius:10px;background:var(--field,#fff);color:var(--ink);font-size:17px;line-height:1.15;cursor:pointer;padding:6px 8px}
 .pc-fonts button[aria-selected=true]{border:2px solid var(--green);background:var(--green2)}
 .pc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.pc-chips button,.pc-seg button{min-height:40px;min-width:46px;border-radius:8px;border:1px solid var(--fieldline,#C5CEC8);background:var(--field,#fff);font:600 14px Inter;color:var(--ink);cursor:pointer;padding:6px 10px}
-.pc-chips button[aria-pressed=true],.pc-seg button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.pc-chips button,.pc-seg button{min-height:40px;min-width:46px;border-radius:8px;border:1px solid var(--fieldline,#C5CEC8);background:var(--field,#fff);font:600 14px Figtree,Inter,sans-serif;color:var(--ink);cursor:pointer;padding:6px 10px}
+.pc-chips button[aria-pressed=true],.pc-seg button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:var(--onsel,#fff)}
 .pc-seg{display:flex;gap:6px;margin-top:6px}.pc-seg button{flex:1}
 .pc-prev{margin-top:14px;display:flex;justify-content:center}
 .pc-prev canvas{width:100%;max-width:340px;height:auto;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);background:var(--panel,#eee)}
