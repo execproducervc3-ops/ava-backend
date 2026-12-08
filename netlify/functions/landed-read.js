@@ -10,11 +10,11 @@ const SHAPE = `{"store":"store or site name, or null",
 "currency":"USD, XCD, GBP, EUR, CAD... as shown (a bare $ on Shein, Amazon, Temu, eBay, BE FORWARD is USD)",
 "items":[{"description":"what the item is, in plain words, with material if shown (e.g. women's cotton dress, silicone phone case)","short_name":"2 to 5 words a shop would put on a price tag, no brand, size or store name (e.g. Polka Dot Lace Maxi Dress)","unit_price":0.00,"quantity":1,"est_weight_lb":0.0,"wearable":true or false,"photo":null or {"shot":1,"box":[left,top,right,bottom]}}],
 "shipping_shown":0.00 or null (shipping charged by the store, in the same currency),
-"vehicle":null or {"make_model":"...","year":2019,"engine_cc":1490,"fuel":"Petrol|Diesel|Hybrid(Petrol)|Hybrid(Diesel)|Electric","seats":5,"fob_usd":0,"total_usd":0 or null,"total_to":"destination port of the total price, or null"},
+"vehicle":null or {"make_model":"...","year":2019,"engine_cc":1490,"fuel":"Petrol|Diesel|Hybrid(Petrol)|Hybrid(Diesel)|Electric","seats":5,"fob_usd":0,"total_usd":0 or null,"total_to":"destination port of the total price, or null","photo":null or {"shot":1,"box":[left,top,right,bottom]}},
 "note":"anything unclear, short, or null"}
 Rules: unit_price is the price actually charged per item after any sale price shown (not the crossed-out price). quantity from the cart or 1. est_weight_lb is one item's own weight in pounds, WITHOUT packaging (packaging is added once per parcel). If the page or screenshot shows a weight for the item, use it. Otherwise estimate from typical weights for one item: bra, underwear, swimsuit or jewellery 0.05 to 0.2; T-shirt, top, leggings or wig 0.3 to 0.4; short or slip dress 0.4; long or maxi dress 0.5 to 0.7; hoodie or sweater 0.8 to 1; jeans 1.2; sandals or slides 0.8; sneakers 1.5 (2.5 if the box ships too); handbag 1; phone case 0.1. Lighter is usually closer: most fast-fashion pieces weigh well under a pound. For a vehicle: fob_usd is the car's own price; total_usd is the delivered (CIF/C&F) total if shown.
 wearable is true only for clothing worn on the body (tops, shirts, dresses, skirts, trousers, shorts, jackets, jumpsuits, swimwear, lingerie sets), false for shoes, bags, jewellery, wigs and everything else.
-photo: only when reading screenshots. Where the item's own product picture appears, give the screenshot number (1 = first) and the picture's box as fractions of that screenshot's width and height (0 to 1), tight around the product picture only, not text or buttons. If the item has no picture shown, null.`;
+photo: only when reading screenshots. Where the item's own product picture appears, give the screenshot number (1 = first) and the picture's box as fractions of that screenshot's width and height (0 to 1), tight around the product picture only, not text or buttons. If the item has no picture shown, null. For a vehicle, vehicle.photo is the car's main photo (the largest picture of the outside of the car), in whichever screenshot it appears; on a long page split over several screenshots it is often in the first.`;
 
 const strip = (s) => String(s || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
@@ -123,6 +123,7 @@ async function readLink(url) {
   const r = await gl.askJSON(READ_SYSTEM, [{ type: 'text', text: `Page at ${f.host}:\nTITLE: ${f.facts.title}\nMETA: ${JSON.stringify(f.facts.meta)}\nJSON-LD: ${f.facts.ld}\nTEXT: ${f.facts.text}\n\nJSON: ${SHAPE}` }], { maxTokens: 1500, ms: 15000 });
   const out = { ...r, from: 'link', host: f.host };
   if (f.facts.image && Array.isArray(out.items)) out.items = out.items.map((it, i) => (i === 0 && it ? { ...it, image_url: f.facts.image } : it));
+  if (f.facts.image && out.vehicle && typeof out.vehicle === 'object') out.vehicle = { ...out.vehicle, image_url: f.facts.image };
   return out;
 }
 
