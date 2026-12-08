@@ -50,11 +50,22 @@ async function readLink(url) {
   return { ...r, from: 'link', host: f.host };
 }
 
-async function readImage(data, mediaType) {
-  const mt = /^image\/(png|jpeg|webp|gif)$/.test(mediaType) ? mediaType : 'image/jpeg';
-  const r = await gl.askJSON(READ_SYSTEM, [{ type: 'image', source: { type: 'base64', media_type: mt, data } }, { type: 'text', text: `Read this screenshot.\nJSON: ${SHAPE}` }], { maxTokens: 1500, ms: 18000 });
-  return { ...r, from: 'screenshot' };
+// One or more screenshots (up to 8): a long cart scrolled over several screens, or items from different pages.
+async function readImages(list) {
+  const imgs = list.slice(0, 8).filter((im) => im && im.data);
+  const content = [];
+  imgs.forEach((im, i) => {
+    const mt = /^image\/(png|jpeg|webp|gif)$/.test(im.type || '') ? im.type : 'image/jpeg';
+    if (imgs.length > 1) content.push({ type: 'text', text: `Screenshot ${i + 1} of ${imgs.length}:` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: mt, data: String(im.data) } });
+  });
+  const many = imgs.length > 1
+    ? `Read these ${imgs.length} screenshots together as one order. They may be the same cart scrolled, so an item that appears in more than one screenshot (same name, price and options) is listed ONCE with its quantity, not added again. Different items from different screenshots are all listed.`
+    : 'Read this screenshot.';
+  const r = await gl.askJSON(READ_SYSTEM, [...content, { type: 'text', text: `${many}\nJSON: ${SHAPE}` }], { maxTokens: 2500, ms: 22000 });
+  return { ...r, from: imgs.length > 1 ? 'screenshots' : 'screenshot', screenshots: imgs.length };
 }
+const readImage = (data, type) => readImages([{ data, type }]);
 
 // Green Lane's classifier in two calls (each well inside Netlify's time limit):
 //   classifyA(items) -> HS 2022 subheading and SVG candidate lines for each item
@@ -76,4 +87,4 @@ async function classifyB(items) {
 }
 async function classify(items) { return classifyB(await classifyA(items)); }
 
-module.exports = { readLink, readImage, classify, classifyA, classifyB, pageFacts, fetchLink };
+module.exports = { readLink, readImage, readImages, classify, classifyA, classifyB, pageFacts, fetchLink };

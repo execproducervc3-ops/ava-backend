@@ -5,7 +5,7 @@
 //   GET  ?action=tariff&q=dress    public: SVG tariff lines for goods (text match, then AI headings, cached, capped daily)
 //   GET  ?action=forwarders        public: forwarders and their published rates
 //   POST ?action=calc              public: landed cost of a vehicle or a basket of goods (figures the user typed)
-//   POST ?action=read              public: { url } or { image: { data, type } } -> the item(s) and price, read by AI
+//   POST ?action=read              public: { url } or { images: [{ data, type }] } (up to 8) -> the item(s) and price, read by AI
 //   POST ?action=classify          public: { items } -> the SVG tariff line for each (Green Lane's classifier)
 //   POST ?action=login             admin password check
 //   POST ?action=search            admin: filtered cars
@@ -138,6 +138,7 @@ exports.handler = async (event) => {
         if (b.stage === 'B') return json(200, { lines: await RD.classifyB(its) });
         return json(200, { items: await RD.classifyA(its) });
       }
+      if (Array.isArray(b.images) && b.images.length) return json(200, await RD.readImages(b.images));
       if (b.image && b.image.data) return json(200, await RD.readImage(String(b.image.data), String(b.image.type || '')));
       if (b.url) {
         const r = await RD.readLink(b.url);

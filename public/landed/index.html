@@ -24,8 +24,11 @@ input:focus,select:focus{outline:2px solid #8FC3A6;border-color:var(--green)}
 .btn{border:0;border-radius:10px;padding:14px 18px;font:600 15px Inter;cursor:pointer;min-height:50px}
 .pri{background:var(--green);color:#fff;flex:1}.pri:disabled{opacity:.6;cursor:default}
 .sec{background:#E3E8E4;color:var(--ink)}
-.shot{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--ink2)}
-.shot img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.shots{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.shots figure{position:relative;margin:0}
+.shots img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
+.shots button{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:0;background:var(--ink);color:#fff;font:700 14px Inter;cursor:pointer}
+.shots .count{align-self:center;font-size:14px;color:var(--ink2)}
 .hint{font-size:13px;color:var(--mute);margin:10px 0 0;line-height:1.45}
 label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
 .status{margin:18px 2px;color:var(--ink2);font-size:15px;display:flex;gap:10px;align-items:center}
@@ -71,9 +74,9 @@ footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
       <button class="btn sec" id="pick" type="button">Add a screenshot</button>
       <button class="btn pri" id="go" type="button">Show me the cost</button>
     </div>
-    <input type="file" id="file" accept="image/*" class="hide">
-    <div class="shot hide" id="shot"><img id="shotImg" alt="Your screenshot"><span>Screenshot added</span><button class="btn sec" id="unshot" type="button" style="min-height:36px;padding:6px 10px">Remove</button></div>
-    <p class="hint">A screenshot of your whole cart works too. You can also paste a screenshot straight in.</p>
+    <input type="file" id="file" accept="image/*" multiple class="hide">
+    <div class="shots hide" id="shots"></div>
+    <p class="hint">Add as many screenshots as you need (up to 8): a long cart over several screens, or items from different pages. You can also paste screenshots straight in.</p>
   </div>
 
   <div class="status hide" id="status"><div class="spin" aria-hidden="true"></div><span id="statusText"></span></div>
@@ -125,7 +128,8 @@ const fmt = (n) => 'EC$' + (Number(n) || 0).toLocaleString('en-US', { minimumFra
 const money = (n, c) => (c === 'XCD' ? 'EC$' : c === 'USD' ? 'US$' : c + ' ') + (Number(n) || 0).toFixed(2);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const remember = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-let shot = null, state = null, FW = [];
+let shots = [], state = null, FW = [];
+const MAX_SHOTS = 8;
 
 fetch(`${API}?action=forwarders`).then((r) => r.json()).then((r) => {
   FW = r.forwarders || [];
@@ -136,25 +140,32 @@ fetch(`${API}?action=forwarders`).then((r) => r.json()).then((r) => {
 
 // ---- input
 $('pick').onclick = () => $('file').click();
-$('file').onchange = (e) => e.target.files[0] && takeImage(e.target.files[0]);
-$('unshot').onclick = () => { shot = null; $('shot').classList.add('hide'); };
-document.addEventListener('paste', (e) => { const f = [...((e.clipboardData || {}).items || [])].find((i) => i.type.startsWith('image/')); if (f) { e.preventDefault(); takeImage(f.getAsFile()); } });
+$('file').onchange = (e) => { [...e.target.files].forEach(takeImage); e.target.value = ''; };
+$('shots').addEventListener('click', (e) => { const b = e.target.closest('[data-x]'); if (b) { shots.splice(Number(b.dataset.x), 1); drawShots(); } });
+document.addEventListener('paste', (e) => { const fs = [...((e.clipboardData || {}).items || [])].filter((i) => i.type.startsWith('image/')); if (fs.length) { e.preventDefault(); fs.forEach((f) => takeImage(f.getAsFile())); } });
+function drawShots() {
+  $('shots').classList.toggle('hide', !shots.length);
+  $('shots').innerHTML = shots.map((s, i) => `<figure><img src="${s.src}" alt="Screenshot ${i + 1}"><button type="button" data-x="${i}" aria-label="Remove screenshot ${i + 1}">×</button></figure>`).join('')
+    + (shots.length ? `<span class="count">${shots.length} screenshot${shots.length > 1 ? 's' : ''}${shots.length >= MAX_SHOTS ? ' (the most)' : ''}</span>` : '');
+  $('pick').textContent = shots.length ? 'Add another screenshot' : 'Add a screenshot';
+}
 ['dragover', 'dragenter'].forEach((ev) => $('box').addEventListener(ev, (e) => { e.preventDefault(); $('box').classList.add('drag'); }));
 ['dragleave', 'drop'].forEach((ev) => $('box').addEventListener(ev, (e) => { e.preventDefault(); $('box').classList.remove('drag'); }));
-$('box').addEventListener('drop', (e) => { const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/')); if (f) takeImage(f); });
+$('box').addEventListener('drop', (e) => { [...e.dataTransfer.files].filter((x) => x.type.startsWith('image/')).forEach(takeImage); });
 $('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
 $('go').onclick = go;
-$('again').onclick = () => { shot = null; state = null; $('url').value = ''; $('shot').classList.add('hide'); ['goods', 'car', 'again', 'err'].forEach((id) => $(id).classList.add('hide')); $('box').classList.remove('hide'); $('go').disabled = false; $('url').focus(); };
+$('again').onclick = () => { shots = []; drawShots(); state = null; $('url').value = ''; ['goods', 'car', 'again', 'err'].forEach((id) => $(id).classList.add('hide')); $('box').classList.remove('hide'); $('go').disabled = false; $('url').focus(); };
 
 function takeImage(file) {   // shrunk to 1600px JPEG before sending
+  if (!file || shots.length >= MAX_SHOTS) return;
   const img = new Image();
   img.onload = () => {
     const k = Math.min(1, 1600 / Math.max(img.width, img.height));
     const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     const d = c.toDataURL('image/jpeg', 0.85);
-    shot = { data: d.split(',')[1], type: 'image/jpeg' };
-    $('shotImg').src = d; $('shot').classList.remove('hide');
+    if (shots.length < MAX_SHOTS) shots.push({ data: d.split(',')[1], type: 'image/jpeg', src: d });
+    drawShots();
   };
   img.src = URL.createObjectURL(file);
 }
@@ -166,11 +177,11 @@ const post = (action, body) => fetch(`${API}?action=${action}`, { method: 'POST'
 async function go() {
   const url = $('url').value.trim();
   $('err').classList.add('hide');
-  if (!url && !shot) return fail('Paste a link or add a screenshot first.');
+  if (!url && !shots.length) return fail('Paste a link or add a screenshot first.');
   $('go').disabled = true;
   try {
-    status(shot ? 'Reading your screenshot…' : 'Reading the page…');
-    const r = await post('read', shot ? { image: shot } : { url });
+    status(shots.length > 1 ? `Reading your ${shots.length} screenshots…` : shots.length ? 'Reading your screenshot…' : 'Reading the page…');
+    const r = await post('read', shots.length ? { images: shots.map(({ data, type }) => ({ data, type })) } : { url });
     if (r.error) return fail(r.error);
     if (r.kind === 'vehicle' && r.vehicle && r.vehicle.fob_usd) { state = r; $('box').classList.add('hide'); status(''); return showCar(); }
     const items = (r.items || []).filter((x) => x && x.description && Number(x.unit_price) > 0);
