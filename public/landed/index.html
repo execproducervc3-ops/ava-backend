@@ -81,7 +81,8 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:60
 .big{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px}
 .big{flex-wrap:wrap;gap:4px 12px}.big .num{font:800 42px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;color:var(--ink)}
 .slider{background:var(--hib);color:#fff;border-radius:14px;padding:16px;margin-top:16px}
-.slider .sell{border-color:rgba(255,255,255,.35)!important}
+.slider .each.next{border-top:1px solid rgba(255,255,255,.35);margin-top:10px;padding-top:8px}
+.slider .ename{font-weight:700;font-size:14px;margin-top:4px}
 .slider .head{display:flex;justify-content:space-between;font-weight:600}
 .slider input{accent-color:#FFFFFF;min-height:36px;padding:0;border:0;background:none}
 .sell{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:15px}
@@ -140,7 +141,7 @@ footer{font-size:12px;color:var(--onbg2);line-height:1.55;margin-top:28px}
     <div id="gItems"></div>
     <div class="ship">
       <label class="f">Shipping with<select id="fw"></select></label>
-      <label class="f" id="wWrap">Weight (lb)<input id="lb" type="number" min="0" step="0.5" inputmode="decimal"></label>
+      <label class="f" id="wWrap">Weight (lb)<input id="lb" type="number" min="0" step="0.1" inputmode="decimal"></label>
       <label class="f hide" id="rWrap">Their rate per lb (US$)<input id="rate" type="number" min="0" step="0.25" inputmode="decimal" placeholder="e.g. 4.00"></label>
       <label class="f hide" id="sWrap">Shipping the store charges<input id="storeShip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
     </div>
@@ -268,7 +269,7 @@ async function go() {
     state = { ...r, items: items.map((it, i) => ({ ...it, quantity: Math.max(1, Number(it.quantity) || 1), tariff: (c.lines || [])[i] })) };
     await Promise.all(state.items.map(async (it) => { it.thumb = await cropThumb(it).catch(() => null); }));
     if (!state.items.some((it) => it.tariff)) return fail("We couldn't place that item in the customs tariff. Try a clearer screenshot or a different link.");
-    $('lb').value = Math.max(1, Math.ceil(state.items.reduce((s, it) => s + (Number(it.est_weight_lb) || 0.5) * it.quantity, 0) * 2) / 2);
+    state.lbTyped = false; $('lb').value = estWeight();
     $('storeShip').value = Number(state.shipping_shown) || '';
     $('box').classList.add('hide');
     syncShipFields(); await calcGoods();
@@ -311,14 +312,23 @@ async function calcGoods() {
 function showGoodsMarkup() {
   const m = Number($('gMark').value) / 100, r = state && state.result; $('gPct').textContent = Math.round(m * 100) + '%';
   if (!r) return;
-  $('gSell').innerHTML = r.items.map((x) => `<div class="sell"><span>Sell ${esc(x.desc)} at</span><strong>${fmt(x.perUnit * (1 + m))}</strong></div>`).join('')
-    + `<div class="sell" style="border-top:1px solid var(--gline);margin-top:8px;padding-top:8px"><span>Profit on all of it</span><strong>${fmt(r.totals.landed * m)}</strong></div>`;
+  // per piece: what to sell one for, and the profit on one (whatever the quantity)
+  const many = r.items.length > 1;
+  $('gSell').innerHTML = r.items.map((x, i) => {
+    const it = state.items.find((y) => y.description === x.desc) || {}, name = (it.short_name || x.desc || '').trim();
+    return `<div class="each${i ? ' next' : ''}">${many ? `<div class="ename">${esc(name)}</div>` : ''}`
+      + `<div class="sell"><span>Sell each at</span><strong>${fmt(x.perUnit * (1 + m))}</strong></div>`
+      + `<div class="sell"><span>Profit on each</span><strong>${fmt(x.perUnit * m)}</strong></div></div>`;
+  }).join('');
 }
 $('gMark').addEventListener('input', showGoodsMarkup);
 let t = null; const soon = (fn) => { clearTimeout(t); t = setTimeout(fn, 400); };
 $('fw').addEventListener('change', () => { remember.set('landed.fw', $('fw').value); syncShipFields(); calcGoods(); });
-['lb', 'rate', 'storeShip'].forEach((id) => $(id).addEventListener('input', () => { if (id === 'rate') remember.set('landed.rate', $('rate').value); soon(calcGoods); }));
-document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.q !== undefined && state) { state.items[Number(e.target.dataset.q)].quantity = Math.max(1, Number(e.target.value) || 1); soon(calcGoods); } });
+// the weight is our estimate (each item's weight times how many); it follows the quantities until the user types their own
+// each item's own weight times how many, plus the mailer bag once (about 0.2 lb), to the nearest tenth above
+const estWeight = () => Math.max(0.5, Math.ceil((state.items.reduce((s, it) => s + (Number(it.est_weight_lb) || 0.4) * it.quantity, 0) + 0.2) * 10) / 10);
+['lb', 'rate', 'storeShip'].forEach((id) => $(id).addEventListener('input', () => { if (id === 'rate') remember.set('landed.rate', $('rate').value); if (id === 'lb' && state) state.lbTyped = true; soon(calcGoods); }));
+document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.q !== undefined && state) { state.items[Number(e.target.dataset.q)].quantity = Math.max(1, Number(e.target.value) || 1); if (!state.lbTyped) $('lb').value = estWeight(); soon(calcGoods); } });
 
 // ---- thumbnails: the product picture cut from the screenshot, or the page's own picture for a link
 async function cropCanvas(it, max) {
