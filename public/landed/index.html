@@ -301,7 +301,8 @@ async function calcCar() {
     r.localXcd ? ['Local costs', r.localXcd] : null, ['Landed cost', r.landed, 1],
   ].filter(Boolean).map(([k, v, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(v)}</span></div>`).join('');
   const capPct = r.markup / r.landed * 100;
-  $('vMark').max = Math.ceil(capPct * 10) / 10;   // the last step lands on the legal ceiling (prices are capped below) if (Number($('vMark').value) > Number($('vMark').max) || !$('vMark').dataset.touched) $('vMark').value = $('vMark').max;
+  $('vMark').max = Math.ceil(capPct * 10) / 10; /* the last step lands on the legal ceiling (prices are capped below) */
+  if (Number($('vMark').value) > Number($('vMark').max) || !$('vMark').dataset.touched) $('vMark').value = $('vMark').max;
   $('vCap').innerHTML = `<strong>Price control:</strong> the most this vehicle can legally sell for is <strong>${fmt(r.maxPrice)}</strong> — landed cost plus 30% of the CIF value (${fmt(r.markup)}), which is ${capPct.toFixed(1)}% on landed cost. The slider stops there.`;
   showCarMarkup();
 }
