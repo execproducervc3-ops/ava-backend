@@ -150,7 +150,7 @@ footer{font-size:12px;color:var(--mute);line-height:1.55;max-width:1180px;margin
           <div class="lines" id="vLines"></div>
           <div class="slider">
             <div class="head"><span>Your markup on landed cost</span><span id="vPct"></span></div>
-            <input type="range" id="vMark" min="0" max="100" step="0.5" value="0" aria-label="Markup on landed cost, percent">
+            <input type="range" id="vMark" min="0" max="100" step="0.1" value="0" aria-label="Markup on landed cost, percent">
             <div class="lines" style="margin:6px 0 0"><div><span>Selling price</span><strong id="vSell"></strong></div><div><span>Your profit</span><strong id="vProfit"></strong></div></div>
           </div>
           <div class="cap" id="vCap"></div>
@@ -301,7 +301,7 @@ async function calcCar() {
     r.localXcd ? ['Local costs', r.localXcd] : null, ['Landed cost', r.landed, 1],
   ].filter(Boolean).map(([k, v, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(v)}</span></div>`).join('');
   const capPct = r.markup / r.landed * 100;
-  $('vMark').max = Math.floor(capPct * 2) / 2; if (Number($('vMark').value) > Number($('vMark').max) || !$('vMark').dataset.touched) $('vMark').value = $('vMark').max;
+  $('vMark').max = Math.ceil(capPct * 10) / 10;   // the last step lands on the legal ceiling (prices are capped below) if (Number($('vMark').value) > Number($('vMark').max) || !$('vMark').dataset.touched) $('vMark').value = $('vMark').max;
   $('vCap').innerHTML = `<strong>Price control:</strong> the most this vehicle can legally sell for is <strong>${fmt(r.maxPrice)}</strong> — landed cost plus 30% of the CIF value (${fmt(r.markup)}), which is ${capPct.toFixed(1)}% on landed cost. The slider stops there.`;
   showCarMarkup();
 }
