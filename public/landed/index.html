@@ -6,13 +6,17 @@
 <meta name="robots" content="noindex">
 <title>Landed: what it really costs in St Vincent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#15211B;--ink2:#4A5A51;--mute:#5C6B62;--line:#DCE2DE;--bg:#F4F5F2;--green:#1F6B45;--green2:#EAF4EE;--amber:#6B3E07;--amberbg:#FDF3E4}
 *{box-sizing:border-box}
 body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:16px}
 .wrap{max-width:640px;margin:0 auto;padding:28px 16px 48px}
-h1{font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 6px;letter-spacing:-.01em}
+h1{margin:0 0 10px;line-height:1}
+/* the Landed wordmark: tight heavy lettering over a gold double rule, the line under a final total */
+.wordmark{display:inline-flex;flex-direction:column;gap:2px;font:800 32px/0.9 Inter,sans-serif;letter-spacing:-.035em;color:#123F3F}
+.wordmark i{display:block;height:2px;border-radius:2px;background:#E8A317}
+.wordmark i:first-of-type{margin-top:2px}
 .sub{color:var(--ink2);margin:0 0 22px;line-height:1.45}
 .box{background:#fff;border:2px dashed #B8C6BD;border-radius:16px;padding:18px;transition:border-color .15s,background .15s}
 .box.drag{border-color:var(--green);background:var(--green2)}
@@ -83,7 +87,7 @@ footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
 </head>
 <body>
 <div class="wrap">
-  <h1>Landed</h1>
+  <h1><span class="wordmark" aria-label="Landed">Landed<i aria-hidden="true"></i><i aria-hidden="true"></i></span></h1>
   <p class="sub">Paste the link to anything you're buying, or add a screenshot. See what it really costs once it's in St Vincent, and what to sell it for.</p>
 
   <div class="box" id="box">
