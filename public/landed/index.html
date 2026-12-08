@@ -38,6 +38,9 @@ label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:60
 .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:18px}
 .item{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #EEF1EF}
 .item .name{font-weight:600}
+.item .who{display:flex;gap:12px;align-items:flex-start;min-width:0}
+.thumb{flex:0 0 auto;width:72px;height:72px;border-radius:10px;border:1px solid var(--line);background:#F4F5F2;object-fit:contain;display:block}
+.thumb.none{display:flex;align-items:center;justify-content:center;color:var(--mute);font:600 22px Inter}
 .item small{color:var(--mute);display:block;margin-top:3px;line-height:1.4}
 .qty{width:64px!important;min-height:36px!important;padding:6px 8px!important;font-size:15px!important;margin-left:6px}
 .ship{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
@@ -230,6 +233,7 @@ async function go() {
     const c = await post('classify', { items: a.items || [], stage: 'B' });
     if (c.error) return fail(c.error);
     state = { ...r, items: items.map((it, i) => ({ ...it, quantity: Math.max(1, Number(it.quantity) || 1), tariff: (c.lines || [])[i] })) };
+    await Promise.all(state.items.map(async (it) => { it.thumb = await cropThumb(it).catch(() => null); }));
     if (!state.items.some((it) => it.tariff)) return fail("We couldn't place that item in the customs tariff. Try a clearer screenshot or a different link.");
     $('lb').value = Math.max(1, Math.ceil(state.items.reduce((s, it) => s + (Number(it.est_weight_lb) || 0.5) * it.quantity, 0) * 2) / 2);
     $('storeShip').value = Number(state.shipping_shown) || '';
@@ -259,7 +263,7 @@ async function calcGoods() {
   $('goods').classList.remove('hide'); $('again').classList.remove('hide');
   $('gItems').innerHTML = state.items.map((it, i) => {
     const x = r.items.find((y) => y.desc === it.description);
-    return `<div class="item"><div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small>${canTry(it) ? `<button class="seeme" type="button" data-try="${i}">See it on me</button>` : ''}</div>
+    return `<div class="item"><div class="who">${thumbHtml(it)}<div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small>${canTry(it) ? `<button class="seeme" type="button" data-try="${i}">See it on me</button>` : ''}</div></div>
       <div style="text-align:right;white-space:nowrap"><label>Qty<input class="qty" type="number" min="1" data-q="${i}" value="${it.quantity}" aria-label="Quantity of ${esc(it.description)}"></label>${x ? `<small>${fmt(x.perUnit)} each landed</small>` : ''}</div></div>`;
   }).join('');
   const s = r.shipping, f = FW.find((x) => x.id === fwId) || {};
@@ -282,6 +286,23 @@ let t = null; const soon = (fn) => { clearTimeout(t); t = setTimeout(fn, 400); }
 $('fw').addEventListener('change', () => { remember.set('landed.fw', $('fw').value); syncShipFields(); calcGoods(); });
 ['lb', 'rate', 'storeShip'].forEach((id) => $(id).addEventListener('input', () => { if (id === 'rate') remember.set('landed.rate', $('rate').value); soon(calcGoods); }));
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.q !== undefined && state) { state.items[Number(e.target.dataset.q)].quantity = Math.max(1, Number(e.target.value) || 1); soon(calcGoods); } });
+
+// ---- thumbnails: the product picture cut from the screenshot, or the page's own picture for a link
+async function cropThumb(it) {
+  const sh = it.photo && Array.isArray(it.photo.box) && shots[(Number(it.photo.shot) || 1) - 1];
+  if (!sh) return null;
+  const im = await loadImg(sh.src), [l, t, r, b] = it.photo.box.map(Number);
+  const x = Math.max(0, l) * im.width, y = Math.max(0, t) * im.height, w = Math.max(8, (Math.min(1, r) - Math.max(0, l)) * im.width), h = Math.max(8, (Math.min(1, b) - Math.max(0, t)) * im.height);
+  const k = Math.min(1, 240 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+function thumbHtml(it) {
+  const src = it.thumb || (/^https:\/\//.test(it.image_url || '') ? it.image_url : '');
+  const none = `<div class="thumb none" aria-hidden="true">${esc((it.description || '?').trim().charAt(0).toUpperCase())}</div>`;
+  if (!src) return none;
+  return `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'thumb none'}))">`;
+}
 
 // ---- see it on me (AVA's try-on: Google's model; your photo is used once and never stored)
 const canTry = (it) => it.wearable && it.photo && Array.isArray(it.photo.box) && shots[(Number(it.photo.shot) || 1) - 1];

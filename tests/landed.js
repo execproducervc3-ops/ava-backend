@@ -84,3 +84,17 @@ t('typed vehicle too old', () => assert.ok(/over 12/.test(L.vehicleCost({ fobUsd
 
 console.log(`landed: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
+
+// thumbnails: the page's own product picture
+{
+  const { pageImage, pageFacts } = require('../netlify/functions/landed-read.js');
+  const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok -', m); };
+  ok(pageImage({ 'og:image': 'https://img.ltwebstatic.com/a/b.jpg' }, '') === 'https://img.ltwebstatic.com/a/b.jpg', 'og:image used');
+  ok(pageImage({ 'og:image': '//cdn.x.com/p.jpg' }, '') === 'https://cdn.x.com/p.jpg', 'protocol-relative made https');
+  ok(pageImage({ 'og:image': 'http://x.com/p.jpg' }, '') === null, 'plain http refused');
+  ok(pageImage({ 'og:image': 'javascript:alert(1)' }, '') === null, 'javascript: refused');
+  ok(pageImage({}, '{"@type":"Product","image":["https://x.com/1.jpg"]}') === 'https://x.com/1.jpg', 'JSON-LD image array');
+  ok(pageImage({}, '{"@type":"Product","image":{"@type":"ImageObject","url":"https://x.com/2.jpg"}}') === 'https://x.com/2.jpg', 'JSON-LD ImageObject');
+  const f = pageFacts('<html><head><meta property="og:image" content="https://x.com/p.jpg?a=1&amp;b=2"><title>T</title></head></html>');
+  ok(f.image === 'https://x.com/p.jpg?a=1&b=2', 'pageFacts carries the picture, &amp; decoded');
+}

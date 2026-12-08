@@ -26,7 +26,16 @@ function pageFacts(html) {
   const keep = Object.fromEntries(Object.entries(meta).filter(([k]) => /^(og:|product:|twitter:(title|description|data)|price|description|title)/.test(k)).slice(0, 30));
   const ld = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).filter((t) => /Product|Offer|Vehicle|price/i.test(t)).join('\n').slice(0, 6000);
   const title = strip((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
-  return { title, meta: keep, ld, text: strip(html).slice(0, 6000) };
+  return { title, meta: keep, ld, text: strip(html).slice(0, 6000), image: pageImage(meta, ld) };
+}
+
+// The page's own product picture (Open Graph, Twitter card or JSON-LD), shown as a thumbnail. https only.
+function pageImage(meta, ld) {
+  let src = meta['og:image:secure_url'] || meta['og:image'] || meta['twitter:image'] || meta['twitter:image:src'] || '';
+  if (!src && ld) { const m = /"image"\s*:\s*(?:\[\s*)?(?:\{[^}]*?"url"\s*:\s*)?"([^"]+)"/.exec(ld); if (m) src = m[1]; }
+  src = String(src).replace(/&amp;/g, '&').trim();
+  if (src.startsWith('//')) src = 'https:' + src;
+  return /^https:\/\/[^\s"'<>]{4,1000}$/.test(src) ? src : null;
 }
 
 async function fetchLink(url) {
@@ -49,7 +58,9 @@ async function readLink(url) {
   const f = await fetchLink(url);
   if (f.error || f.blocked) return f;
   const r = await gl.askJSON(READ_SYSTEM, [{ type: 'text', text: `Page at ${f.host}:\nTITLE: ${f.facts.title}\nMETA: ${JSON.stringify(f.facts.meta)}\nJSON-LD: ${f.facts.ld}\nTEXT: ${f.facts.text}\n\nJSON: ${SHAPE}` }], { maxTokens: 1500, ms: 15000 });
-  return { ...r, from: 'link', host: f.host };
+  const out = { ...r, from: 'link', host: f.host };
+  if (f.facts.image && Array.isArray(out.items)) out.items = out.items.map((it, i) => (i === 0 && it ? { ...it, image_url: f.facts.image } : it));
+  return out;
 }
 
 // One or more screenshots (up to 8): a long cart scrolled over several screens, or items from different pages.
@@ -89,4 +100,4 @@ async function classifyB(items) {
 }
 async function classify(items) { return classifyB(await classifyA(items)); }
 
-module.exports = { readLink, readImage, readImages, classify, classifyA, classifyB, pageFacts, fetchLink };
+module.exports = { pageImage, readLink, readImage, readImages, classify, classifyA, classifyB, pageFacts, fetchLink };
