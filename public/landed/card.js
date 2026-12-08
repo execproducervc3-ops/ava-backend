@@ -258,6 +258,12 @@
 .pc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .pc-grid label,.pc-one{font-size:13px;font-weight:600;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
 .pc-one{margin-top:12px}
+.pc-fl{font-size:13px;font-weight:600;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
+.pc-fbtn{height:48px;min-height:48px;border:1px solid #C5CEC8;border-radius:10px;background:#fff;color:var(--ink);font-size:19px;text-align:left;padding:8px 36px 8px 12px;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-fbtn::after{content:"▾";position:absolute;right:12px;top:50%;transform:translateY(-50%);font:14px Inter;color:var(--mute)}
+.pc-fonts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.pc-fonts button{min-height:48px;border:1px solid #C5CEC8;border-radius:10px;background:#fff;color:var(--ink);font-size:17px;line-height:1.15;cursor:pointer;padding:6px 8px}
+.pc-fonts button[aria-selected=true]{border:2px solid var(--green);background:var(--green2)}
 .pc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .pc-chips button,.pc-seg button{min-height:40px;min-width:46px;border-radius:8px;border:1px solid #C5CEC8;background:#fff;font:600 14px Inter;color:var(--ink);cursor:pointer;padding:6px 10px}
 .pc-chips button[aria-pressed=true],.pc-seg button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
@@ -266,8 +272,19 @@
 .pc-prev canvas{width:100%;max-width:340px;height:auto;aspect-ratio:1080/1350;border-radius:14px;box-shadow:0 10px 30px rgba(21,33,27,.2);background:#eee}
 .pc-row{display:flex;gap:10px;margin-top:14px}.pc-row .btn{flex:1}
 .pc-check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}.pc-check input{width:20px;min-height:20px}`;
+  function loadAllFonts() {
+    const id = 'pcAllFonts'; if (document.getElementById(id)) return;
+    const l = document.createElement('link'); l.id = id; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?' + FONTS.map((f) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}${WEIGHT[f] ? `:wght@${WEIGHT[f]}` : ''}`).join('&') + '&display=swap';
+    document.head.appendChild(l);
+  }
+  function showFont() {
+    const f = shop.look.font, b = $('pcFontBtn'); b.textContent = f; b.style.fontFamily = `'${f}', Inter, sans-serif`; b.style.fontWeight = WEIGHT[f] || 400;
+    $('pcFonts').querySelectorAll('[data-f]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.f === f)));
+  }
   function build() {
     if ($('pcOv')) return;
+    loadAllFonts();
     document.head.insertAdjacentHTML('beforeend', `<style>${CSS}</style>`);
     document.body.insertAdjacentHTML('beforeend', `
 <div class="ov hide" id="pcOv" role="dialog" aria-modal="true" aria-labelledby="pcTitle"><div class="sheet">
@@ -279,8 +296,9 @@
     <button class="btn sec" id="pcLookPick" type="button" style="width:100%;margin-top:10px;min-height:44px;padding:8px 12px">Add your logo or a post</button>
     <input type="file" id="pcLookFile" accept="image/*" class="hide">
     <div class="pc-sw" id="pcSw"></div>
-    <div class="pc-grid"><label>Lettering<select id="pcFont">${FONTS.map((f) => `<option>${f}</option>`).join('')}</select></label>
-      <label>Layout<select id="pcLayout"><option value="centre">Price on the picture</option><option value="side">Side by side</option></select></label></div>
+    <div class="pc-grid"><div class="pc-fl">Lettering<button type="button" class="pc-fbtn" id="pcFontBtn" aria-expanded="false" aria-controls="pcFonts"></button></div>
+      <label>Layout<select id="pcLayout"><option value="centre">Price on picture</option><option value="side">Side by side</option></select></label></div>
+    <div class="pc-fonts hide" id="pcFonts" role="listbox" aria-label="Lettering">${FONTS.map((f) => `<button type="button" role="option" data-f="${f}" style="font-family:'${f}',Inter,sans-serif;font-weight:${WEIGHT[f] || 400}">${f}</button>`).join('')}</div>
     <label class="pc-check"><input type="checkbox" id="pcStripes"> Colour bands top and bottom</label>
   </div>
   <div class="pc-grid"><label>Shop name<input id="pcShop" maxlength="40" autocomplete="organization"></label><label>Line under the name<input id="pcTag" maxlength="24" placeholder="e.g. New in"></label>
@@ -298,7 +316,9 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pcOv').classList.contains('hide')) close(); });
     $('pcLookPick').onclick = () => $('pcLookFile').click();
     $('pcLookFile').onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) readLook(f); };
-    $('pcFont').onchange = () => { shop.look.font = $('pcFont').value; saveShop(); redraw(); };
+    $('pcFontBtn').onclick = () => { const open = $('pcFonts').classList.toggle('hide') === false; $('pcFontBtn').setAttribute('aria-expanded', String(open)); };
+    $('pcFonts').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; shop.look.font = b.dataset.f; saveShop(); showFont();
+      $('pcFonts').classList.add('hide'); $('pcFontBtn').setAttribute('aria-expanded', 'false'); redraw(); });
     $('pcLayout').onchange = () => { shop.layout = $('pcLayout').value; saveShop(); redraw(); };
     $('pcStripes').onchange = () => { shop.look.stripes = $('pcStripes').checked; saveShop(); redraw(); };
     [['pcShop', 'name'], ['pcTag', 'tag'], ['pcWa', 'whatsapp'], ['pcHandle', 'handle']].forEach(([id, k]) => $(id).addEventListener('input', () => { shop[k] = $(id).value.trim(); saveShop(); redraw(); }));
@@ -313,7 +333,7 @@
     const R = [['bg', 'Background'], ['main', 'Main colour'], ['accent', 'Second colour'], ['ink', 'Text']];
     $('pcSw').innerHTML = R.map(([k, l]) => `<label>${l}<input type="color" data-k="${k}" value="${esc(shop.look[k])}"></label>`).join('');
     $('pcSw').querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { shop.look[i.dataset.k] = i.value.toUpperCase(); saveShop(); redraw(); }));
-    $('pcFont').value = shop.look.font; $('pcStripes').checked = !!shop.look.stripes; $('pcLayout').value = shop.layout || 'centre';
+    showFont(); $('pcStripes').checked = !!shop.look.stripes; $('pcLayout').value = shop.layout || 'centre';
     $('pcLogo').classList.toggle('hide', !shop.logo); if (shop.logo) $('pcLogo').src = shop.logo;
     $('pcLookPick').textContent = shop.logo ? 'Change your logo or post' : 'Add your logo or a post';
   }
