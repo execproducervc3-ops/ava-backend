@@ -120,6 +120,12 @@ if(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacInt
   .gl-line{font-size:14px;line-height:1.4;color:#e7f4ee;}
   .gl-cta{flex:0 0 auto;background:#fff;color:#0b6b4c;font-weight:700;font-size:14px;border-radius:10px;padding:11px 14px;white-space:nowrap;}
   .gl-short{display:none;}
+  /* Landed banner: same build as Green Lane, in Landed's harbour blue and sun yellow */
+  .gl-banner.ld-banner{margin-top:-10px; /* sits 12px under Green Lane: the hero column already spaces items 22px apart */ background:#0E3B5C;box-shadow:0 4px 14px rgba(14,59,92,.25);}
+  .gl-banner.ld-banner:hover{box-shadow:0 6px 18px rgba(14,59,92,.32);}
+  .ld-banner .gl-dot{background:#FFC845;}
+  .ld-banner .gl-line{color:#DCE8F1;}
+  .ld-banner .gl-cta{background:#FFC845;color:#0E3B5C;}
   @media (max-width:560px){.gl-banner{gap:12px;padding:14px;border-radius:14px}.gl-ico{display:none}.gl-long{display:none}.gl-short{display:inline}.gl-line.gl-short{display:block;font-size:13px}.gl-title{font-size:15px}.gl-cta{font-size:13px;padding:9px 11px}}
   .gbtn{
     font-family:'Inter',sans-serif;font-size:13.5px;padding:9px 18px;border-radius:5px;
@@ -467,6 +473,16 @@ if(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacInt
       <span class="gl-line gl-short">Customs entries, done right. See the demo.</span>
     </span>
     <span class="gl-cta"><span class="gl-long">Try the demo</span><span class="gl-short">Try it</span></span>
+  </a>
+
+  <a class="gl-banner ld-banner" href="/landed/" target="_blank" rel="noopener" aria-label="Landed: see what anything you buy online really costs in St Vincent, and what to sell it for (opens in a new tab)">
+    <span class="gl-ico" aria-hidden="true"><svg width="32" height="32" viewBox="0 0 24 24"><path d="M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1l8 8a1.4 1.4 0 0 1 0 2l-6.1 6.1a1.4 1.4 0 0 1-2 0z" fill="none" stroke="#FFC845" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.6" fill="#FFC845"/><path d="M10 15.5h5M10 18h3.2" stroke="#DCE8F1" stroke-width="1.6" stroke-linecap="round" transform="rotate(-45 12.5 16.7)"/></svg></span>
+    <span class="gl-text">
+      <span class="gl-title"><span class="gl-dot"></span><b>Landed</b><span class="gl-new">NEW</span></span>
+      <span class="gl-line gl-long">Shein, Amazon, Temu: the real cost once it lands in St Vincent, and what to sell it for.</span>
+      <span class="gl-line gl-short">What it really costs in St Vincent.</span>
+    </span>
+    <span class="gl-cta"><span class="gl-long">Price something</span><span class="gl-short">Try it</span></span>
   </a>
 
   <div id="sponsorSlot"></div>
