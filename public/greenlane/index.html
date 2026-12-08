@@ -2196,7 +2196,9 @@ function printDn(list) {
 function waNumber(ph) { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 7) d = '1784' + d; else if (d.length === 10 && d.startsWith('784')) d = '1' + d; return d.length >= 10 ? d : ''; }
 function readyText(h) {
   const due = h.ne && h.ne.paid ? '' : (h.totalDue != null ? ` Our charges: EC$${Number(h.totalDue).toFixed(2)}.` : '');
-  return `Hello ${h.consignee || ''}, your ${pkgs(h) || 'package'} (waybill ${h.bol_reference}) has arrived in St Vincent and is ready to clear.${due} Please collect your Bill of Sight${h.ne && h.ne.paid ? ' and delivery note' : ''} from ${(WHO || {}).orgName || 'us'}, then bring them and your ID to the port for Customs. Reference ${neRef(h)}.`;
+  const n = Number(h.packages) || 1, code = String(h.package_code || '').toUpperCase(), word = { BR: 'barrel', BA: 'barrel', BX: 'box', CT: 'carton', BG: 'bag', PK: 'package' }[code] || 'package';
+  const what = `${n > 1 ? n + ' ' + word + (word === 'box' ? 'es' : 's') : word}`, paid = h.ne && h.ne.paid;
+  return `Hello ${h.consignee || ''}, your ${what} (waybill ${h.bol_reference}) ${n > 1 ? 'have' : 'has'} arrived in St Vincent and ${n > 1 ? 'are' : 'is'} ready to clear.${due} Please collect your Bill of Sight${paid ? ' and delivery note' : ''} from ${(WHO || {}).orgName || 'us'}, then bring ${paid ? 'them' : 'it'} and your ID to the port for Customs. Reference ${neRef(h)}.`;
 }
 async function neSave(h, body) {
   const r = await api('noEntryMark', { id: h.entryId, ...body });
