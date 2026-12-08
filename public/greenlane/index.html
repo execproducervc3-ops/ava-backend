@@ -207,11 +207,12 @@ details.more .menu .btn{text-align:left}
       <p class="muted" style="margin:8px 0 0">Packages and barrels the customer clears themselves on a Bill of Sight: Customs examines, values and keys it in at the port. For a forwarder or barrel container, set every waybill to No entry, then switch back only the ones that need a broker's entry.</p>
       <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap">
         <button class="btn sec sm" id="bNeAll" title="Every waybill not already sent to ASYCUDA">Set all waybills to No entry</button>
+        <button class="btn sec sm" id="bNeSel" title="Only the waybills you've ticked">Set ticked waybills to No entry</button>
         <button class="btn sm" id="bBosPrint">Bills of Sight</button>
         <button class="btn sm" id="bDnPrint" title="Only for waybills marked Paid">Delivery notes</button>
         <button class="btn sec sm" id="bReady">Ready-to-collect messages</button>
       </div>
-      <p class="muted" id="bNeMsg" style="margin:6px 0 0">Tick waybills to print just those, or tick none to do every No entry waybill. A delivery note is only made once the waybill is marked Paid.</p>
+      <p class="muted" id="bNeMsg" style="margin:6px 0 0">Tick waybills to set or print just those; with none ticked, the print buttons do every No entry waybill. A delivery note is only made once the waybill is marked Paid.</p>
     </details>
     <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
       <div class="grid" style="margin-top:8px"><div><label>Master bill reference</label><input id="bDegMaster" placeholder="e.g. MAEU123456" autocomplete="off"></div><div><label>Customs office</label><input id="bDegOffice" placeholder="VCKTN" autocomplete="off" style="text-transform:uppercase"></div><div><label>Date of departure</label><input id="bDegDate" type="date"></div></div>
@@ -2102,6 +2103,19 @@ async function noEntrySet(houses, on) {
     const sel = new Set(B.houses.filter(h => h.sel).map(h => h.key)); B = r.batch; B.houses.forEach(h => { if (sel.has(h.key)) h.sel = true; }); return r; }
   catch (e) { $('#bWh4Msg').textContent = e.message; return null; }
 }
+// the same action from the bond box and from the No entry box; the message shows where it was pressed
+async function tickedToNoEntry(msgId) {
+  const say = t => { $('#' + msgId).textContent = t; if (msgId !== 'bWh4Msg') $('#bWh4Msg').textContent = $('#bWh4Msg').textContent; };
+  if (!B) return; const picked = B.houses.filter(h => h.sel && h.lane !== 'noentry');
+  if (!picked.length) { say(B.houses.some(h => h.sel) ? 'The ticked waybills are already marked No entry.' : 'Tick the waybills that need no entry first.'); return; }
+  const started = picked.filter(h => h.entryId).length;
+  if (started && !await ask(`Mark ${picked.length} waybill${picked.length === 1 ? '' : 's'} No entry?\n${started} already ${started === 1 ? 'has an entry' : 'have entries'} started: what was read is kept, and setting ${started === 1 ? 'it' : 'them'} back to IM4 makes ${started === 1 ? 'it an entry' : 'them entries'} again.`, 'Mark No entry')) return;
+  const r = await noEntrySet(picked, true); if (!r) { if (msgId !== 'bWh4Msg') say($('#bWh4Msg').textContent); return; }
+  B.houses.forEach(h => { if (h.lane === 'noentry') h.sel = false; });
+  say(`${r.changed} waybill${r.changed === 1 ? '' : 's'} marked No entry${r.kept ? ` · ${r.kept} left as entries (already sent to ASYCUDA)` : ''}. Tick Paid and Collected on each as it happens.`);
+  drawBatch();
+}
+if ($('#bNeSel')) $('#bNeSel').onclick = () => tickedToNoEntry('bNeMsg');
 if ($('#bSetNoe')) $('#bSetNoe').onclick = async () => {
   if (!B) return; const picked = B.houses.filter(h => h.sel && h.lane !== 'noentry');
   if (!picked.length) { $('#bWh4Msg').textContent = B.houses.some(h => h.sel) ? 'The ticked waybills are already marked No entry.' : 'Tick the waybills that need no entry first.'; return; }
