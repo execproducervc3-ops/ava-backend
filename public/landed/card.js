@@ -6,7 +6,7 @@
 // shared as a picture. The card shows the vendor's price only: never the landed cost or the markup.
 (function () {
   'use strict';
-  const W = 1080, H = 1350;
+  const W = 1080, HP = 1350, HS = 1920;   // Post (4:5) and Story / Status (9:16)
   const FONTS = ['Anton', 'Bebas Neue', 'Oswald', 'Archivo Black', 'Bricolage Grotesque', 'Montserrat', 'Poppins',
     'Playfair Display', 'Abril Fatface', 'Bungee', 'Righteous', 'Permanent Marker', 'Pacifico', 'Lobster'];
   const WEIGHT = { 'Montserrat': 900, 'Poppins': 800, 'Playfair Display': 900, 'Bricolage Grotesque': 800, 'Oswald': 700 };
@@ -123,6 +123,22 @@
     const flatEdge = ok.filter((p) => d2(p, avg) < 30 * 30).length > ok.length * 0.85;
     return flatEdge ? hx(avg) : null;
   }
+  // a real photo (a try-on, a model shot): edges mostly opaque and not one flat colour. Those fill their area;
+  // a cut-out or a product on a plain background stays whole.
+  function isPhoto(img) {
+    if (!img) return false;
+    const c = document.createElement('canvas'), w = 60, h = Math.max(1, Math.round(60 * img.height / img.width)); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; let op = 0, n = 0;
+    for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { n++; if (d[(y * w + x) * 4 + 3] > 128) op++; }
+    return op > n * 0.9 && !edgeColour(img);
+  }
+  // fill the box, trimming the overflow; biasY 0 keeps the top (faces), 0.5 the middle
+  function cover(g, img, x, y, w, h, biasY = 0.5) {
+    const s = Math.max(w / img.width, h / img.height), sw = w / s, sh = h / s;
+    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) * biasY, sw, sh, x, y, w, h);
+  }
+  const rgba = (h, a) => { const [r, gg, b] = rgbA(h); return `rgba(${r},${gg},${b},${a})`; };
+
   // would a logo vanish on this background? Share of its visible pixels too close to the background,
   // and whether those pixels are mostly dark (then a light plate) or light (a dark plate)
   function logoPlate(img, bgc) {
@@ -178,11 +194,21 @@
   async function drawCard(canvas, c) {
     const L = c.look; await loadFont(L.font);
     try { await document.fonts.load('700 32px Inter'); } catch (e) { /* fallback */ }
+    const story = c.size === 'story', H = story ? HS : HP, full = c.layout === 'full' && !!c.pic;
     canvas.width = W; canvas.height = H; const g = canvas.getContext('2d');
     g.fillStyle = L.bg; g.fillRect(0, 0, W, H);
+    // Stories and status: Instagram's and WhatsApp's own buttons cover the top and bottom, so keep clear of them
+    const PX = 60, top = story ? 210 : (L.stripes ? 96 : 64), bottom = story ? H - 290 : H - (L.stripes ? 96 : 64), inner = W - PX * 2;
+    if (full) {   // the photo fills the whole card; the shop's colour fades in behind the words at top and bottom
+      cover(g, c.pic, 0, 0, W, H, 0.2);
+      const tg = g.createLinearGradient(0, 0, 0, top + 260); tg.addColorStop(0, rgba(L.bg, 0.9)); tg.addColorStop(0.55, rgba(L.bg, 0.55)); tg.addColorStop(1, rgba(L.bg, 0));
+      g.fillStyle = tg; g.fillRect(0, 0, W, top + 260);
+      const by = bottom - (story ? 560 : 520), bg2 = g.createLinearGradient(0, by, 0, H); bg2.addColorStop(0, rgba(L.bg, 0)); bg2.addColorStop(0.45, rgba(L.bg, 0.78)); bg2.addColorStop(1, rgba(L.bg, 0.96));
+      g.fillStyle = bg2; g.fillRect(0, by, W, H - by);
+    }
     if (L.stripes) { [[0, 1], [H - 56, -1]].forEach(([y0, dir]) => { g.fillStyle = dir > 0 ? L.main : L.accent; g.fillRect(0, y0, W, 28); g.fillStyle = dir > 0 ? L.accent : L.main; g.fillRect(0, y0 + 28, W, 28); }); }
-    const PX = 60, top = L.stripes ? 96 : 64, bottom = H - (L.stripes ? 96 : 64), inner = W - PX * 2;
 
+    if (full) { g.shadowColor = 'rgba(0,0,0,.3)'; g.shadowBlur = 10; }
     // header: logo (or a monogram), shop name, tag line. A wide logo is a wordmark: it stands in for the name.
     // A logo that would vanish on the background sits on a light (or dark) plate.
     let hx0 = PX, wordmark = false;
@@ -195,7 +221,7 @@
       g.drawImage(c.logo, PX + pad, y0, lw, dh); hx0 = PX + lw + pad * 2 + 28;
     }
     else { g.fillStyle = L.main; g.beginPath(); g.arc(PX + 55, top + 55, 55, 0, Math.PI * 2); g.fill();
-      const mono = (c.shop || 'S').replace(/[^A-Za-z0-9]/g, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'S';
+      const mono = (c.shop || 'S').replace(/['\u2019]/g, '').replace(/[^A-Za-z0-9]/g, ' ').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'S';
       g.font = fontCss(L.font, mono.length > 1 ? 46 : 58); g.fillStyle = onColour(L.main, L.bg, L.ink, '#FFFFFF'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mono, PX + 55, top + 58); hx0 = PX + 136; }
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     if (!wordmark) { const nameFit = fitText(g, c.shop || 'Your shop', L.font, 62, 34, W - PX - hx0, 1);
@@ -212,14 +238,28 @@
       g.fillStyle = L.ink; g.textAlign = 'left'; g.fillText(foot[0], PX, footY);
       if (foot[1]) { g.fillStyle = contrast(L.main, L.bg) >= 2 ? L.main : L.ink; g.textAlign = 'right'; g.fillText(foot[1], W - PX, footY); g.textAlign = 'left'; }
     }
+    g.shadowBlur = 0; g.shadowColor = 'transparent';
     const areaBottom = foot.length ? ruleY - 30 : bottom;
     const panelTop = top + 152, panelBg = (c.pic && edgeColour(c.pic)) || mix(L.bg, '#FFFFFF', lum(L.bg) > 0.5 ? 0.7 : 0.94);
     const price = 'EC$' + Number(c.price || 0).toFixed(2);
 
-    if (c.layout === 'side') {
+    const photo = isPhoto(c.pic);
+    const putPic = (x, y, w, h, inset) => { g.save(); rr(g, x, y, w, h, 32); g.clip();
+      if (photo) cover(g, c.pic, x, y, w, h, 0.2); else contain(g, c.pic, x + inset, y + inset, w - inset * 2, h - inset * 2); g.restore(); };
+
+    if (full) {   // from the bottom up: contact, sizes, item name, price
+      if ('shadowColor' in g) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12; }
+      let y = areaBottom;
+      if (c.sizes.length) { const rows = c.sizes.length > 6 ? 2 : 1; y -= 56 + (rows - 1) * 74; g.save(); g.shadowBlur = 0; sizeChips(g, L, c.sizes, PX, y, inner); g.restore(); y -= 30; }
+      const nm = fitText(g, c.item || '', L.font, 76, 44, inner, 2);
+      g.font = fontCss(L.font, nm.px); g.fillStyle = L.ink; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+      const lh = nm.px * 1.1; nm.lines.slice().reverse().forEach((ln, i) => g.fillText(ln, PX, y - i * lh)); y -= nm.lines.length * lh + 26;
+      g.shadowBlur = 0; g.shadowColor = 'transparent';
+      pricePill(g, L, price, PX, y, inner, 'left');
+    } else if (c.layout === 'side') {
       const colW = 390, pw = inner - colW - 36, ph = areaBottom - panelTop;
       g.fillStyle = panelBg; rr(g, PX, panelTop, pw, ph, 32); g.fill();
-      if (c.pic) { g.save(); rr(g, PX, panelTop, pw, ph, 32); g.clip(); contain(g, c.pic, PX + 24, panelTop + 24, pw - 48, ph - 48); g.restore(); }
+      if (c.pic) putPic(PX, panelTop, pw, ph, 24);
       const cx = PX + pw + 36;
       const nm = fitText(g, c.item || '', L.font, 78, 40, colW, 5);
       const sizesH = c.sizes.length ? (c.sizes.length > 4 ? 204 : 130) : 0;
@@ -235,7 +275,7 @@
       const textH = nm.lines.length * nm.px * 1.12 + (sizesH ? 26 + sizesH : 0);
       const ph = areaBottom - panelTop - textH - 34;
       g.fillStyle = panelBg; rr(g, PX, panelTop, inner, ph, 32); g.fill();
-      if (c.pic) { g.save(); rr(g, PX, panelTop, inner, ph, 32); g.clip(); contain(g, c.pic, PX + 30, panelTop + 30, inner - 60, ph - 60); g.restore(); }
+      if (c.pic) putPic(PX, panelTop, inner, ph, 30);
       pricePill(g, L, price, W - PX - 30, panelTop + ph - 30, inner - 60, 'right');
       let y = panelTop + ph + 34;
       g.font = fontCss(L.font, nm.px); g.fillStyle = L.ink; g.textBaseline = 'top'; g.textAlign = 'left';
@@ -269,7 +309,7 @@
 .pc-chips button[aria-pressed=true],.pc-seg button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
 .pc-seg{display:flex;gap:6px;margin-top:6px}.pc-seg button{flex:1}
 .pc-prev{margin-top:14px;display:flex;justify-content:center}
-.pc-prev canvas{width:100%;max-width:340px;height:auto;aspect-ratio:1080/1350;border-radius:14px;box-shadow:0 10px 30px rgba(21,33,27,.2);background:#eee}
+.pc-prev canvas{width:100%;max-width:340px;height:auto;border-radius:14px;box-shadow:0 10px 30px rgba(21,33,27,.2);background:#eee}
 .pc-row{display:flex;gap:10px;margin-top:14px}.pc-row .btn{flex:1}
 .pc-check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}.pc-check input{width:20px;min-height:20px}`;
   function loadAllFonts() {
@@ -297,7 +337,7 @@
     <input type="file" id="pcLookFile" accept="image/*" class="hide">
     <div class="pc-sw" id="pcSw"></div>
     <div class="pc-grid"><div class="pc-fl">Lettering<button type="button" class="pc-fbtn" id="pcFontBtn" aria-expanded="false" aria-controls="pcFonts"></button></div>
-      <label>Layout<select id="pcLayout"><option value="centre">Price on picture</option><option value="side">Side by side</option></select></label></div>
+      <label>Layout<select id="pcLayout"><option value="full">Full photo</option><option value="centre">Price on picture</option><option value="side">Side by side</option></select></label></div>
     <div class="pc-fonts hide" id="pcFonts" role="listbox" aria-label="Lettering">${FONTS.map((f) => `<button type="button" role="option" data-f="${f}" style="font-family:'${f}',Inter,sans-serif;font-weight:${WEIGHT[f] || 400}">${f}</button>`).join('')}</div>
     <label class="pc-check"><input type="checkbox" id="pcStripes"> Colour bands top and bottom</label>
   </div>
@@ -308,6 +348,7 @@
   <div class="pc-one">Sizes you have<div class="pc-chips" id="pcSizes"></div></div>
   <div class="pc-one" id="pcPicWrap">Picture<div class="pc-seg" id="pcPic"></div></div>
   <label class="pc-check" id="pcClearWrap"><input type="checkbox" id="pcClear"> Clear the plain background behind the item</label>
+  <div class="pc-one">Size<div class="pc-seg" id="pcSize"><button type="button" data-z="post">Post (4:5)</button><button type="button" data-z="story">Story / Status (9:16)</button></div></div>
   <div class="pc-prev"><canvas id="pcCanvas" width="1080" height="1350" aria-label="Your price card"></canvas></div>
   <div class="pc-row"><button class="btn pri" id="pcShare" type="button">Share</button><button class="btn sec" id="pcSave" type="button">Save picture</button></div>
   <p class="hint" id="pcMsg" role="status"></p>
@@ -319,13 +360,14 @@
     $('pcFontBtn').onclick = () => { const open = $('pcFonts').classList.toggle('hide') === false; $('pcFontBtn').setAttribute('aria-expanded', String(open)); };
     $('pcFonts').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; shop.look.font = b.dataset.f; saveShop(); showFont();
       $('pcFonts').classList.add('hide'); $('pcFontBtn').setAttribute('aria-expanded', 'false'); redraw(); });
-    $('pcLayout').onchange = () => { shop.layout = $('pcLayout').value; saveShop(); redraw(); };
+    $('pcLayout').onchange = () => { shop[layoutKey()] = $('pcLayout').value; saveShop(); redraw(); };
+    $('pcSize').addEventListener('click', (e) => { const b = e.target.closest('[data-z]'); if (!b) return; shop.size = b.dataset.z; saveShop(); drawSize(); redraw(); });
     $('pcStripes').onchange = () => { shop.look.stripes = $('pcStripes').checked; saveShop(); redraw(); };
     [['pcShop', 'name'], ['pcTag', 'tag'], ['pcWa', 'whatsapp'], ['pcHandle', 'handle']].forEach(([id, k]) => $(id).addEventListener('input', () => { shop[k] = $(id).value.trim(); saveShop(); redraw(); }));
     $('pcItem').addEventListener('input', () => { job.item = $('pcItem').value.trim(); redraw(); });
     $('pcPrice').addEventListener('input', () => { job.price = Math.max(0, Number($('pcPrice').value) || 0); redraw(); });
     $('pcSizes').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s; job.sizes = job.sizes.includes(s) ? job.sizes.filter((x) => x !== s) : SIZES.filter((x) => x === s || job.sizes.includes(x)); drawChips(); redraw(); });
-    $('pcPic').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; job.picKey = b.dataset.p; drawPicChoice(); redraw(); });
+    $('pcPic').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; job.picKey = b.dataset.p; drawPicChoice(); $('pcLayout').value = layoutNow(); redraw(); });
     $('pcClear').onchange = () => { job.clear = $('pcClear').checked; redraw(); };
     $('pcSave').onclick = save; $('pcShare').onclick = share;
   }
@@ -333,9 +375,18 @@
     const R = [['bg', 'Background'], ['main', 'Main colour'], ['accent', 'Second colour'], ['ink', 'Text']];
     $('pcSw').innerHTML = R.map(([k, l]) => `<label>${l}<input type="color" data-k="${k}" value="${esc(shop.look[k])}"></label>`).join('');
     $('pcSw').querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { shop.look[i.dataset.k] = i.value.toUpperCase(); saveShop(); redraw(); }));
-    showFont(); $('pcStripes').checked = !!shop.look.stripes; $('pcLayout').value = shop.layout || 'centre';
+    showFont(); $('pcStripes').checked = !!shop.look.stripes; $('pcLayout').value = layoutNow(); drawSize();
     $('pcLogo').classList.toggle('hide', !shop.logo); if (shop.logo) $('pcLogo').src = shop.logo;
     $('pcLookPick').textContent = shop.logo ? 'Change your logo or post' : 'Add your logo or a post';
+  }
+  // the try-on photo and the item picture each keep their own layout; a try-on fills the card by default
+  const layoutKey = () => (job && job.picKey === 'try' ? 'layoutTry' : 'layout');
+  const layoutNow = () => shop[layoutKey()] || (layoutKey() === 'layoutTry' ? 'full' : 'centre');
+  function drawSize() {
+    const z = shop.size === 'story' ? 'story' : 'post';
+    $('pcSize').querySelectorAll('[data-z]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.z === z)));
+    $('pcCanvas').style.aspectRatio = z === 'story' ? '1080 / 1920' : '1080 / 1350';
+    $('pcCanvas').style.maxWidth = z === 'story' ? '280px' : '340px';
   }
   function drawChips() { $('pcSizes').innerHTML = SIZES.map((s) => `<button type="button" data-s="${s}" aria-pressed="${job.sizes.includes(s)}">${s}</button>`).join(''); }
   function drawPicChoice() {
@@ -350,7 +401,7 @@
     let pic = job.pics[job.picKey] || null;
     if (pic && job.picKey === 'item' && job.clear) pic = job.cleared || (job.cleared = cutOut(pic, [0.01, 0.01, 0.99, 0.99], true, 1400));
     await drawCard($('pcCanvas'), { look: shop.look, logo: logoImg, shop: shop.name, tag: shop.tag, whatsapp: shop.whatsapp, handle: shop.handle,
-      layout: shop.layout || 'centre', item: job.item, price: job.price, sizes: job.sizes, pic });
+      layout: layoutNow(), size: shop.size === 'story' ? 'story' : 'post', item: job.item, price: job.price, sizes: job.sizes, pic });
   }, 120); }
 
   // the shop's logo or post -> its look
