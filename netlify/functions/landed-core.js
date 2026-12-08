@@ -97,14 +97,24 @@ function classify(car) {
 
 function clearsOn(now) { const d = new Date(now || Date.now()); d.setUTCDate(d.getUTCDate() + SHIP_WEEKS * 7); return d; }
 
-// Everything the page shows for one car. Amounts in EC$ to the cent.
+// Everything the page shows for one listed car. Amounts in EC$ to the cent.
 function assess(car, now) {
-  const cls = classify(car);
   const out = { ...car, eligible: false };
-  if (!cls.code) return { ...out, why: cls.why };
   if (car.steering && car.steering !== 'Right') return { ...out, why: 'left-hand drive' };
   if (car.stockArea && car.stockArea !== JAPAN) return { ...out, why: 'not in stock in Japan' };
   if (!(car.fobUsd > 0) || !(car.cifUsd >= car.fobUsd) || !/kingstown/i.test(car.port || '')) return { ...out, why: 'no Kingstown price' };
+  return { ...out, ...vehicleCost(car, now) };
+}
+
+// One vehicle from its figures: { fobUsd, cifUsd (or freightUsd), year, cc, fuel, seats }, as typed or as listed.
+function vehicleCost(car, now) {
+  const n = (v) => (v === '' || v == null ? null : Number(v));
+  car = { ...car, fobUsd: n(car.fobUsd), cifUsd: n(car.cifUsd), cc: n(car.cc), year: n(car.year), seats: n(car.seats) };
+  if (car.cifUsd == null && n(car.freightUsd) != null) car.cifUsd = car.fobUsd + n(car.freightUsd);
+  const cls = classify(car);
+  if (!cls.code) return { eligible: false, why: cls.why };
+  if (!(car.fobUsd > 0) || !(car.cifUsd >= car.fobUsd)) return { eligible: false, why: 'enter the price and freight' };
+  const out = { eligible: false };
   const clear = clearsOn(now);
   const age = VEH.ageOf(car.year, clear);
   if (age == null) return { ...out, why: 'year missing' };
@@ -116,14 +126,16 @@ function assess(car, now) {
     dutyRate: cls.duty / 100, exciseRate: cls.excise / 100, vehicle: { code: cls.code, age },
   });
   const tax = Object.fromEntries(a.taxes.map((t) => [t.type, t.amount]));
-  const cif = a.customsValue, taxes = a.total, landed = r2(cif + taxes), markup = r2(cif * MARKUP), max = r2(landed + markup);
+  // local charges (port, clearing, transport) count among the "bank and other charges" the Order lets the seller recover
+  const localXcd = r2(Number(car.localXcd) || 0);
+  const cif = a.customsValue, taxes = a.total, landed = r2(cif + taxes + localXcd), markup = r2(cif * MARKUP), max = r2(landed + markup);
   return {
     ...out, eligible: true, tariff: cls.code, tariffLabel: cls.label, age, clears: clear.toISOString().slice(0, 10),
     fobXcd, freightXcd, cifXcd: cif,
     duty: tax.ICD || 0, excise: tax.EXT || 0, csc: tax.CSC || 0, surcharge: tax.VSUR || 0, vat: tax.VAT || 0,
     dutyRate: cls.duty, exciseRate: cls.excise,
-    taxes, landed, markup, maxPrice: max, returnPct: r2(markup / landed * 100),
+    taxes, localXcd, landed, markup, maxPrice: max, returnPct: r2(markup / landed * 100),
   };
 }
 
-module.exports = { FX, MARKUP, BF, BODIES, JAPAN, listUrl, parseList, parseRow, classify, assess, clearsOn };
+module.exports = { FX, MARKUP, BF, BODIES, JAPAN, listUrl, parseList, parseRow, classify, assess, vehicleCost, clearsOn };

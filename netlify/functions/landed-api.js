@@ -2,6 +2,8 @@
 // written permission (their terms, clause 5). Public actions return counts and health only, never listings.
 //   GET  ?action=status            public: catalogue size, last collector run
 //   GET  ?action=ping              public, at most once per 10 min: can this server read the stock list? (no listings)
+//   GET  ?action=tariff&q=dress    public: SVG tariff lines for goods (text match, then AI headings, cached, capped daily)
+//   POST ?action=calc              public: landed cost of a vehicle or a basket of goods (figures the user typed)
 //   POST ?action=login             admin password check
 //   POST ?action=search            admin: filtered cars
 const { getStore, connectLambda } = require('@netlify/blobs');
@@ -9,6 +11,8 @@ const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
 const L = require('./landed-core');
 const R = require('./landed-run');
+let G = null; const goods = () => G || (G = require('./landed-goods'));   // loads the SVG tariff: only when needed
+const AI_PER_DAY = 400;
 
 const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 const json = (statusCode, obj) => ({ statusCode, headers: H, body: JSON.stringify(obj) });
@@ -78,6 +82,37 @@ exports.handler = async (event) => {
       const rec = { at: new Date().toISOString(), status: f.status, error: f.error || null, ms: f.ms, bytes: f.bytes, matched: p.total, parsed: p.cars.length, eligible: elig, challenge: /captcha|challenge|awswaf/i.test(f.html.slice(0, 5000)) };
       await st.setJSON('ping', rec);
       return json(200, rec);
+    }
+    if (q.action === 'tariff') {
+      const text = String(q.q || '').trim().slice(0, 80);
+      if (!text) return json(200, { lines: [], headings: [] });
+      const lines = goods().tariffSearch(text);
+      let headings = [];
+      const words = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !/^\d+$/.test(w));
+      if (words.length && q.ai !== '0') {
+        const key = 'ai/q/' + words.join('-').slice(0, 80);
+        const hit = await st.get(key, { type: 'json' });
+        if (hit) headings = hit.headings;
+        else {
+          const dayKey = 'ai/day/' + new Date().toISOString().slice(0, 10);
+          const used = Number(await st.get(dayKey)) || 0;
+          if (used < AI_PER_DAY) {
+            await st.set(dayKey, String(used + 1));
+            try {
+              const gl = require('./greenlane-core');
+              const pickL = (L) => ({ code: L.code, desc: L.desc, hs: L.hs, duty: L.duty, excise: L.excise, exciseKind: L.exciseKind, exciseUnit: L.exciseUnit, csc: L.csc, vat: L.vat, dbl: L.dbl });
+              headings = (await gl.searchHeadings(text)).map((h) => ({ hs6: h.hs6, label: h.label, why: h.why, lines: h.lines.map(pickL) }));
+              await st.setJSON(key, { at: new Date().toISOString(), headings });
+            } catch (e) { console.error('landed tariff ai', e.message); }
+          }
+        }
+      }
+      return json(200, { lines, headings });
+    }
+    if (q.action === 'calc' && event.httpMethod === 'POST') {
+      const b = JSON.parse(event.body || '{}');
+      if (b.kind === 'vehicle') return json(200, { kind: 'vehicle', ...L.vehicleCost(b.vehicle || {}) });
+      return json(200, { kind: 'goods', ...goods().goodsCost(b.order || {}) });
     }
     if (event.httpMethod !== 'POST') return json(404, { error: 'Not found' });
     const pw = (event.headers || {})['x-admin-secret'];

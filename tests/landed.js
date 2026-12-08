@@ -6,6 +6,7 @@ const L = require('../netlify/functions/landed-core');
 const { search } = require('../netlify/functions/landed-api');
 
 let pass = 0, fail = 0;
+const r2s = (x) => Math.round((x + Number.EPSILON) * 100) / 100;
 const t = (name, fn) => { try { fn(); pass++; } catch (e) { fail++; console.log('FAIL', name, '-', e.message); } };
 
 const html = fs.readFileSync(path.join(__dirname, 'fixtures/landed/stocklist-rows.html'), 'utf8');
@@ -47,6 +48,31 @@ const cars = p.cars.map((c) => L.assess(c, NOW)).filter((x) => x.eligible).map((
 t('search: cheapest landed first by default', () => assert.strictEqual(search(cars, {}).cars[0].ref, 'AB123456'));
 t('search: text and fuel filters', () => { assert.strictEqual(search(cars, { q: 'mazda' }).total, 1); assert.strictEqual(search(cars, { fuel: 'Hybrid' }).total, 1); });
 t('search: landed budget', () => assert.ok(search(cars, { landedMax: 80000 }).cars.every((c) => c.landed <= 80000)));
+
+// ---- any goods (needs the tariff; greenlane-core reads env at load)
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://localhost'; process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'x';
+const G = require('../netlify/functions/landed-goods');
+t('tariff search matches word starts (tyre is not styrene, rum is not durum)', () => {
+  assert.ok(G.tariffSearch('tyres').every((l) => !/styrene/i.test(l.desc)));
+  assert.ok(G.tariffSearch('rum').every((l) => !/durum/i.test(l.desc)));
+  assert.ok(G.tariffSearch('sunglasses').some((l) => l.code === '90041000000'));
+});
+t('tariff search by code digits', () => assert.ok(G.tariffSearch('9004').every((l) => l.code.startsWith('9004'))));
+const basket = G.goodsCost({ currency: 'USD', freight: 40, insurance: 0, localXcd: 25, items: [
+  { code: '62044200000', desc: 'cotton dresses', unitPrice: 8, qty: 10 }, { code: '90041000000', desc: 'sunglasses', unitPrice: 3, qty: 20 }] });
+t('freight shared by value, as Customs does', () => { assert.strictEqual(basket.items[0].freightXcd, 61.71); assert.strictEqual(basket.items[1].freightXcd, 46.29); assert.strictEqual(basket.totals.freightXcd, 108); });
+t('goods taxes: duty 20%, CSC 6%, VAT 16% on value+duty+CSC', () => { const x = basket.items[0]; assert.strictEqual(x.duty, 55.54); assert.strictEqual(x.csc, 16.66); assert.strictEqual(x.vat, Math.round((x.valueXcd + x.duty + x.csc) * 0.16 * 100) / 100); });
+t('local costs shared by value and in landed', () => { assert.strictEqual(r2s(basket.items.reduce((s, x) => s + x.localXcd, 0)), 25); assert.strictEqual(basket.totals.landed, r2s(basket.totals.valueXcd + basket.totals.taxes + 25)); });
+t('per unit = landed / qty', () => assert.strictEqual(basket.items[0].perUnit, Math.round(basket.items[0].landed / 10 * 100) / 100));
+t('EC$ prices are not converted', () => assert.strictEqual(G.goodsCost({ currency: 'XCD', items: [{ code: '90041000000', unitPrice: 100, qty: 1 }] }).items[0].priceXcd, 100));
+t('item without tariff line is reported, not priced', () => { const r = G.goodsCost({ items: [{ unitPrice: 5 }] }); assert.strictEqual(r.items.length, 0); assert.ok(/tariff/.test(r.problems[0].why)); });
+t('rum: excise per litre needs litres', () => { const code = G.tariffSearch('rum').find((l) => l.exciseKind === 'per').code;
+  const r = G.goodsCost({ items: [{ code, unitPrice: 20, qty: 6, litres: 4.5 }] }); assert.ok(r.items[0].excise > 0);
+  assert.ok(G.goodsCost({ items: [{ code, unitPrice: 20, qty: 6 }] }).problems.some((p) => /litre/.test(p.why))); });
+// typed-in vehicle
+const v = L.vehicleCost({ fobUsd: '10360', freightUsd: '3695', year: '2019', cc: '2480', fuel: 'Petrol', seats: '7', localXcd: '500' }, NOW);
+t('typed vehicle = listed vehicle, plus local costs in landed and ceiling', () => { assert.strictEqual(v.cifXcd, 37948.5); assert.strictEqual(v.landed, r2s(a.landed + 500)); assert.strictEqual(v.maxPrice, r2s(v.landed + v.markup)); });
+t('typed vehicle too old', () => assert.ok(/over 12/.test(L.vehicleCost({ fobUsd: 3000, freightUsd: 3000, year: 2013, cc: 1300, fuel: 'Petrol' }, NOW).why)));
 
 console.log(`landed: ${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
