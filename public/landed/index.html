@@ -176,7 +176,10 @@ async function go() {
     const items = (r.items || []).filter((x) => x && x.description && Number(x.unit_price) > 0);
     if (!items.length) return fail("We couldn't find an item with a price in that. Try a screenshot that shows the item and its price.");
     status('Finding it in the customs tariff…');
-    const c = await post('classify', { items });
+    const a = await post('classify', { items, stage: 'A' });
+    if (a.error) return fail(a.error);
+    status('Picking the exact tariff line…');
+    const c = await post('classify', { items: a.items || [], stage: 'B' });
     if (c.error) return fail(c.error);
     state = { ...r, items: items.map((it, i) => ({ ...it, quantity: Math.max(1, Number(it.quantity) || 1), tariff: (c.lines || [])[i] })) };
     if (!state.items.some((it) => it.tariff)) return fail("We couldn't place that item in the customs tariff. Try a clearer screenshot or a different link.");

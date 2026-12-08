@@ -56,18 +56,24 @@ async function readImage(data, mediaType) {
   return { ...r, from: 'screenshot' };
 }
 
-// Green Lane's classifier: subheading, then the SVG line. items: [{ description, unit_price }]
-async function classify(items) {
-  const list = items.slice(0, 8).map((it) => ({ description: String(it.description || '').slice(0, 200), unit_price: it.unit_price, quantity: it.quantity }));
+// Green Lane's classifier in two calls (each well inside Netlify's time limit):
+//   classifyA(items) -> HS 2022 subheading and SVG candidate lines for each item
+//   classifyB(items with stageA) -> the SVG line
+const clean = (items) => items.slice(0, 8).map((it) => ({ description: String(it.description || '').slice(0, 200), unit_price: it.unit_price, quantity: it.quantity }));
+async function classifyA(items) {
+  const list = clean(items);
   const a = await gl.classifyA(list, async () => null);
-  const withA = list.map((it, i) => ({ ...it, stageA: a[i] && a[i].stageA })).filter((x) => x.stageA && x.stageA.candidates.length);
-  const b = withA.length ? await gl.classifyB(withA) : [];
+  return list.map((it, i) => ({ ...it, stageA: (a[i] && a[i].stageA) || null }));
+}
+async function classifyB(items) {
+  const list = items.slice(0, 8).map((it) => ({ ...clean([it])[0], stageA: it.stageA && Array.isArray(it.stageA.candidates) ? { reason: String(it.stageA.reason || '').slice(0, 400), facts_needed: [], candidates: it.stageA.candidates.slice(0, 45).filter((c) => gl.line(c.code)).map((c) => ({ code: c.code, desc: gl.line(c.code).desc, hs: gl.line(c.code).hs, duty: gl.line(c.code).duty, vat: gl.line(c.code).vat })) } : null }));
+  const todo = list.filter((x) => x.stageA && x.stageA.candidates.length);
+  const b = todo.length ? await gl.classifyB(todo) : [];
   return list.map((it) => {
-    const k = withA.findIndex((x) => x.description === it.description);
-    const pickd = k >= 0 ? b[k] : null;
-    const L = pickd && pickd.code ? gl.line(pickd.code) : null;
+    const k = todo.indexOf(it), pickd = k >= 0 ? b[k] : null, L = pickd && pickd.code ? gl.line(pickd.code) : null;
     return L ? { code: L.code, desc: L.desc, hs: L.hs, duty: L.duty, excise: L.excise, exciseKind: L.exciseKind, csc: L.csc, vat: L.vat, dbl: L.dbl, reason: pickd.reason, confidence: pickd.confidence } : null;
   });
 }
+async function classify(items) { return classifyB(await classifyA(items)); }
 
-module.exports = { readLink, readImage, classify, pageFacts, fetchLink };
+module.exports = { readLink, readImage, classify, classifyA, classifyB, pageFacts, fetchLink };

@@ -133,7 +133,11 @@ exports.handler = async (event) => {
       await st.set(dayKey, String(used + 1));
       const RD = require('./landed-read');
       const b = JSON.parse(event.body || '{}');
-      if (q.action === 'classify') return json(200, { lines: await RD.classify(Array.isArray(b.items) ? b.items : []) });
+      if (q.action === 'classify') {   // stage A (subheadings + candidates), then stage B (the SVG line): two short calls
+        const its = Array.isArray(b.items) ? b.items : [];
+        if (b.stage === 'B') return json(200, { lines: await RD.classifyB(its) });
+        return json(200, { items: await RD.classifyA(its) });
+      }
       if (b.image && b.image.data) return json(200, await RD.readImage(String(b.image.data), String(b.image.type || '')));
       if (b.url) {
         const r = await RD.readLink(b.url);
