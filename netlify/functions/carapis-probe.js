@@ -30,7 +30,7 @@ exports.handler = async (event) => {
   try { connectLambda(event); } catch (e) {}
   const q = event.queryStringParameters || {};
   if (q.token !== TOKEN) return { statusCode: 404, body: 'Not found' };
-  const st = getStore({ name: 'greenlane', consistency: 'strong' });
+  const st = getStore({ name: 'greenlane' });
   const cached = await st.get(KEY, { type: 'json' });
   if (cached && q.fresh !== TOKEN) return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cached: true, ...cached }, null, 1) };
   if (!process.env.CARAPIS_API_KEY) return { statusCode: 500, body: 'CARAPIS_API_KEY is not set' };
