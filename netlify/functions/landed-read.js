@@ -1,0 +1,73 @@
+// Landed: read an item from a pasted link or a screenshot, then find its St Vincent tariff line.
+//   read:     link -> the page's own product data (Open Graph, JSON-LD) -> AI; screenshot -> AI (vision)
+//   classify: Green Lane's two-stage classifier (HS 2022 subheading, then the SVG national line)
+// Each step is one short call so nothing runs past Netlify's time limit.
+const gl = require('./greenlane-core');
+
+const READ_SYSTEM = `You read online shopping pages, carts, order confirmations and vehicle export listings for someone in St Vincent and the Grenadines who wants to know what the goods will cost once landed. Extract only what is shown; never invent a price. Reply with JSON only.`;
+const SHAPE = `{"store":"store or site name, or null",
+"kind":"goods" or "vehicle",
+"currency":"USD, XCD, GBP, EUR, CAD... as shown (a bare $ on Shein, Amazon, Temu, eBay, BE FORWARD is USD)",
+"items":[{"description":"what the item is, in plain words, with material if shown (e.g. women's cotton dress, silicone phone case)","unit_price":0.00,"quantity":1,"est_weight_lb":0.0}],
+"shipping_shown":0.00 or null (shipping charged by the store, in the same currency),
+"vehicle":null or {"make_model":"...","year":2019,"engine_cc":1490,"fuel":"Petrol|Diesel|Hybrid(Petrol)|Hybrid(Diesel)|Electric","seats":5,"fob_usd":0,"total_usd":0 or null,"total_to":"destination port of the total price, or null"},
+"note":"anything unclear, short, or null"}
+Rules: unit_price is the price actually charged per item after any sale price shown (not the crossed-out price). quantity from the cart or 1. est_weight_lb is your estimate of one item's shipping weight in pounds including packaging. For a vehicle: fob_usd is the car's own price; total_usd is the delivered (CIF/C&F) total if shown.`;
+
+const strip = (s) => String(s || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+// The page's own product facts: Open Graph / product meta tags and JSON-LD Product data, then visible text.
+function pageFacts(html) {
+  const meta = {};
+  for (const m of html.matchAll(/<meta\s+[^>]*(?:property|name|itemprop)=["']([^"']+)["'][^>]*content=["']([^"']*)["'][^>]*>/gi)) meta[m[1].toLowerCase()] = m[2];
+  for (const m of html.matchAll(/<meta\s+[^>]*content=["']([^"']*)["'][^>]*(?:property|name|itemprop)=["']([^"']+)["'][^>]*>/gi)) meta[m[2].toLowerCase()] = meta[m[2].toLowerCase()] || m[1];
+  const keep = Object.fromEntries(Object.entries(meta).filter(([k]) => /^(og:|product:|twitter:(title|description|data)|price|description|title)/.test(k)).slice(0, 30));
+  const ld = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).filter((t) => /Product|Offer|Vehicle|price/i.test(t)).join('\n').slice(0, 6000);
+  const title = strip((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]);
+  return { title, meta: keep, ld, text: strip(html).slice(0, 6000) };
+}
+
+async function fetchLink(url) {
+  let u;
+  try { u = new URL(String(url).trim()); } catch (e) { return { error: 'That doesn\'t look like a link.' }; }
+  if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(u.hostname)) return { error: 'That link can\'t be opened.' };
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(u.href, { signal: ctl.signal, redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; LandedSVG/0.1; +https://askvincy.com/landed)', Accept: 'text/html', 'Accept-Language': 'en' } });
+    const html = (await r.text()).slice(0, 1500000);
+    const f = pageFacts(html);
+    const useful = r.ok && (f.ld || f.meta['og:title'] || f.meta['product:price:amount'] || /\$\s?\d/.test(f.text));
+    if (!useful) return { blocked: true, status: r.status, host: u.hostname };
+    return { facts: f, host: u.hostname };
+  } catch (e) { return { blocked: true, status: 0, host: u.hostname }; }
+  finally { clearTimeout(t); }
+}
+
+async function readLink(url) {
+  const f = await fetchLink(url);
+  if (f.error || f.blocked) return f;
+  const r = await gl.askJSON(READ_SYSTEM, [{ type: 'text', text: `Page at ${f.host}:\nTITLE: ${f.facts.title}\nMETA: ${JSON.stringify(f.facts.meta)}\nJSON-LD: ${f.facts.ld}\nTEXT: ${f.facts.text}\n\nJSON: ${SHAPE}` }], { maxTokens: 1500, ms: 15000 });
+  return { ...r, from: 'link', host: f.host };
+}
+
+async function readImage(data, mediaType) {
+  const mt = /^image\/(png|jpeg|webp|gif)$/.test(mediaType) ? mediaType : 'image/jpeg';
+  const r = await gl.askJSON(READ_SYSTEM, [{ type: 'image', source: { type: 'base64', media_type: mt, data } }, { type: 'text', text: `Read this screenshot.\nJSON: ${SHAPE}` }], { maxTokens: 1500, ms: 18000 });
+  return { ...r, from: 'screenshot' };
+}
+
+// Green Lane's classifier: subheading, then the SVG line. items: [{ description, unit_price }]
+async function classify(items) {
+  const list = items.slice(0, 8).map((it) => ({ description: String(it.description || '').slice(0, 200), unit_price: it.unit_price, quantity: it.quantity }));
+  const a = await gl.classifyA(list, async () => null);
+  const withA = list.map((it, i) => ({ ...it, stageA: a[i] && a[i].stageA })).filter((x) => x.stageA && x.stageA.candidates.length);
+  const b = withA.length ? await gl.classifyB(withA) : [];
+  return list.map((it) => {
+    const k = withA.findIndex((x) => x.description === it.description);
+    const pickd = k >= 0 ? b[k] : null;
+    const L = pickd && pickd.code ? gl.line(pickd.code) : null;
+    return L ? { code: L.code, desc: L.desc, hs: L.hs, duty: L.duty, excise: L.excise, exciseKind: L.exciseKind, csc: L.csc, vat: L.vat, dbl: L.dbl, reason: pickd.reason, confidence: pickd.confidence } : null;
+  });
+}
+
+module.exports = { readLink, readImage, classify, pageFacts, fetchLink };

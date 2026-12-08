@@ -69,6 +69,14 @@ t('item without tariff line is reported, not priced', () => { const r = G.goodsC
 t('rum: excise per litre needs litres', () => { const code = G.tariffSearch('rum').find((l) => l.exciseKind === 'per').code;
   const r = G.goodsCost({ items: [{ code, unitPrice: 20, qty: 6, litres: 4.5 }] }); assert.ok(r.items[0].excise > 0);
   assert.ok(G.goodsCost({ items: [{ code, unitPrice: 20, qty: 6 }] }).problems.some((p) => /litre/.test(p.why))); });
+const FW = require('../netlify/functions/landed-forwarders');
+t('eZone: whole weight at its tier rate, rounded up to the lb', () => { assert.strictEqual(FW.quote('ezone', 0.4, 10).freightUsd, 5.95); assert.strictEqual(FW.quote('ezone', 4.2, 10).freightUsd, 20); assert.strictEqual(FW.quote('ezone', 60, 10).freightUsd, 222); });
+t('Island Bargains: first lb + each lb after, 1.5% of goods as insurance', () => { const q = FW.quote('islandbargains', 3, 200); assert.strictEqual(q.freightUsd, 13.25); assert.strictEqual(q.insuranceUsd, 3); });
+t('other forwarder uses the typed rate', () => assert.strictEqual(FW.quote('other', 5, 0, { ratePerLb: 3.5 }).freightUsd, 17.5));
+const viaFw = G.goodsCost({ currency: 'USD', forwarder: 'islandbargains', weightLb: 3, storeShipping: 5, items: [{ code: '90041000000', unitPrice: 50, qty: 4 }] });
+t('forwarder freight + insurance + store shipping go into the customs value', () => { assert.strictEqual(viaFw.shipping.freightUsd, 13.25); assert.strictEqual(viaFw.items[0].freightXcd, Math.round((13.25 + 3 + 5) * 2.7 * 100) / 100); });
+t('EC$ order: forwarder US$ freight converted at 2.70, not twice', () => { const r = G.goodsCost({ currency: 'XCD', forwarder: 'ezone', weightLb: 2, items: [{ code: '90041000000', unitPrice: 100, qty: 1 }] }); assert.strictEqual(r.items[0].freightXcd, Math.round(10.3 * 2.7 * 100) / 100); });
+
 // typed-in vehicle
 const v = L.vehicleCost({ fobUsd: '10360', freightUsd: '3695', year: '2019', cc: '2480', fuel: 'Petrol', seats: '7', localXcd: '500' }, NOW);
 t('typed vehicle = listed vehicle, plus local costs in landed and ceiling', () => { assert.strictEqual(v.cifXcd, 37948.5); assert.strictEqual(v.landed, r2s(a.landed + 500)); assert.strictEqual(v.maxPrice, r2s(v.landed + v.markup)); });

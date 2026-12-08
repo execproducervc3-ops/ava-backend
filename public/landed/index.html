@@ -4,316 +4,262 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Landed: your real cost in St Vincent</title>
+<title>Landed: what it really costs in St Vincent</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#15211B;--ink2:#4A5A51;--mute:#5C6B62;--line:#DCE2DE;--bg:#F4F5F2;--card:#fff;--green:#1F6B45;--green2:#EAF4EE;--amber:#6B3E07;--amberbg:#FDF3E4;--red:#9B1C1C}
+:root{--ink:#15211B;--ink2:#4A5A51;--mute:#5C6B62;--line:#DCE2DE;--bg:#F4F5F2;--green:#1F6B45;--green2:#EAF4EE;--amber:#6B3E07;--amberbg:#FDF3E4}
 *{box-sizing:border-box}
-body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
-h1,h2,h3,.num{font-family:'Space Grotesk',sans-serif}
-header{background:var(--ink);color:#F4F5F2;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between}
-header b{font-family:'Space Grotesk';font-size:22px}header span{color:#B9C4BD;font-size:13px}
-main{max-width:1180px;margin:0 auto;padding:18px 16px 48px}
-.tabs{display:inline-flex;background:#E3E8E4;border-radius:10px;padding:4px;gap:4px;margin-bottom:16px}
-.tabs button{border:0;background:transparent;padding:10px 18px;border-radius:7px;font:600 14px Inter;color:var(--ink2);cursor:pointer;min-height:42px}
-.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.grid{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
-.col-in{flex:999 1 520px;min-width:0}.col-out{flex:1 1 360px;min-width:0;position:sticky;top:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.card h2{font-size:17px;margin:0 0 12px}
-label{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--ink2)}
-input,select{font:15px Inter;padding:10px 11px;border:1px solid #C5CEC8;border-radius:8px;background:#fff;color:var(--ink);min-height:42px;width:100%}
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:16px}
+.wrap{max-width:640px;margin:0 auto;padding:28px 16px 48px}
+h1{font-family:'Space Grotesk',sans-serif;font-size:32px;margin:0 0 6px;letter-spacing:-.01em}
+.sub{color:var(--ink2);margin:0 0 22px;line-height:1.45}
+.box{background:#fff;border:2px dashed #B8C6BD;border-radius:16px;padding:18px;transition:border-color .15s,background .15s}
+.box.drag{border-color:var(--green);background:var(--green2)}
+input,select{font:16px Inter;padding:12px;border:1px solid #C5CEC8;border-radius:10px;min-height:48px;background:#fff;color:var(--ink);width:100%}
 input:focus,select:focus{outline:2px solid #8FC3A6;border-color:var(--green)}
-.row{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
-.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#FBFCFB}
-.item .top{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
-.item .top strong{font-size:13px;color:var(--mute)}
-.btn{border:0;border-radius:9px;padding:11px 16px;font:600 14px Inter;cursor:pointer;min-height:44px}
-.btn.pri{background:var(--green);color:#fff}.btn.sec{background:#E3E8E4;color:var(--ink)}.btn.link{background:none;color:var(--red);padding:6px 8px;min-height:36px}
-.tariff{position:relative}
-.picked{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;background:var(--green2);border-radius:8px;padding:9px 10px;font-size:13px;margin-top:6px}
-.picked small{color:var(--ink2)}
-.results{position:absolute;z-index:5;left:0;right:0;top:100%;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:340px;overflow:auto;margin-top:4px}
-.results .grp{padding:8px 12px;font-size:11px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;background:#F6F8F7}
-.results button{display:block;width:100%;text-align:left;border:0;border-top:1px solid #EEF1EF;background:#fff;padding:10px 12px;font:13px Inter;color:var(--ink);cursor:pointer}
-.results button:hover,.results button:focus{background:var(--green2)}
-.results .r{color:var(--green);font-weight:600;white-space:nowrap}
-.hint{font-size:12px;color:var(--mute);margin:6px 0 0}
-.out .big{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.out .big .num{font-size:26px;font-weight:700;color:var(--green)}
-.lines{display:flex;flex-direction:column;gap:6px;font-size:14px;margin:12px 0}
-.lines div{display:flex;justify-content:space-between;gap:10px}
-.lines .tot{border-top:1px solid var(--line);padding-top:8px;font-weight:700}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:13px;margin:12px 0}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.btn{border:0;border-radius:10px;padding:14px 18px;font:600 15px Inter;cursor:pointer;min-height:50px}
+.pri{background:var(--green);color:#fff;flex:1}.pri:disabled{opacity:.6;cursor:default}
+.sec{background:#E3E8E4;color:var(--ink)}
+.shot{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--ink2)}
+.shot img{width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.hint{font-size:13px;color:var(--mute);margin:10px 0 0;line-height:1.45}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:var(--ink2)}
+.status{margin:18px 2px;color:var(--ink2);font-size:15px;display:flex;gap:10px;align-items:center}
+.spin{width:18px;height:18px;border:3px solid #CFE3D7;border-top-color:var(--green);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.err{background:var(--amberbg);border:1px solid #F0D3A8;color:var(--amber);border-radius:12px;padding:12px 14px;margin-top:16px;line-height:1.45}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:18px}
+.item{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #EEF1EF}
+.item .name{font-weight:600}
+.item small{color:var(--mute);display:block;margin-top:3px;line-height:1.4}
+.qty{width:64px!important;min-height:36px!important;padding:6px 8px!important;font-size:15px!important;margin-left:6px}
+.ship{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.shipnote{font-size:13px;color:var(--mute);margin:8px 0 0;line-height:1.45}
+.big{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px}
+.big .num{font-family:'Space Grotesk';font-size:32px;font-weight:700;color:var(--green)}
+.slider{background:var(--green2);border-radius:14px;padding:16px;margin-top:14px}
+.slider .head{display:flex;justify-content:space-between;font-weight:600}
+.slider input{accent-color:var(--green);min-height:36px;padding:0;border:0;background:none}
+.sell{display:flex;justify-content:space-between;gap:10px;margin-top:6px;font-size:15px}
+.sell strong{font-family:'Space Grotesk';font-size:19px;white-space:nowrap}
+details{margin-top:14px;font-size:14px}
+summary{cursor:pointer;color:var(--green);font-weight:600;min-height:32px}
+.lines div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+.lines .tot{border-top:1px solid var(--line);font-weight:700;margin-top:4px;padding-top:8px}
 .lines span:last-child{white-space:nowrap}
-.muted{color:var(--mute)}
-.slider{background:var(--green2);border-radius:12px;padding:14px;margin-top:10px}
-.slider input[type=range]{padding:0;min-height:32px;accent-color:var(--green)}
-.slider .head{display:flex;justify-content:space-between;font-weight:600;font-size:14px}
-.peritem{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;font-size:13px}
-.peritem .pi{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed #E6EAE7}
-.warn{background:var(--amberbg);border:1px solid #F0D3A8;color:var(--amber);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45;margin-top:10px}
-.cap{background:#FFF;border:1px solid #B8CFC1;border-radius:10px;padding:10px 12px;font-size:13px;margin-top:10px}
-table.cmp{width:100%;border-collapse:collapse;font-size:13px}
-table.cmp th,table.cmp td{padding:8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-table.cmp th:first-child,table.cmp td:first-child{text-align:left}
-.cmpwrap{overflow-x:auto}
-footer{font-size:12px;color:var(--mute);line-height:1.55;max-width:1180px;margin:0 auto;padding:0 16px 32px}
+.small{font-size:12px;color:var(--mute)}
+.cap{border:1px solid #B8CFC1;border-radius:12px;padding:12px;margin-top:12px;font-size:14px;line-height:1.5}
+.again{margin-top:18px;width:100%}
+footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
 .hide{display:none!important}
 </style>
 </head>
 <body>
-<header><b>Landed</b><span>What it really costs to get it to St Vincent, and what you can sell it for</span></header>
-<main>
-  <div class="tabs" role="tablist">
-    <button id="tabGoods" class="on" role="tab" aria-selected="true">Goods &amp; online orders</button>
-    <button id="tabCar" role="tab" aria-selected="false">Vehicle</button>
+<div class="wrap">
+  <h1>Landed</h1>
+  <p class="sub">Paste the link to anything you're buying, or add a screenshot. See what it really costs once it's in St Vincent, and what to sell it for.</p>
+
+  <div class="box" id="box">
+    <label for="url" class="hide">Link to the item</label>
+    <input type="url" id="url" placeholder="Paste a link (Shein, Amazon, Temu, BE FORWARD…)" autocomplete="off">
+    <div class="or">or</div>
+    <div class="actions">
+      <button class="btn sec" id="pick" type="button">Add a screenshot</button>
+      <button class="btn pri" id="go" type="button">Show me the cost</button>
+    </div>
+    <input type="file" id="file" accept="image/*" class="hide">
+    <div class="shot hide" id="shot"><img id="shotImg" alt="Your screenshot"><span>Screenshot added</span><button class="btn sec" id="unshot" type="button" style="min-height:36px;padding:6px 10px">Remove</button></div>
+    <p class="hint">A screenshot of your whole cart works too. You can also paste a screenshot straight in.</p>
   </div>
 
-  <!-- GOODS -->
-  <div id="goods" class="grid">
-    <div class="col-in">
-      <div class="card">
-        <h2>Your order</h2>
-        <div class="row">
-          <label>Store or label (to compare)<input id="store" placeholder="e.g. Shein" value=""></label>
-          <label>Prices are in<select id="currency"><option value="USD">US$</option><option value="XCD">EC$</option></select></label>
-        </div>
-      </div>
-      <div class="card">
-        <h2>Items</h2>
-        <div id="items"></div>
-        <button class="btn sec" id="addItem" type="button">+ Add item</button>
-      </div>
-      <div class="card">
-        <h2>Shipping &amp; local costs</h2>
-        <div class="row">
-          <label>Weight (lb)<input id="lb" inputmode="decimal" placeholder="e.g. 12"></label>
-          <label>Forwarder rate per lb<input id="perlb" inputmode="decimal" placeholder="e.g. 4.50"></label>
-          <label>Freight to SVG (total)<input id="freight" inputmode="decimal" placeholder="0.00"></label>
-          <label>Insurance (if any)<input id="insurance" inputmode="decimal" placeholder="0.00"></label>
-        </div>
-        <p class="hint">Fill in weight and rate per lb and the freight works itself out, or type the freight you were quoted. Freight and insurance are in the same currency as the prices.</p>
-        <div class="row" style="margin-top:10px">
-          <label>Local costs in EC$ (handling, clearing, delivery)<input id="local" inputmode="decimal" placeholder="0.00"></label>
-        </div>
-      </div>
+  <div class="status hide" id="status"><div class="spin" aria-hidden="true"></div><span id="statusText"></span></div>
+  <div class="err hide" id="err" role="alert"></div>
+
+  <!-- goods -->
+  <div class="card hide" id="goods">
+    <div id="gItems"></div>
+    <div class="ship">
+      <label class="f">Shipping with<select id="fw"></select></label>
+      <label class="f" id="wWrap">Weight (lb)<input id="lb" type="number" min="0" step="0.5" inputmode="decimal"></label>
+      <label class="f hide" id="rWrap">Their rate per lb (US$)<input id="rate" type="number" min="0" step="0.25" inputmode="decimal" placeholder="e.g. 4.00"></label>
+      <label class="f hide" id="sWrap">Shipping the store charges<input id="storeShip" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
     </div>
-    <div class="col-out">
-      <div class="card out" id="gOut">
-        <h2>Landed cost</h2>
-        <p class="muted" id="gEmpty">Add an item with its tariff line and price to see the full cost.</p>
-        <div id="gRes" class="hide">
-          <div class="big"><span>Total landed</span><span class="num" id="gLanded"></span></div>
-          <div class="lines" id="gLines"></div>
-          <div class="slider">
-            <div class="head"><span>Your markup on landed cost</span><span id="gPct">40%</span></div>
-            <input type="range" id="gMark" min="0" max="100" step="1" value="40" aria-label="Markup on landed cost, percent">
-            <div class="lines" style="margin:6px 0 0"><div><span>Sell everything for</span><strong id="gSell"></strong></div><div><span>Your profit</span><strong id="gProfit"></strong></div></div>
-          </div>
-          <div class="peritem" id="gPer"></div>
-          <div id="gProblems"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn sec" id="saveCmp" type="button">Save to compare</button></div>
-        </div>
-      </div>
-      <div class="card hide" id="cmpCard">
-        <h2>Compare</h2>
-        <div class="cmpwrap"><table class="cmp"><thead><tr><th>Order</th><th>Goods</th><th>Freight</th><th>Taxes</th><th>Landed</th><th>Extra</th><th></th></tr></thead><tbody id="cmpBody"></tbody></table></div>
-        <p class="hint">"Extra" is how much more than the goods' price it costs to land them.</p>
-      </div>
+    <p class="shipnote" id="shipNote"></p>
+    <div class="big"><span>Landed in St Vincent</span><span class="num" id="gLanded"></span></div>
+    <div class="slider">
+      <div class="head"><span>Your markup</span><span id="gPct"></span></div>
+      <input type="range" id="gMark" min="0" max="100" step="1" value="40" aria-label="Markup on landed cost, percent" style="width:100%">
+      <div id="gSell"></div>
     </div>
+    <details><summary>How it adds up</summary><div class="lines" id="gLines"></div></details>
   </div>
 
-  <!-- VEHICLE -->
-  <div id="car" class="grid hide">
-    <div class="col-in">
-      <div class="card">
-        <h2>The vehicle</h2>
-        <div class="row">
-          <label>Price (FOB, US$)<input id="vFob" inputmode="decimal" placeholder="e.g. 6200"></label>
-          <label>Freight + insurance (US$)<input id="vFreight" inputmode="decimal" placeholder="e.g. 3400"></label>
-          <label>Year<input id="vYear" inputmode="numeric" placeholder="e.g. 2019"></label>
-          <label>Engine (cc)<input id="vCc" inputmode="numeric" placeholder="e.g. 1490"></label>
-          <label>Fuel<select id="vFuel"><option>Petrol</option><option>Diesel</option><option value="Hybrid(Petrol)">Hybrid (petrol)</option><option value="Hybrid(Diesel)">Hybrid (diesel)</option></select></label>
-          <label>Seats<input id="vSeats" inputmode="numeric" placeholder="5"></label>
-        </div>
-        <p class="hint">Exporters' "total price to Kingstown" minus the car price is the freight + insurance.</p>
-        <div class="row" style="margin-top:10px"><label>Local costs in EC$ (port, clearing, transport)<input id="vLocal" inputmode="decimal" placeholder="0.00"></label></div>
-      </div>
+  <!-- vehicle -->
+  <div class="card hide" id="car">
+    <div class="item" style="border:0"><div><div class="name" id="cName"></div><small id="cSpec"></small></div></div>
+    <label class="f">Freight + insurance to Kingstown (US$)<input id="cFreight" type="number" min="0" step="50" inputmode="decimal"></label>
+    <p class="shipnote" id="cNote"></p>
+    <div class="big"><span>Landed in St Vincent</span><span class="num" id="cLanded"></span></div>
+    <div class="slider">
+      <div class="head"><span>Your markup</span><span id="cPct"></span></div>
+      <input type="range" id="cMark" min="0" max="20" step="0.1" value="0" aria-label="Markup on landed cost, percent" style="width:100%">
+      <div class="sell"><span>Selling price</span><strong id="cSell"></strong></div>
     </div>
-    <div class="col-out">
-      <div class="card out">
-        <h2>Landed cost</h2>
-        <p class="muted" id="vEmpty">Enter the price, freight, year and engine size.</p>
-        <div id="vRes" class="hide">
-          <div class="big"><span>Total landed</span><span class="num" id="vLanded"></span></div>
-          <div class="lines" id="vLines"></div>
-          <div class="slider">
-            <div class="head"><span>Your markup on landed cost</span><span id="vPct"></span></div>
-            <input type="range" id="vMark" min="0" max="100" step="0.1" value="0" aria-label="Markup on landed cost, percent">
-            <div class="lines" style="margin:6px 0 0"><div><span>Selling price</span><strong id="vSell"></strong></div><div><span>Your profit</span><strong id="vProfit"></strong></div></div>
-          </div>
-          <div class="cap" id="vCap"></div>
-          <div class="warn">Bought for yourself and sold within 12 months of import? Price control applies to you too.</div>
-        </div>
-        <div class="warn hide" id="vWhy"></div>
-      </div>
-    </div>
+    <div class="cap" id="cCap"></div>
+    <details><summary>How it adds up</summary><div class="lines" id="cLines"></div></details>
   </div>
-</main>
-<footer>
-  Estimates from the St Vincent customs tariff and Customs' own vehicle surcharge tables, the same figures Green Lane uses for brokers' entries. Goods are treated as from outside CARICOM with no concession. Customs may value or classify an item differently, so this is a guide, not a ruling.
-  Vehicle resale prices are capped by the Price Control (Motor Vehicles) Order: landed cost plus 30% of the CIF value. EC$2.70 = US$1.
-</footer>
+
+  <button class="btn sec again hide" id="again" type="button">Check something else</button>
+
+  <footer>Estimates using the St Vincent customs tariff and Customs' own vehicle tables, the same figures brokers use, and the forwarders' published rates. Goods are treated as from outside CARICOM. Customs may value or classify an item differently, so this is a guide, not a ruling. Vehicle prices are capped by the Price Control (Motor Vehicles) Order. EC$2.70 = US$1.</footer>
+</div>
 
 <script>
 const API = '/.netlify/functions/landed-api';
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => 'EC$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (n, c) => (c === 'XCD' ? 'EC$' : c === 'USD' ? 'US$' : c + ' ') + (Number(n) || 0).toFixed(2);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const remember = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let shot = null, state = null, FW = [];
 
-// tabs
-function tab(which) {
-  const g = which === 'goods';
-  $('goods').classList.toggle('hide', !g); $('car').classList.toggle('hide', g);
-  $('tabGoods').classList.toggle('on', g); $('tabCar').classList.toggle('on', !g);
-  $('tabGoods').setAttribute('aria-selected', g); $('tabCar').setAttribute('aria-selected', !g);
+fetch(`${API}?action=forwarders`).then((r) => r.json()).then((r) => {
+  FW = r.forwarders || [];
+  $('fw').innerHTML = FW.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}${f.mode ? ' · ' + esc(f.mode) : ''}</option>`).join('');
+  const saved = remember.get('landed.fw'); if (saved && FW.some((f) => f.id === saved)) $('fw').value = saved;
+  const rate = remember.get('landed.rate'); if (rate) $('rate').value = rate;
+}).catch(() => {});
+
+// ---- input
+$('pick').onclick = () => $('file').click();
+$('file').onchange = (e) => e.target.files[0] && takeImage(e.target.files[0]);
+$('unshot').onclick = () => { shot = null; $('shot').classList.add('hide'); };
+document.addEventListener('paste', (e) => { const f = [...((e.clipboardData || {}).items || [])].find((i) => i.type.startsWith('image/')); if (f) { e.preventDefault(); takeImage(f.getAsFile()); } });
+['dragover', 'dragenter'].forEach((ev) => $('box').addEventListener(ev, (e) => { e.preventDefault(); $('box').classList.add('drag'); }));
+['dragleave', 'drop'].forEach((ev) => $('box').addEventListener(ev, (e) => { e.preventDefault(); $('box').classList.remove('drag'); }));
+$('box').addEventListener('drop', (e) => { const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/')); if (f) takeImage(f); });
+$('url').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+$('go').onclick = go;
+$('again').onclick = () => { shot = null; state = null; $('url').value = ''; $('shot').classList.add('hide'); ['goods', 'car', 'again', 'err'].forEach((id) => $(id).classList.add('hide')); $('box').classList.remove('hide'); $('go').disabled = false; $('url').focus(); };
+
+function takeImage(file) {   // shrunk to 1600px JPEG before sending
+  const img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const d = c.toDataURL('image/jpeg', 0.85);
+    shot = { data: d.split(',')[1], type: 'image/jpeg' };
+    $('shotImg').src = d; $('shot').classList.remove('hide');
+  };
+  img.src = URL.createObjectURL(file);
 }
-$('tabGoods').onclick = () => tab('goods'); $('tabCar').onclick = () => tab('car');
 
-// ---------------- goods
-let items = store.get('landed.items') || [{ desc: '', code: '', tariff: null, unitPrice: '', qty: 1 }];
-let lastGoods = null;
+const status = (t) => { $('statusText').textContent = t; $('status').classList.toggle('hide', !t); };
+const fail = (t) => { status(''); $('err').textContent = t; $('err').classList.remove('hide'); $('go').disabled = false; };
+const post = (action, body) => fetch(`${API}?action=${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
 
-function itemHtml(it, i) {
-  const t = it.tariff;
-  const perL = t && t.exciseKind === 'per';
-  return `<div class="item" data-i="${i}">
-    <div class="top"><strong>Item ${i + 1}</strong>${items.length > 1 ? `<button class="btn link" data-del="${i}" type="button" aria-label="Remove item ${i + 1}">Remove</button>` : ''}</div>
-    <div class="tariff">
-      <label>What is it?<input data-f="desc" value="${esc(it.desc)}" placeholder="e.g. cotton dress, phone case, wig" autocomplete="off"></label>
-      <div class="results hide" data-res="${i}"></div>
-      ${t ? `<div class="picked"><div><strong>${esc(t.code.replace(/^(\d{4})(\d{2})(\d{2})(\d{3})$/, '$1.$2.$3.$4'))}</strong> ${esc(t.desc)}<br><small>Duty ${t.duty}%${t.excise ? ` · excise ${t.excise}${t.exciseKind === 'per' ? ' per litre' : '%'}` : ''} · CSC ${t.csc}% · VAT ${t.vat}%</small></div><button class="btn link" data-unpick="${i}" type="button" style="color:var(--green)">Change</button></div>` : `<p class="hint">Type what it is, then pick its tariff line.</p>`}
-    </div>
-    <div class="row" style="margin-top:10px">
-      <label>Price each<input data-f="unitPrice" inputmode="decimal" value="${esc(it.unitPrice)}" placeholder="0.00"></label>
-      <label>Quantity<input data-f="qty" inputmode="numeric" value="${esc(it.qty)}"></label>
-      ${perL ? `<label>Total litres<input data-f="litres" inputmode="decimal" value="${esc(it.litres || '')}"></label>` : ''}
-      ${t && t.dbl ? `<label>Bottles or cans<input data-f="containers" inputmode="numeric" value="${esc(it.containers || '')}"></label>` : ''}
-    </div>
-  </div>`;
-}
-function renderItems() { $('items').innerHTML = items.map(itemHtml).join(''); store.set('landed.items', items); }
-
-let searchT = null, searchSeq = 0;
-$('items').addEventListener('input', (e) => {
-  const box = e.target.closest('.item'); if (!box) return;
-  const i = Number(box.dataset.i), f = e.target.dataset.f; if (!f) return;
-  items[i][f] = e.target.value; store.set('landed.items', items);
-  if (f === 'desc') { clearTimeout(searchT); const v = e.target.value; searchT = setTimeout(() => searchTariff(i, v), 450); }
-  else recalcSoon();
-});
-$('items').addEventListener('click', (e) => {
-  const del = e.target.closest('[data-del]'); if (del) { items.splice(Number(del.dataset.del), 1); renderItems(); recalcSoon(); return; }
-  const un = e.target.closest('[data-unpick]'); if (un) { const i = Number(un.dataset.unpick); items[i].tariff = null; items[i].code = ''; renderItems(); recalcSoon(); return; }
-  const pk = e.target.closest('[data-pick]'); if (pk) { const [i, k] = pk.dataset.pick.split(':').map(Number); const t = (window.__res && window.__res[i] || [])[k]; if (t) { items[i].tariff = t; items[i].code = t.code; renderItems(); recalcSoon(); } }
-});
-document.addEventListener('click', (e) => { if (!e.target.closest('.tariff')) document.querySelectorAll('.results').forEach((r) => r.classList.add('hide')); });
-
-async function searchTariff(i, text) {
-  const res = document.querySelector(`[data-res="${i}"]`); if (!res) return;
-  if (String(text).trim().length < 2) { res.classList.add('hide'); return; }
-  const seq = ++searchSeq;
-  res.innerHTML = '<div class="grp">Searching the tariff…</div>'; res.classList.remove('hide');
+async function go() {
+  const url = $('url').value.trim();
+  $('err').classList.add('hide');
+  if (!url && !shot) return fail('Paste a link or add a screenshot first.');
+  $('go').disabled = true;
   try {
-    const r = await fetch(`${API}?action=tariff&q=${encodeURIComponent(text)}`).then((x) => x.json());
-    if (seq !== searchSeq) return;
-    const list = []; let html = '';
-    const btn = (L) => { const k = list.push(L) - 1; return `<button type="button" data-pick="${i}:${k}"><span class="r">${L.duty}% duty${L.excise ? ` + ${L.excise}${L.exciseKind === 'per' ? '/L' : '%'} excise` : ''}</span> · ${esc(L.desc)}<br><small class="muted">${esc(L.code)} · ${esc((L.hs || '').slice(0, 120))}</small></button>`; };
-    for (const h of r.headings || []) { html += `<div class="grp">${esc(h.label)}${h.why ? ' — ' + esc(h.why) : ''}</div>` + h.lines.slice(0, 6).map(btn).join(''); }
-    const seen = new Set(list.map((x) => x.code));
-    const more = (r.lines || []).filter((L) => !seen.has(L.code)).slice(0, 12);
-    if (more.length) html += '<div class="grp">Tariff text matches</div>' + more.map(btn).join('');
-    window.__res = window.__res || {}; window.__res[i] = list;
-    res.innerHTML = html || '<div class="grp">Nothing found: try another word (e.g. "dress" → "women\'s dress cotton")</div>';
-  } catch (e) { res.innerHTML = '<div class="grp">Search failed — try again</div>'; }
+    status(shot ? 'Reading your screenshot…' : 'Reading the page…');
+    const r = await post('read', shot ? { image: shot } : { url });
+    if (r.error) return fail(r.error);
+    if (r.kind === 'vehicle' && r.vehicle && r.vehicle.fob_usd) { state = r; $('box').classList.add('hide'); status(''); return showCar(); }
+    const items = (r.items || []).filter((x) => x && x.description && Number(x.unit_price) > 0);
+    if (!items.length) return fail("We couldn't find an item with a price in that. Try a screenshot that shows the item and its price.");
+    status('Finding it in the customs tariff…');
+    const c = await post('classify', { items });
+    if (c.error) return fail(c.error);
+    state = { ...r, items: items.map((it, i) => ({ ...it, quantity: Math.max(1, Number(it.quantity) || 1), tariff: (c.lines || [])[i] })) };
+    if (!state.items.some((it) => it.tariff)) return fail("We couldn't place that item in the customs tariff. Try a clearer screenshot or a different link.");
+    $('lb').value = Math.max(1, Math.ceil(state.items.reduce((s, it) => s + (Number(it.est_weight_lb) || 0.5) * it.quantity, 0) * 2) / 2);
+    $('storeShip').value = Number(state.shipping_shown) || '';
+    $('box').classList.add('hide');
+    syncShipFields(); await calcGoods();
+  } catch (e) { fail('Something went wrong. Please try again.'); }
 }
 
-$('addItem').onclick = () => { items.push({ desc: '', code: '', tariff: null, unitPrice: '', qty: 1 }); renderItems(); };
-['lb', 'perlb'].forEach((id) => $(id).addEventListener('input', () => { const w = parseFloat($('lb').value), r = parseFloat($('perlb').value); if (w > 0 && r > 0) $('freight').value = (w * r).toFixed(2); recalcSoon(); }));
-['freight', 'insurance', 'local', 'currency', 'store'].forEach((id) => $(id).addEventListener('input', recalcSoon));
-$('currency').addEventListener('change', recalcSoon);
-$('gMark').addEventListener('input', showMarkup);
-
-let calcT = null; function recalcSoon() { clearTimeout(calcT); calcT = setTimeout(calcGoods, 350); }
+// ---- goods
+function syncShipFields() {
+  const f = FW.find((x) => x.id === $('fw').value) || {};
+  $('rWrap').classList.toggle('hide', !f.custom);
+  $('wWrap').classList.toggle('hide', !!f.storeShipping);
+  $('sWrap').classList.toggle('hide', !f.storeShipping && !Number($('storeShip').value));
+}
 async function calcGoods() {
-  const order = { currency: $('currency').value, freight: $('freight').value, insurance: $('insurance').value, localXcd: $('local').value,
-    items: items.map((it) => ({ code: it.code, desc: it.desc, unitPrice: it.unitPrice, qty: it.qty, litres: it.litres, containers: it.containers })) };
-  if (!order.items.some((x) => x.code && Number(x.unitPrice) > 0)) { $('gRes').classList.add('hide'); $('gEmpty').classList.remove('hide'); return; }
-  const r = await fetch(`${API}?action=calc`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'goods', order }) }).then((x) => x.json()).catch(() => null);
-  if (!r || !r.totals) { $('gRes').classList.add('hide'); $('gEmpty').classList.remove('hide'); return; }
-  lastGoods = r;
+  if (!state || !state.items) return;
+  status('Working out the cost…');
+  const cur = (state.currency || 'USD').toUpperCase();
+  const fwId = $('fw').value || 'ezone';
+  const order = { currency: cur, forwarder: fwId, weightLb: $('lb').value, ratePerLb: $('rate').value, storeShipping: $('storeShip').value,
+    items: state.items.filter((it) => it.tariff).map((it) => ({ code: it.tariff.code, desc: it.description, unitPrice: it.unit_price, qty: it.quantity })) };
+  const r = await post('calc', { kind: 'goods', order }).catch(() => null);
+  status('');
+  if (!r || r.error || !r.totals) return fail((r && r.error) || "We couldn't work out the cost for that.");
+  state.result = r; $('go').disabled = false; $('err').classList.add('hide');
+  $('goods').classList.remove('hide'); $('again').classList.remove('hide');
+  $('gItems').innerHTML = state.items.map((it, i) => {
+    const x = r.items.find((y) => y.desc === it.description);
+    return `<div class="item"><div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small></div>
+      <div style="text-align:right;white-space:nowrap"><label>Qty<input class="qty" type="number" min="1" data-q="${i}" value="${it.quantity}" aria-label="Quantity of ${esc(it.description)}"></label>${x ? `<small>${fmt(x.perUnit)} each landed</small>` : ''}</div></div>`;
+  }).join('');
+  const s = r.shipping, f = FW.find((x) => x.id === fwId) || {};
+  $('shipNote').innerHTML = s ? `${f.storeShipping ? 'Store shipping only.' : `${esc(s.name)}: ${s.billedLb} lb billed = US$${s.freightUsd.toFixed(2)}${s.insuranceUsd ? ` + US$${s.insuranceUsd.toFixed(2)} insurance` : ''}.`} ${f.source ? `<a href="${esc(f.source)}" target="_blank" rel="noopener">Their rates</a> (checked ${esc(f.checked)}).` : ''} The weight is our estimate: change it if you know it.` : '';
+  $('gLanded').textContent = fmt(r.totals.landed);
   const T = r.totals;
-  $('gEmpty').classList.add('hide'); $('gRes').classList.remove('hide');
-  $('gLanded').textContent = fmt(T.landed);
-  $('gLines').innerHTML = [
-    ['Goods', T.priceXcd], ['Freight + insurance', T.freightXcd], ['Customs value', T.valueXcd, 1],
-    ['Import duty', T.duty], T.excise ? ['Excise', T.excise] : null, ['Customs service charge (6%)', T.csc], ['VAT', T.vat], T.levy ? ['Bottle levy', T.levy] : null,
-    T.localXcd ? ['Local costs', T.localXcd] : null, ['Landed cost', T.landed, 1],
-  ].filter(Boolean).map(([k, v, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(v)}</span></div>`).join('');
-  $('gProblems').innerHTML = (r.problems || []).map((p) => `<div class="warn">Item ${p.i + 1}: ${esc(p.why)}</div>`).join('');
-  showMarkup();
+  $('gLines').innerHTML = [['Items', T.priceXcd], ['Shipping + insurance', T.freightXcd], ['Value for customs', T.valueXcd, 1], ['Import duty', T.duty], T.excise ? ['Excise', T.excise] : null, ['Customs service charge (6%)', T.csc], ['VAT', T.vat], T.levy ? ['Bottle levy', T.levy] : null, ['Landed', T.landed, 1]]
+    .filter(Boolean).map(([k, v, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(v)}</span></div>`).join('')
+    + r.items.map((x) => `<div class="small"><span>${esc(x.desc)}: tariff ${esc(x.code.replace(/^(\d{4})(\d{2})(\d{2})(\d{3})$/, '$1.$2.$3.$4'))}, ${x.rates.duty}% duty${x.rates.excise ? `, ${x.rates.excise}${x.rates.exciseKind === 'per' ? '/L' : '%'} excise` : ''}</span><span></span></div>`).join('');
+  showGoodsMarkup();
 }
-function showMarkup() {
-  const m = Number($('gMark').value) / 100; $('gPct').textContent = Math.round(m * 100) + '%';
-  if (!lastGoods || !lastGoods.totals) return;
-  const T = lastGoods.totals;
-  $('gSell').textContent = fmt(T.landed * (1 + m)); $('gProfit').textContent = fmt(T.landed * m);
-  $('gPer').innerHTML = '<strong>Each item</strong>' + lastGoods.items.map((x) => `<div class="pi"><span>${esc(x.desc || x.tariff)} <span class="muted">× ${x.qty}</span><br><small class="muted">landed ${fmt(x.perUnit)} each · taxes ${fmt(x.taxes / x.qty)} each</small></span><span style="text-align:right">sell at<br><strong>${fmt(x.perUnit * (1 + m))}</strong></span></div>`).join('');
+function showGoodsMarkup() {
+  const m = Number($('gMark').value) / 100, r = state && state.result; $('gPct').textContent = Math.round(m * 100) + '%';
+  if (!r) return;
+  $('gSell').innerHTML = r.items.map((x) => `<div class="sell"><span>Sell ${esc(x.desc)} at</span><strong>${fmt(x.perUnit * (1 + m))}</strong></div>`).join('')
+    + `<div class="sell" style="border-top:1px solid #CFE3D7;margin-top:8px;padding-top:8px"><span>Profit on all of it</span><strong>${fmt(r.totals.landed * m)}</strong></div>`;
 }
+$('gMark').addEventListener('input', showGoodsMarkup);
+let t = null; const soon = (fn) => { clearTimeout(t); t = setTimeout(fn, 400); };
+$('fw').addEventListener('change', () => { remember.set('landed.fw', $('fw').value); syncShipFields(); calcGoods(); });
+['lb', 'rate', 'storeShip'].forEach((id) => $(id).addEventListener('input', () => { if (id === 'rate') remember.set('landed.rate', $('rate').value); soon(calcGoods); }));
+document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.q !== undefined && state) { state.items[Number(e.target.dataset.q)].quantity = Math.max(1, Number(e.target.value) || 1); soon(calcGoods); } });
 
-// compare
-let cmp = store.get('landed.compare') || [];
-function renderCmp() {
-  $('cmpCard').classList.toggle('hide', !cmp.length);
-  $('cmpBody').innerHTML = cmp.map((c, i) => `<tr><td>${esc(c.label)}</td><td>${fmt(c.priceXcd)}</td><td>${fmt(c.freightXcd)}</td><td>${fmt(c.taxes)}</td><td><strong>${fmt(c.landed)}</strong></td><td>${c.priceXcd ? Math.round((c.landed / c.priceXcd - 1) * 100) + '%' : ''}</td><td><button class="btn link" data-cdel="${i}" type="button" aria-label="Remove ${esc(c.label)}">×</button></td></tr>`).join('');
+// ---- vehicle
+function showCar() {
+  const v = state.vehicle;
+  const toKgn = Number(v.total_usd) > Number(v.fob_usd) && /kingstown|vincent|svg/i.test(v.total_to || '');
+  $('car').classList.remove('hide'); $('again').classList.remove('hide'); $('go').disabled = false;
+  $('cName').textContent = [v.year, v.make_model].filter(Boolean).join(' ');
+  $('cSpec').textContent = [v.engine_cc ? v.engine_cc + 'cc' : null, v.fuel, v.fob_usd ? 'US$' + v.fob_usd + ' FOB' : null].filter(Boolean).join(' · ');
+  $('cFreight').value = toKgn ? Math.round(v.total_usd - v.fob_usd) : '';
+  $('cNote').textContent = toKgn ? "From the seller's total price to Kingstown." : 'Enter the freight the seller quotes to Kingstown.';
+  if (toKgn) calcCar(); else { $('cLanded').textContent = '—'; $('cCap').textContent = 'Add the freight to see the landed cost.'; }
 }
-$('saveCmp').onclick = () => { if (!lastGoods) return; const T = lastGoods.totals; cmp.push({ label: $('store').value || `Order ${cmp.length + 1}`, ...T }); store.set('landed.compare', cmp); renderCmp(); };
-$('cmpBody').addEventListener('click', (e) => { const d = e.target.closest('[data-cdel]'); if (d) { cmp.splice(Number(d.dataset.cdel), 1); store.set('landed.compare', cmp); renderCmp(); } });
-
-// ---------------- vehicle
-let lastCar = null;
-['vFob', 'vFreight', 'vYear', 'vCc', 'vFuel', 'vSeats', 'vLocal'].forEach((id) => { $(id).addEventListener('input', carSoon); $(id).addEventListener('change', carSoon); });
-$('vMark').addEventListener('input', showCarMarkup);
-let carT = null; function carSoon() { clearTimeout(carT); carT = setTimeout(calcCar, 350); }
+$('cFreight').addEventListener('input', () => soon(calcCar));
 async function calcCar() {
-  const v = { fobUsd: $('vFob').value, freightUsd: $('vFreight').value || 0, year: $('vYear').value, cc: $('vCc').value, fuel: $('vFuel').value, seats: $('vSeats').value || 5, localXcd: $('vLocal').value };
-  if (!(Number(v.fobUsd) > 0) || !(Number(v.year) > 1900) || !(Number(v.cc) > 0)) { $('vRes').classList.add('hide'); $('vWhy').classList.add('hide'); $('vEmpty').classList.remove('hide'); return; }
-  const r = await fetch(`${API}?action=calc`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'vehicle', vehicle: v }) }).then((x) => x.json()).catch(() => null);
-  $('vEmpty').classList.add('hide');
-  if (!r || !r.eligible) { $('vRes').classList.add('hide'); $('vWhy').classList.remove('hide'); $('vWhy').textContent = r ? `Can't price this one: ${r.why}.` : 'Something went wrong — try again.'; return; }
-  lastCar = r; $('vWhy').classList.add('hide'); $('vRes').classList.remove('hide');
-  $('vLanded').textContent = fmt(r.landed);
-  $('vLines').innerHTML = [
-    ['Vehicle', r.fobXcd], ['Freight + insurance', r.freightXcd], ['CIF value', r.cifXcd, 1],
-    [`Import duty (${r.dutyRate}%)`, r.duty], [`Excise (${r.exciseRate}%)`, r.excise], ['Customs service charge (6%)', r.csc], [`Vehicle surcharge (${r.age} yrs old when it lands)`, r.surcharge], ['VAT', r.vat],
-    r.localXcd ? ['Local costs', r.localXcd] : null, ['Landed cost', r.landed, 1],
-  ].filter(Boolean).map(([k, v, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(v)}</span></div>`).join('');
+  const v = state.vehicle, freight = Number($('cFreight').value);
+  if (!(freight >= 0) || $('cFreight').value === '') return;
+  const r = await post('calc', { kind: 'vehicle', vehicle: { fobUsd: v.fob_usd, freightUsd: freight, year: v.year, cc: v.engine_cc, fuel: v.fuel, seats: v.seats || 5 } }).catch(() => null);
+  if (!r || !r.eligible) { $('cLanded').textContent = '—'; $('cCap').textContent = r ? `Can't price this one: ${r.why}.` : 'Something went wrong.'; return; }
+  state.car = r;
+  $('cLanded').textContent = fmt(r.landed);
   const capPct = r.markup / r.landed * 100;
-  $('vMark').max = Math.ceil(capPct * 10) / 10; /* the last step lands on the legal ceiling (prices are capped below) */
-  if (Number($('vMark').value) > Number($('vMark').max) || !$('vMark').dataset.touched) $('vMark').value = $('vMark').max;
-  $('vCap').innerHTML = `<strong>Price control:</strong> the most this vehicle can legally sell for is <strong>${fmt(r.maxPrice)}</strong> — landed cost plus 30% of the CIF value (${fmt(r.markup)}), which is ${capPct.toFixed(1)}% on landed cost. The slider stops there.`;
+  $('cMark').max = Math.ceil(capPct * 10) / 10; $('cMark').value = $('cMark').max;
+  $('cCap').innerHTML = `<strong>Price control:</strong> the most it can legally sell for is <strong>${fmt(r.maxPrice)}</strong> (landed cost plus 30% of the CIF value). Bought for yourself? The cap applies if you sell within 12 months.`;
+  $('cLines').innerHTML = [['Vehicle', r.fobXcd], ['Freight + insurance', r.freightXcd], ['CIF value', r.cifXcd, 1], [`Import duty (${r.dutyRate}%)`, r.duty], [`Excise (${r.exciseRate}%)`, r.excise], ['Customs service charge (6%)', r.csc], [`Vehicle surcharge (${r.age} yrs old when it lands)`, r.surcharge], ['VAT', r.vat], ['Landed', r.landed, 1]]
+    .map(([k, val, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(val)}</span></div>`).join('');
   showCarMarkup();
 }
-function showCarMarkup() {
-  if (!lastCar) return; const m = Number($('vMark').value) / 100;
-  $('vPct').textContent = (m * 100).toFixed(1) + '%';
-  $('vSell').textContent = fmt(Math.min(lastCar.landed * (1 + m), lastCar.maxPrice)); $('vProfit').textContent = fmt(Math.min(lastCar.landed * m, lastCar.markup));
-}
-$('vMark').addEventListener('input', () => { $('vMark').dataset.touched = '1'; });
-
-renderItems(); renderCmp(); recalcSoon();
+function showCarMarkup() { const r = state && state.car; if (!r) return; const m = Number($('cMark').value) / 100; $('cPct').textContent = (m * 100).toFixed(1) + '%'; $('cSell').textContent = fmt(Math.min(r.landed * (1 + m), r.maxPrice)); }
+$('cMark').addEventListener('input', showCarMarkup);
 </script>
 </body>
 </html>

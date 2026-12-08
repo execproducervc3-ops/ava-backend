@@ -3,7 +3,10 @@
 //   GET  ?action=status            public: catalogue size, last collector run
 //   GET  ?action=ping              public, at most once per 10 min: can this server read the stock list? (no listings)
 //   GET  ?action=tariff&q=dress    public: SVG tariff lines for goods (text match, then AI headings, cached, capped daily)
+//   GET  ?action=forwarders        public: forwarders and their published rates
 //   POST ?action=calc              public: landed cost of a vehicle or a basket of goods (figures the user typed)
+//   POST ?action=read              public: { url } or { image: { data, type } } -> the item(s) and price, read by AI
+//   POST ?action=classify          public: { items } -> the SVG tariff line for each (Green Lane's classifier)
 //   POST ?action=login             admin password check
 //   POST ?action=search            admin: filtered cars
 const { getStore, connectLambda } = require('@netlify/blobs');
@@ -12,7 +15,7 @@ const bcrypt = require('bcryptjs');
 const L = require('./landed-core');
 const R = require('./landed-run');
 let G = null; const goods = () => G || (G = require('./landed-goods'));   // loads the SVG tariff: only when needed
-const AI_PER_DAY = 400;
+const AI_PER_DAY = 400, READS_PER_DAY = 1500;
 
 const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 const json = (statusCode, obj) => ({ statusCode, headers: H, body: JSON.stringify(obj) });
@@ -109,10 +112,36 @@ exports.handler = async (event) => {
       }
       return json(200, { lines, headings });
     }
+    if (q.action === 'forwarders') return json(200, { forwarders: require('./landed-forwarders').list() });
     if (q.action === 'calc' && event.httpMethod === 'POST') {
       const b = JSON.parse(event.body || '{}');
       if (b.kind === 'vehicle') return json(200, { kind: 'vehicle', ...L.vehicleCost(b.vehicle || {}) });
-      return json(200, { kind: 'goods', ...goods().goodsCost(b.order || {}) });
+      const order = { ...(b.order || {}) };
+      const cur = String(order.currency || 'USD').toUpperCase();
+      if (!['USD', 'XCD'].includes(cur)) {   // Customs' rate for this currency, as kept in Green Lane
+        const T = (await getStore({ name: 'greenlane' }).get('codes/customsRates', { type: 'json' }).catch(() => null)) || {};
+        if (T[cur] && T[cur].rate > 0) order.rateXcd = T[cur].rate;
+        else return json(200, { kind: 'goods', error: `Prices are in ${cur}, and the Customs rate for ${cur} isn't set yet. Convert to US$ for now.` });
+      }
+      return json(200, { kind: 'goods', ...goods().goodsCost(order) });
+    }
+    if ((q.action === 'read' || q.action === 'classify') && event.httpMethod === 'POST') {
+      if ((event.body || '').length > 7000000) return json(413, { error: 'That picture is too big. Try a smaller screenshot.' });
+      const dayKey = 'ai/reads/' + new Date().toISOString().slice(0, 10);
+      const used = Number(await st.get(dayKey)) || 0;
+      if (used >= READS_PER_DAY) return json(429, { error: 'Landed is busy today. Please try again tomorrow.' });
+      await st.set(dayKey, String(used + 1));
+      const RD = require('./landed-read');
+      const b = JSON.parse(event.body || '{}');
+      if (q.action === 'classify') return json(200, { lines: await RD.classify(Array.isArray(b.items) ? b.items : []) });
+      if (b.image && b.image.data) return json(200, await RD.readImage(String(b.image.data), String(b.image.type || '')));
+      if (b.url) {
+        const r = await RD.readLink(b.url);
+        if (r.error) return json(200, { error: r.error });
+        if (r.blocked) return json(200, { blocked: true, host: r.host, error: `${r.host} doesn't let us read its pages. Take a screenshot of the item and upload that instead.` });
+        return json(200, r);
+      }
+      return json(400, { error: 'Paste a link or add a screenshot.' });
     }
     if (event.httpMethod !== 'POST') return json(404, { error: 'Not found' });
     const pw = (event.headers || {})['x-admin-secret'];

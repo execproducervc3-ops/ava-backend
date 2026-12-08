@@ -6,6 +6,7 @@
 // No price control here: the seller picks a markup on landed cost. (Motor vehicles: landed-core.js.)
 const gl = require('./greenlane-core');
 const { assessEntry, r2 } = require('./greenlane-calc');
+const FW = require('./landed-forwarders');
 
 const FX = { USD: 2.7, XCD: 1 };
 
@@ -39,8 +40,10 @@ const lineOf = (code) => { const L = gl.line(String(code || '').replace(/\D/g, '
 
 // order = { currency: 'USD'|'XCD', freight, insurance (in that currency), localXcd, items: [{ code, desc, unitPrice, qty, litres, containers }] }
 function goodsCost(order) {
-  const cur = FX[order.currency] ? order.currency : 'USD';
-  const rate = FX[cur];
+  // US$ and EC$ are fixed; other currencies at the rate Customs uses, when the caller has it (order.rateXcd)
+  const want = String(order.currency || 'USD').toUpperCase();
+  const cur = FX[want] || Number(order.rateXcd) > 0 ? want : 'USD';
+  const rate = FX[cur] || Number(order.rateXcd);
   const items = [], problems = [];
   for (const [i, it] of (order.items || []).entries()) {
     const T = lineOf(it.code);
@@ -52,9 +55,18 @@ function goodsCost(order) {
   }
   if (!items.length) return { items: [], problems, totals: null };
 
+  // freight: a forwarder's published rate for the weight (US$), or a figure typed in the order's currency;
+  // shipping the store charges (to the forwarder's Miami address, or to SVG) is added in the order's currency
+  let costs = { externalFreight: Number(order.freight) || 0, insurance: Number(order.insurance) || 0, internalFreight: Number(order.storeShipping) || 0 };
+  let ship = null;
+  if (order.forwarder) {
+    const goodsUsd = items.reduce((s, x) => s + x.unit * x.qty, 0) * rate / FX.USD;
+    ship = FW.quote(order.forwarder, order.weightLb, goodsUsd, { ratePerLb: order.ratePerLb });
+    costs = { externalFreight: ship.freightUsd, insurance: ship.insuranceUsd, internalFreight: costs.internalFreight, rate: { externalFreight: FX.USD, insurance: FX.USD } };
+  }
   const entry = {
     exchangeRate: rate,
-    costs: { externalFreight: Number(order.freight) || 0, insurance: Number(order.insurance) || 0 },
+    costs,
     items: items.map(({ T, qty, unit, it }) => ({
       price: r2(unit * qty),
       dutyRate: (T.suspect ? 0 : T.duty || 0) / 100,
@@ -75,7 +87,7 @@ function goodsCost(order) {
     const landed = r2(as.customsValue + as.total + localShare);
     return {
       i, code: T.code, tariff: T.desc, desc: it.desc || '', qty, unitPrice: unit,
-      priceXcd: as.priceXCD, freightXcd: r2(as.costsXCD.externalFreight + as.costsXCD.insurance), valueXcd: as.customsValue,
+      priceXcd: as.priceXCD, freightXcd: r2(as.costsXCD.externalFreight + as.costsXCD.internalFreight + as.costsXCD.insurance), valueXcd: as.customsValue,
       duty: tax.ICD || 0, excise: tax.EXT || 0, csc: tax.CSC || 0, vat: tax.VAT || 0, levy: tax.DBL || 0,
       rates: { duty: T.duty, excise: T.excise, exciseKind: T.exciseKind, csc: T.csc, vat: T.vat },
       taxes: as.total, localXcd: localShare, landed, perUnit: r2(landed / qty),
@@ -84,7 +96,7 @@ function goodsCost(order) {
   });
   const sum = (k) => r2(out.reduce((s, x) => s + x[k], 0));
   return {
-    currency: cur, rate, items: out, problems,
+    currency: cur, rate, items: out, problems, shipping: ship,
     totals: { priceXcd: sum('priceXcd'), freightXcd: sum('freightXcd'), valueXcd: sum('valueXcd'), duty: sum('duty'), excise: sum('excise'), csc: sum('csc'), vat: sum('vat'), levy: sum('levy'), taxes: sum('taxes'), localXcd: r2(local), landed: sum('landed') },
   };
 }
