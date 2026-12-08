@@ -158,7 +158,7 @@ footer{font-size:12px;color:var(--onbg2);line-height:1.55;margin-top:28px}
 
   <!-- vehicle -->
   <div class="card hide" id="car">
-    <div class="item" style="border:0"><div class="who"><span id="cThumb"></span><div><div class="name" id="cName"></div><small id="cSpec"></small></div></div></div>
+    <div class="item" style="border:0"><div class="who"><span id="cThumb"></span><div><div class="name" id="cName"></div><small id="cSpec"></small><div class="btns"><button class="seeme hide" type="button" id="cCard">Make a price card</button></div></div></div></div>
     <label class="f">Freight + insurance to Kingstown (US$)<input id="cFreight" type="number" min="0" step="50" inputmode="decimal"></label>
     <p class="shipnote" id="cNote"></p>
     <div class="big"><span>Landed in St Vincent</span><span class="num" id="cLanded"></span></div>
@@ -422,6 +422,7 @@ function showCar() {
   const v = state.vehicle;
   const toKgn = Number(v.total_usd) > Number(v.fob_usd) && /kingstown|vincent|svg/i.test(v.total_to || '');
   $('car').classList.remove('hide'); $('again').classList.remove('hide'); $('go').disabled = false;
+  state.car = null; $('cCard').classList.add('hide');
   $('cName').textContent = [v.year, v.make_model].filter(Boolean).join(' ');
   // the car's main photo: cut from whichever screenshot has it, or the listing's own picture for a link
   const car = { description: v.make_model || 'Car', photo: v.photo, image_url: v.image_url };
@@ -447,7 +448,16 @@ async function calcCar() {
     .map(([k, val, b]) => `<div class="${b ? 'tot' : ''}"><span>${k}</span><span>${fmt(val)}</span></div>`).join('');
   showCarMarkup();
 }
-function showCarMarkup() { const r = state && state.car; if (!r) return; const m = Number($('cMark').value) / 100; $('cPct').textContent = (m * 100).toFixed(1) + '%'; $('cSell').textContent = fmt(Math.min(r.landed * (1 + m), r.maxPrice)); }
+// price card for a car: its photo, its details as the chips, and the selling price from the slider (never over the legal cap)
+const carPrice = () => { const r = state && state.car; return r ? Math.min(r.landed * (1 + Number($('cMark').value) / 100), r.maxPrice) : 0; };
+$('cCard').onclick = async () => {
+  if (!window.LandedCard || !state || !state.vehicle || !state.car) return;
+  const v = state.vehicle, fuel = String(v.fuel || '').replace(/\(.*\)/, '').trim();
+  const pic = await itemPicture({ photo: v.photo, image_url: v.image_url });
+  window.LandedCard.open({ kind: 'vehicle', item: [v.year, v.make_model].filter(Boolean).join(' '), price: carPrice(),
+    specs: [v.engine_cc ? v.engine_cc + 'cc' : null, fuel || null, v.seats ? v.seats + ' seats' : null], itemPic: pic, post });
+};
+function showCarMarkup() { const r = state && state.car; $('cCard').classList.toggle('hide', !r); if (!r) return; const m = Number($('cMark').value) / 100; $('cPct').textContent = (m * 100).toFixed(1) + '%'; $('cSell').textContent = fmt(Math.min(r.landed * (1 + m), r.maxPrice)); }
 $('cMark').addEventListener('input', showCarMarkup);
 </script>
 <script>

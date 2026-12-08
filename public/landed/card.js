@@ -177,11 +177,11 @@
     g.fillStyle = onColour(L.main, L.bg, L.ink, '#FFFFFF'); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(text, left + 34, y - h / 2 + px * 0.04);
     return { w, h };
   }
-  function sizeChips(g, L, sizes, x, y, maxW) {
+  function sizeChips(g, L, sizes, x, y, maxW, label = 'Sizes') {
     if (!sizes.length) return 0;
     g.font = '600 28px Inter, sans-serif'; g.fillStyle = L.ink; g.globalAlpha = 0.8; g.textBaseline = 'middle'; g.textAlign = 'left';
-    g.fillText('Sizes', x, y + 28); g.globalAlpha = 1;
-    let cx = x + g.measureText('Sizes').width + 22, cy = y; const ring = contrast(L.accent, L.bg) >= 1.6 ? L.accent : L.main;
+    if (label) g.fillText(label, x, y + 28); g.globalAlpha = 1;
+    let cx = label ? x + g.measureText(label).width + 22 : x, cy = y; const ring = contrast(L.accent, L.bg) >= 1.6 ? L.accent : L.main;
     g.font = '700 32px Inter, sans-serif';
     for (const s of sizes) {
       const w = g.measureText(s).width + 48;
@@ -241,7 +241,8 @@
     g.shadowBlur = 0; g.shadowColor = 'transparent';
     const areaBottom = foot.length ? ruleY - 30 : bottom;
     const panelTop = top + 152, panelBg = (c.pic && edgeColour(c.pic)) || mix(L.bg, '#FFFFFF', lum(L.bg) > 0.5 ? 0.7 : 0.94);
-    const price = 'EC$' + Number(c.price || 0).toFixed(2);
+    const pv = Number(c.price || 0), whole = pv >= 1000 || Math.abs(pv - Math.round(pv)) < 0.005;   // EC$28,536 for a car, EC$71.85 for a dress
+    const price = 'EC$' + pv.toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 });
 
     const photo = isPhoto(c.pic);
     const putPic = (x, y, w, h, inset) => { g.save(); rr(g, x, y, w, h, 32); g.clip();
@@ -250,7 +251,7 @@
     if (full) {   // from the bottom up: contact, sizes, item name, price
       if ('shadowColor' in g) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 12; }
       let y = areaBottom;
-      if (c.sizes.length) { const rows = c.sizes.length > 6 ? 2 : 1; y -= 56 + (rows - 1) * 74; g.save(); g.shadowBlur = 0; sizeChips(g, L, c.sizes, PX, y, inner); g.restore(); y -= 30; }
+      if (c.sizes.length) { const rows = c.sizes.length > 6 ? 2 : 1; y -= 56 + (rows - 1) * 74; g.save(); g.shadowBlur = 0; sizeChips(g, L, c.sizes, PX, y, inner, c.chipLabel); g.restore(); y -= 30; }
       const nm = fitText(g, c.item || '', L.font, 76, 44, inner, 2);
       g.font = fontCss(L.font, nm.px); g.fillStyle = L.ink; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
       const lh = nm.px * 1.1; nm.lines.slice().reverse().forEach((ln, i) => g.fillText(ln, PX, y - i * lh)); y -= nm.lines.length * lh + 26;
@@ -268,7 +269,7 @@
       g.font = fontCss(L.font, nm.px); g.fillStyle = L.ink; g.textBaseline = 'top';
       nm.lines.forEach((ln, i) => g.fillText(ln, cx, y + i * nm.px * 1.08)); y += nm.lines.length * nm.px * 1.08 + 40;
       pricePill(g, L, price, cx, y + 120, colW, 'left'); y += 125 + 40;
-      g.textBaseline = 'alphabetic'; sizeChips(g, L, c.sizes, cx, y, colW);
+      g.textBaseline = 'alphabetic'; sizeChips(g, L, c.sizes, cx, y, colW, c.chipLabel);
     } else {
       const nm = fitText(g, c.item || '', L.font, 66, 40, inner, 2);
       const sizesH = c.sizes.length ? 56 + (c.sizes.length > 6 ? 74 : 0) : 0;
@@ -280,7 +281,7 @@
       let y = panelTop + ph + 34;
       g.font = fontCss(L.font, nm.px); g.fillStyle = L.ink; g.textBaseline = 'top'; g.textAlign = 'left';
       nm.lines.forEach((ln, i) => g.fillText(ln, PX, y + i * nm.px * 1.12)); y += nm.lines.length * nm.px * 1.12 + 26;
-      g.textBaseline = 'alphabetic'; sizeChips(g, L, c.sizes, PX, y, inner);
+      g.textBaseline = 'alphabetic'; sizeChips(g, L, c.sizes, PX, y, inner, c.chipLabel);
     }
   }
 
@@ -345,7 +346,7 @@
     <label>WhatsApp number<input id="pcWa" maxlength="24" inputmode="tel" placeholder="784 …"></label><label>Instagram or Facebook<input id="pcHandle" maxlength="40" placeholder="@yourshop"></label></div>
   <label class="pc-one">Item name<input id="pcItem" maxlength="60"></label>
   <label class="pc-one">Your price (EC$)<input id="pcPrice" type="number" min="0" step="0.5" inputmode="decimal"></label>
-  <div class="pc-one">Sizes you have<div class="pc-chips" id="pcSizes"></div></div>
+  <div class="pc-one"><span id="pcChipsLabel">Sizes you have</span><div class="pc-chips" id="pcSizes"></div></div>
   <div class="pc-one" id="pcPicWrap">Picture<div class="pc-seg" id="pcPic"></div></div>
   <label class="pc-check" id="pcClearWrap"><input type="checkbox" id="pcClear"> Clear the plain background behind the item</label>
   <div class="pc-one">Size<div class="pc-seg" id="pcSize"><button type="button" data-z="post">Post (4:5)</button><button type="button" data-z="story">Story / Status (9:16)</button></div></div>
@@ -366,7 +367,7 @@
     [['pcShop', 'name'], ['pcTag', 'tag'], ['pcWa', 'whatsapp'], ['pcHandle', 'handle']].forEach(([id, k]) => $(id).addEventListener('input', () => { shop[k] = $(id).value.trim(); saveShop(); redraw(); }));
     $('pcItem').addEventListener('input', () => { job.item = $('pcItem').value.trim(); redraw(); });
     $('pcPrice').addEventListener('input', () => { job.price = Math.max(0, Number($('pcPrice').value) || 0); redraw(); });
-    $('pcSizes').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s; job.sizes = job.sizes.includes(s) ? job.sizes.filter((x) => x !== s) : SIZES.filter((x) => x === s || job.sizes.includes(x)); drawChips(); redraw(); });
+    $('pcSizes').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; const s = b.dataset.s; job.sizes = job.sizes.includes(s) ? job.sizes.filter((x) => x !== s) : chipList().filter((x) => x === s || job.sizes.includes(x)); drawChips(); redraw(); });
     $('pcPic').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; job.picKey = b.dataset.p; drawPicChoice(); $('pcLayout').value = layoutNow(); redraw(); });
     $('pcClear').onchange = () => { job.clear = $('pcClear').checked; redraw(); };
     $('pcSave').onclick = save; $('pcShare').onclick = share;
@@ -380,7 +381,7 @@
     $('pcLookPick').textContent = shop.logo ? 'Change your logo or post' : 'Add your logo or a post';
   }
   // the try-on photo and the item picture each keep their own layout; a try-on fills the card by default
-  const layoutKey = () => (job && job.picKey === 'try' ? 'layoutTry' : 'layout');
+  const layoutKey = () => (job && job.picKey === 'try' ? 'layoutTry' : job && job.vehicle ? 'layoutCar' : 'layout');
   const layoutNow = () => shop[layoutKey()] || (layoutKey() === 'layoutTry' ? 'full' : 'centre');
   function drawSize() {
     const z = shop.size === 'story' ? 'story' : 'post';
@@ -388,7 +389,8 @@
     $('pcCanvas').style.aspectRatio = z === 'story' ? '1080 / 1920' : '1080 / 1350';
     $('pcCanvas').style.maxWidth = z === 'story' ? '280px' : '340px';
   }
-  function drawChips() { $('pcSizes').innerHTML = SIZES.map((s) => `<button type="button" data-s="${s}" aria-pressed="${job.sizes.includes(s)}">${s}</button>`).join(''); }
+  const chipList = () => (job && job.vehicle ? job.specs : SIZES);
+  function drawChips() { $('pcChipsLabel').textContent = job.vehicle ? 'Details to show' : 'Sizes you have'; $('pcSizes').innerHTML = chipList().map((s) => `<button type="button" data-s="${s}" aria-pressed="${job.sizes.includes(s)}">${s}</button>`).join(''); }
   function drawPicChoice() {
     const opts = [['item', 'The item'], ['try', 'My try-on photo']].filter(([k]) => job.pics[k]);
     $('pcPicWrap').classList.toggle('hide', opts.length < 2);
@@ -401,7 +403,7 @@
     let pic = job.pics[job.picKey] || null;
     if (pic && job.picKey === 'item' && job.clear) pic = job.cleared || (job.cleared = cutOut(pic, [0.01, 0.01, 0.99, 0.99], true, 1400));
     await drawCard($('pcCanvas'), { look: shop.look, logo: logoImg, shop: shop.name, tag: shop.tag, whatsapp: shop.whatsapp, handle: shop.handle,
-      layout: layoutNow(), size: shop.size === 'story' ? 'story' : 'post', item: job.item, price: job.price, sizes: job.sizes, pic });
+      layout: layoutNow(), size: shop.size === 'story' ? 'story' : 'post', item: job.item, price: job.price, sizes: job.sizes, chipLabel: job.vehicle ? '' : 'Sizes', pic });
   }, 120); }
 
   // the shop's logo or post -> its look
@@ -446,10 +448,11 @@
     } catch (e) { if (e && e.name !== 'AbortError') $('pcMsg').textContent = 'Couldn\'t share. Try Save picture.'; }
   }
 
-  // open: { item, price, sizes?, itemPic (canvas|img|null), tryPic (dataURL|null), picKey?, post(action, body) }
+  // open: { item, price, kind? ('vehicle' shows the car's details instead of sizes), specs?, itemPic (canvas|img|null), tryPic (dataURL|null), picKey?, post(action, body) }
   async function open(o) {
     build(); shop = loadShop();
-    job = { item: o.item || '', price: Math.round((Number(o.price) || 0) * 100) / 100, sizes: [], pics: {}, picKey: 'item', clear: false, cleared: null, post: o.post };
+    const specs = Array.isArray(o.specs) ? o.specs.filter(Boolean).map(String).slice(0, 6) : [];
+    job = { item: o.item || '', price: Math.round((Number(o.price) || 0) * 100) / 100, vehicle: o.kind === 'vehicle', specs, sizes: o.kind === 'vehicle' ? specs.slice() : [], pics: {}, picKey: 'item', clear: false, cleared: null, post: o.post };
     if (o.itemPic) job.pics.item = o.itemPic;
     if (o.tryPic) { try { job.pics.try = await loadImg(o.tryPic); } catch (e) { /* no try-on picture */ } }
     job.picKey = o.picKey && job.pics[o.picKey] ? o.picKey : job.pics.try ? 'try' : 'item';
