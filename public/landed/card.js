@@ -289,9 +289,9 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const CSS = `
-.pc-look{background:#F7F8F6;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.pc-look{background:var(--panel,#F7F8F6);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
 .pc-look .top{display:flex;gap:12px;align-items:center}
-.pc-logo{width:64px;height:64px;border-radius:10px;border:1px solid var(--line);background:repeating-conic-gradient(#E6E9E7 0 25%,#fff 0 50%) 0 0/12px 12px;object-fit:contain;flex:0 0 auto}
+.pc-logo{width:64px;height:64px;border-radius:10px;border:1px solid var(--line);background:repeating-conic-gradient(#E6E9E7 0 25%,#ffffff 0 50%) 0 0/12px 12px;object-fit:contain;flex:0 0 auto}
 .pc-sw{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .pc-sw label{font-size:12px;color:var(--ink2);display:flex;flex-direction:column;gap:4px;align-items:stretch}
 .pc-sw input{min-height:40px;padding:2px;border-radius:8px;cursor:pointer}
@@ -299,17 +299,17 @@
 .pc-grid label,.pc-one{font-size:13px;font-weight:600;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
 .pc-one{margin-top:12px}
 .pc-fl{font-size:13px;font-weight:600;color:var(--ink2);display:flex;flex-direction:column;gap:4px}
-.pc-fbtn{height:48px;min-height:48px;border:1px solid #C5CEC8;border-radius:10px;background:#fff;color:var(--ink);font-size:19px;text-align:left;padding:8px 36px 8px 12px;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-fbtn{height:48px;min-height:48px;border:1px solid var(--fieldline,#C5CEC8);border-radius:10px;background:var(--field,#fff);color:var(--ink);font-size:19px;text-align:left;padding:8px 36px 8px 12px;cursor:pointer;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pc-fbtn::after{content:"▾";position:absolute;right:12px;top:50%;transform:translateY(-50%);font:14px Inter;color:var(--mute)}
 .pc-fonts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
-.pc-fonts button{min-height:48px;border:1px solid #C5CEC8;border-radius:10px;background:#fff;color:var(--ink);font-size:17px;line-height:1.15;cursor:pointer;padding:6px 8px}
+.pc-fonts button{min-height:48px;border:1px solid var(--fieldline,#C5CEC8);border-radius:10px;background:var(--field,#fff);color:var(--ink);font-size:17px;line-height:1.15;cursor:pointer;padding:6px 8px}
 .pc-fonts button[aria-selected=true]{border:2px solid var(--green);background:var(--green2)}
 .pc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.pc-chips button,.pc-seg button{min-height:40px;min-width:46px;border-radius:8px;border:1px solid #C5CEC8;background:#fff;font:600 14px Inter;color:var(--ink);cursor:pointer;padding:6px 10px}
+.pc-chips button,.pc-seg button{min-height:40px;min-width:46px;border-radius:8px;border:1px solid var(--fieldline,#C5CEC8);background:var(--field,#fff);font:600 14px Inter;color:var(--ink);cursor:pointer;padding:6px 10px}
 .pc-chips button[aria-pressed=true],.pc-seg button[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
 .pc-seg{display:flex;gap:6px;margin-top:6px}.pc-seg button{flex:1}
 .pc-prev{margin-top:14px;display:flex;justify-content:center}
-.pc-prev canvas{width:100%;max-width:340px;height:auto;border-radius:14px;box-shadow:0 10px 30px rgba(21,33,27,.2);background:#eee}
+.pc-prev canvas{width:100%;max-width:340px;height:auto;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);background:var(--panel,#eee)}
 .pc-row{display:flex;gap:10px;margin-top:14px}.pc-row .btn{flex:1}
 .pc-check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}.pc-check input{width:20px;min-height:20px}`;
   function loadAllFonts() {
