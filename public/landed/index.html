@@ -60,6 +60,7 @@ summary{cursor:pointer;color:var(--green);font-weight:600;min-height:32px}
 .small{font-size:12px;color:var(--mute)}
 .cap{border:1px solid #B8CFC1;border-radius:12px;padding:12px;margin-top:12px;font-size:14px;line-height:1.5}
 .again{margin-top:18px;width:100%}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.btns .seeme{margin-top:0}
 button.seeme{margin-top:6px;background:#fff;color:var(--green);border:1px solid var(--green);border-radius:8px;padding:7px 10px;font:600 13px Inter;cursor:pointer;min-height:36px}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
 @media (min-width:700px){.ov{align-items:center}}
@@ -154,7 +155,7 @@ footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
       <label class="consent"><input type="checkbox" id="consent"> I'm happy for my photo to be sent to our AI image service for this preview. It's used once and never stored.</label>
       <button class="btn pri" id="tryGo" type="button" style="width:100%" disabled>See it on me</button>
       <p class="hint" id="tryMsg" role="status"></p>
-      <div class="result hide" id="tryRes"><img id="tryImg" alt="Preview of you wearing the item"><a class="btn sec" id="trySave" download="landed-preview.png" style="display:block;text-align:center;margin-top:10px;text-decoration:none">Save the picture</a></div>
+      <div class="result hide" id="tryRes"><img id="tryImg" alt="Preview of you wearing the item"><a class="btn sec" id="trySave" download="landed-preview.png" style="display:block;text-align:center;margin-top:10px;text-decoration:none">Save the picture</a><button class="btn pri" id="tryCard" type="button" style="width:100%;margin-top:10px">Make a price card with this</button></div>
     </div>
   </div>
 
@@ -263,7 +264,7 @@ async function calcGoods() {
   $('goods').classList.remove('hide'); $('again').classList.remove('hide');
   $('gItems').innerHTML = state.items.map((it, i) => {
     const x = r.items.find((y) => y.desc === it.description);
-    return `<div class="item"><div class="who">${thumbHtml(it)}<div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small>${canTry(it) ? `<button class="seeme" type="button" data-try="${i}">See it on me</button>` : ''}</div></div>
+    return `<div class="item"><div class="who">${thumbHtml(it)}<div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small><div class="btns">${canTry(it) ? `<button class="seeme" type="button" data-try="${i}">See it on me</button>` : ''}${it.tariff ? `<button class="seeme" type="button" data-card="${i}">Make a price card</button>` : ''}</div></div></div>
       <div style="text-align:right;white-space:nowrap"><label>Qty<input class="qty" type="number" min="1" data-q="${i}" value="${it.quantity}" aria-label="Quantity of ${esc(it.description)}"></label>${x ? `<small>${fmt(x.perUnit)} each landed</small>` : ''}</div></div>`;
   }).join('');
   const s = r.shipping, f = FW.find((x) => x.id === fwId) || {};
@@ -288,21 +289,42 @@ $('fw').addEventListener('change', () => { remember.set('landed.fw', $('fw').val
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.q !== undefined && state) { state.items[Number(e.target.dataset.q)].quantity = Math.max(1, Number(e.target.value) || 1); soon(calcGoods); } });
 
 // ---- thumbnails: the product picture cut from the screenshot, or the page's own picture for a link
-async function cropThumb(it) {
+async function cropCanvas(it, max) {
   const sh = it.photo && Array.isArray(it.photo.box) && shots[(Number(it.photo.shot) || 1) - 1];
   if (!sh) return null;
   const im = await loadImg(sh.src), [l, t, r, b] = it.photo.box.map(Number);
   const x = Math.max(0, l) * im.width, y = Math.max(0, t) * im.height, w = Math.max(8, (Math.min(1, r) - Math.max(0, l)) * im.width), h = Math.max(8, (Math.min(1, b) - Math.max(0, t)) * im.height);
-  const k = Math.min(1, 240 / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.85);
+  return c;
 }
+async function cropThumb(it) { const c = await cropCanvas(it, 240); return c ? c.toDataURL('image/jpeg', 0.85) : null; }
 function thumbHtml(it) {
   const src = it.thumb || (/^https:\/\//.test(it.image_url || '') ? it.image_url : '');
   const none = `<div class="thumb none" aria-hidden="true">${esc((it.description || '?').trim().charAt(0).toUpperCase())}</div>`;
   if (!src) return none;
   return `<img class="thumb" src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'thumb none'}))">`;
 }
+
+// ---- price card (Event Pal's graphics engine, in card.js)
+async function itemPicture(it) {
+  const c = await cropCanvas(it, 1400).catch(() => null);
+  if (c) return c;
+  if (/^https:\/\//.test(it.image_url || '')) {   // a link's own picture, fetched by Landed so the card can be saved
+    const r = await post('img', { url: it.image_url }).catch(() => null);
+    if (r && r.data) return loadImg(r.data).catch(() => null);
+  }
+  return null;
+}
+async function openCard(it, picKey) {
+  if (!window.LandedCard || !state || !state.result) return;
+  const x = state.result.items.find((y) => y.desc === it.description), m = Number($('gMark').value) / 100;
+  const name = (it.short_name || it.description || '').replace(/\s*\((size|colou?r)[^)]*\)\s*/gi, ' ').trim();
+  window.LandedCard.open({ item: name.length > 60 ? name.slice(0, 57) + '…' : name, price: x ? x.perUnit * (1 + m) : 0,
+    itemPic: await itemPicture(it), tryPic: it.tryPic || null, picKey, post });
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-card]'); if (b && state && state.items) openCard(state.items[Number(b.dataset.card)]); });
+$('tryCard').onclick = () => { if (!tryItem) return; $('tryOv').classList.add('hide'); document.body.style.overflow = ''; openCard(tryItem, 'try'); };
 
 // ---- see it on me (AVA's try-on: Google's model; your photo is used once and never stored)
 const canTry = (it) => it.wearable && it.photo && Array.isArray(it.photo.box) && shots[(Number(it.photo.shot) || 1) - 1];
@@ -347,7 +369,7 @@ $('tryGo').onclick = async () => {
   try {
     const r = await fetch('/.netlify/functions/tryon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: mePhoto.split(',')[1], product: $('garment').toDataURL('image/jpeg', 0.92).split(',')[1], consent: true }) }).then((x) => x.json());
     if (r.error || !r.image) { $('tryMsg').textContent = r.error || 'We couldn\'t make a preview. Try another photo.'; }
-    else { $('tryImg').src = r.image; $('trySave').href = r.image; $('tryRes').classList.remove('hide'); $('tryMsg').textContent = ''; }
+    else { $('tryImg').src = r.image; $('trySave').href = r.image; $('tryRes').classList.remove('hide'); $('tryMsg').textContent = ''; tryItem.tryPic = r.image; }
   } catch (e) { $('tryMsg').textContent = 'Something went wrong. Please try again.'; }
   syncTry();
 };
@@ -381,5 +403,6 @@ async function calcCar() {
 function showCarMarkup() { const r = state && state.car; if (!r) return; const m = Number($('cMark').value) / 100; $('cPct').textContent = (m * 100).toFixed(1) + '%'; $('cSell').textContent = fmt(Math.min(r.landed * (1 + m), r.maxPrice)); }
 $('cMark').addEventListener('input', showCarMarkup);
 </script>
+<script src="card.js" defer></script>
 </body>
 </html>

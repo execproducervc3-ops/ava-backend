@@ -15,7 +15,7 @@ const bcrypt = require('bcryptjs');
 const L = require('./landed-core');
 const R = require('./landed-run');
 let G = null; const goods = () => G || (G = require('./landed-goods'));   // loads the SVG tariff: only when needed
-const AI_PER_DAY = 400, READS_PER_DAY = 1500;
+const AI_PER_DAY = 400, READS_PER_DAY = 1500, IMG_PER_DAY = 3000;
 
 const H = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
 const json = (statusCode, obj) => ({ statusCode, headers: H, body: JSON.stringify(obj) });
@@ -125,7 +125,15 @@ exports.handler = async (event) => {
       }
       return json(200, { kind: 'goods', ...goods().goodsCost(order) });
     }
-    if ((q.action === 'read' || q.action === 'classify') && event.httpMethod === 'POST') {
+    if (q.action === 'img' && event.httpMethod === 'POST') {   // a link item's product picture, for the price card
+      const dayKey = 'ai/img/' + new Date().toISOString().slice(0, 10);
+      const used = Number(await st.get(dayKey)) || 0;
+      if (used >= IMG_PER_DAY) return json(429, { error: 'busy' });
+      await st.set(dayKey, String(used + 1));
+      const b = JSON.parse(event.body || '{}');
+      return json(200, await require('./landed-read').fetchImage(b.url));
+    }
+    if ((q.action === 'read' || q.action === 'classify' || q.action === 'look') && event.httpMethod === 'POST') {
       if ((event.body || '').length > 7000000) return json(413, { error: 'That picture is too big. Try a smaller screenshot.' });
       const dayKey = 'ai/reads/' + new Date().toISOString().slice(0, 10);
       const used = Number(await st.get(dayKey)) || 0;
@@ -133,6 +141,10 @@ exports.handler = async (event) => {
       await st.set(dayKey, String(used + 1));
       const RD = require('./landed-read');
       const b = JSON.parse(event.body || '{}');
+      if (q.action === 'look') {   // a shop's logo or post -> its look, for price cards
+        if (!b.image || !b.image.data || String(b.image.data).length > 4500000) return json(400, { error: 'Add your logo or one of your posts.' });
+        return json(200, await RD.readLook(String(b.image.data), String(b.image.type || ''), b.palette));
+      }
       if (q.action === 'classify') {   // stage A (subheadings + candidates), then stage B (the SVG line): two short calls
         const its = Array.isArray(b.items) ? b.items : [];
         if (b.stage === 'B') return json(200, { lines: await RD.classifyB(its) });

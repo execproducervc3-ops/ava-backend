@@ -98,3 +98,18 @@ if (fail) process.exit(1);
   const f = pageFacts('<html><head><meta property="og:image" content="https://x.com/p.jpg?a=1&amp;b=2"><title>T</title></head></html>');
   ok(f.image === 'https://x.com/p.jpg?a=1&b=2', 'pageFacts carries the picture, &amp; decoded');
 }
+
+// price cards: the shop-look reader's reply is cleaned, and the picture fetch only goes to public https sites
+(async () => {
+  const { normaliseLook, fetchImage, LOOK_FONTS } = require('../netlify/functions/landed-read.js');
+  const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode = 1; } else console.log('ok -', m); };
+  const L = normaliseLook({ roles: { bg: '1a1018', main: '#F06BA8', accent: 'pink', ink: '#fff' }, font: 'playfair display', logo: { box: [0.9, 0.7, 0.1, 0.2], plain_bg: true }, shop_name: "Bella's\nBoutique", handle: 'bellas', stripes: 'yes' });
+  ok(L.roles.bg === '#1A1018' && L.roles.main === '#F06BA8' && L.roles.accent === null && L.roles.ink === null, 'look colours: hex only');
+  ok(L.font === 'Playfair Display' && LOOK_FONTS.includes(L.font), 'look font: from the list only');
+  ok(normaliseLook({ font: 'Comic Sans' }).font === null, 'look font outside the list dropped');
+  ok(JSON.stringify(L.logo.box) === '[0.1,0.2,0.9,0.7]' && L.logo.plain_bg === true, 'logo box put in order');
+  ok(normaliseLook({ logo: { box: [0.1, 0.1, 0.11, 0.5] } }).logo === null, 'a sliver of a logo box dropped');
+  ok(L.shop_name === "Bella's Boutique" && L.handle === null && L.stripes === false, 'shop name cleaned, bad handle dropped, stripes strictly true');
+  for (const u of ['http://x.com/a.jpg', 'https://localhost/a.jpg', 'https://10.0.0.2/a.jpg', 'https://192.168.1.1/a.jpg', 'https://172.20.1.1/a.jpg', 'https://169.254.169.254/latest', 'https://intranet/a.jpg', 'file:///etc/passwd'])
+    ok((await fetchImage(u)).error === 'bad link', 'picture fetch refuses ' + u);
+})();
