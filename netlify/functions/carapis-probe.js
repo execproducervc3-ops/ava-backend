@@ -6,7 +6,7 @@ const { getStore, connectLambda } = require('@netlify/blobs');
 
 const TOKEN = 'k7Qm2xVd9Rp4';
 const HOST = 'https://api.carapis.com';
-const KEY = 'carapis/probe-v1';
+const KEY = 'carapis/probe-v2';
 
 async function hit(url, out) {
   const t0 = Date.now();
@@ -36,14 +36,11 @@ exports.handler = async (event) => {
   if (!process.env.CARAPIS_API_KEY) return { statusCode: 500, body: 'CARAPIS_API_KEY is not set' };
 
   const out = { at: new Date().toISOString(), calls: [] };
-  const src = await hit(HOST + '/apix/api/sources/', out);
-  if (!stop(src.status)) {
-    let list = await hit(HOST + '/apix/api/vehicles/?source=be-forward&limit=5', out);
-    if (list.status === 404) list = await hit(HOST + '/v2/listings?source=be-forward&limit=5', out);
-    const first = listOf(list.body)[0];
-    const id = first && (first.id || first.vehicle_id || first.uuid);
-    if (id && !stop(list.status)) await hit(HOST + '/apix/api/vehicles/' + encodeURIComponent(id) + '/', out);
-  }
+  // run 2: source code is "beforward" and paging is page_size (learned from run 1); sources already known
+  const list = await hit(HOST + '/apix/api/vehicles/?source=beforward&page_size=5&min_year=2015', out);
+  const first = listOf(list.body)[0];
+  const id = first && (first.id || first.vehicle_id || first.uuid);
+  if (id && !stop(list.status)) await hit(HOST + '/apix/api/vehicles/' + encodeURIComponent(id) + '/', out);
   out.requestsUsed = out.calls.length;
   await st.setJSON(KEY, out);
   return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(out, null, 1) };
