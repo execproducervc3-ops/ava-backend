@@ -57,7 +57,11 @@ exports.handler = async (event) => {
   const personType = sniff(person);
   if (!personType) return reply(400, { error: 'Photos must be JPEG, PNG or WebP.' });
   if (b.consent !== true) return reply(400, { error: 'Please tick the box to confirm you are happy for your photo to be sent to our AI image service for this preview.' });
-  if (!allowedProductUrl(b.product_url)) return reply(400, { error: 'That item cannot be previewed.' });
+  // the garment: a picture from AVA's own storage (product_url), or one sent with the request (product, e.g. Landed's
+  // crop of the shopper's own screenshot). Nothing is fetched from an address a visitor supplies.
+  const sent = b.product ? Buffer.from(String(b.product).replace(/^data:[^,]*,/, ''), 'base64') : null;
+  if (!sent && !allowedProductUrl(b.product_url)) return reply(400, { error: 'That item cannot be previewed.' });
+  if (sent && (!sent.length || sent.length > MAX_BYTES || !sniff(sent))) return reply(400, { error: 'That item cannot be previewed.' });
 
   const day = new Date().toISOString().slice(0, 10);
   const ip = String((event.headers && (event.headers['x-nf-client-connection-ip'] || event.headers['x-forwarded-for'])) || '').split(',')[0].trim();
@@ -66,7 +70,8 @@ exports.handler = async (event) => {
   if (await current(ipKey, day) >= PER_IP_DAILY) return reply(429, { error: 'You have used all your outfit previews for today. Please try again tomorrow.' });
 
   let productBuf, productType;
-  try {
+  if (sent) { productBuf = sent; productType = sniff(sent); }
+  else try {
     const pr = await fetch(b.product_url);
     if (!pr.ok) throw new Error('product fetch ' + pr.status);
     productBuf = Buffer.from(await pr.arrayBuffer());

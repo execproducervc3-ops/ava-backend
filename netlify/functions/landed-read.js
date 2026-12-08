@@ -8,11 +8,13 @@ const READ_SYSTEM = `You read online shopping pages, carts, order confirmations 
 const SHAPE = `{"store":"store or site name, or null",
 "kind":"goods" or "vehicle",
 "currency":"USD, XCD, GBP, EUR, CAD... as shown (a bare $ on Shein, Amazon, Temu, eBay, BE FORWARD is USD)",
-"items":[{"description":"what the item is, in plain words, with material if shown (e.g. women's cotton dress, silicone phone case)","unit_price":0.00,"quantity":1,"est_weight_lb":0.0}],
+"items":[{"description":"what the item is, in plain words, with material if shown (e.g. women's cotton dress, silicone phone case)","unit_price":0.00,"quantity":1,"est_weight_lb":0.0,"wearable":true or false,"photo":null or {"shot":1,"box":[left,top,right,bottom]}}],
 "shipping_shown":0.00 or null (shipping charged by the store, in the same currency),
 "vehicle":null or {"make_model":"...","year":2019,"engine_cc":1490,"fuel":"Petrol|Diesel|Hybrid(Petrol)|Hybrid(Diesel)|Electric","seats":5,"fob_usd":0,"total_usd":0 or null,"total_to":"destination port of the total price, or null"},
 "note":"anything unclear, short, or null"}
-Rules: unit_price is the price actually charged per item after any sale price shown (not the crossed-out price). quantity from the cart or 1. est_weight_lb is your estimate of one item's shipping weight in pounds including packaging. For a vehicle: fob_usd is the car's own price; total_usd is the delivered (CIF/C&F) total if shown.`;
+Rules: unit_price is the price actually charged per item after any sale price shown (not the crossed-out price). quantity from the cart or 1. est_weight_lb is your estimate of one item's shipping weight in pounds including packaging. For a vehicle: fob_usd is the car's own price; total_usd is the delivered (CIF/C&F) total if shown.
+wearable is true only for clothing worn on the body (tops, shirts, dresses, skirts, trousers, shorts, jackets, jumpsuits, swimwear, lingerie sets), false for shoes, bags, jewellery, wigs and everything else.
+photo: only when reading screenshots. Where the item's own product picture appears, give the screenshot number (1 = first) and the picture's box as fractions of that screenshot's width and height (0 to 1), tight around the product picture only, not text or buttons. If the item has no picture shown, null.`;
 
 const strip = (s) => String(s || '').replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 

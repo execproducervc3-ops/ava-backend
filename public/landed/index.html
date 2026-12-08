@@ -57,6 +57,22 @@ summary{cursor:pointer;color:var(--green);font-weight:600;min-height:32px}
 .small{font-size:12px;color:var(--mute)}
 .cap{border:1px solid #B8CFC1;border-radius:12px;padding:12px;margin-top:12px;font-size:14px;line-height:1.5}
 .again{margin-top:18px;width:100%}
+button.seeme{margin-top:6px;background:#fff;color:var(--green);border:1px solid var(--green);border-radius:8px;padding:7px 10px;font:600 13px Inter;cursor:pointer;min-height:36px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:700px){.ov{align-items:center}}
+.sheet{background:#fff;width:100%;max-width:520px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 24px}
+@media (min-width:700px){.sheet{border-radius:18px}}
+.sheet h2{font-family:'Space Grotesk';margin:0 0 4px;font-size:20px}
+.sheet .row2{display:flex;gap:12px;align-items:flex-start;margin-top:12px}
+.sheet canvas,.sheet .pimg{width:120px;height:160px;object-fit:contain;background:#F2F4F3;border-radius:10px;border:1px solid var(--line);flex:0 0 auto}
+.sheet .col{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;font-size:14px}
+.cropper{position:relative;margin-top:10px;user-select:none;touch-action:none}
+.cropper img{width:100%;display:block;border-radius:8px}
+.cropper .sel{position:absolute;border:2px solid var(--green);background:rgba(31,107,69,.12);pointer-events:none}
+.consent{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:14px 0;line-height:1.45}
+.consent input{width:20px;height:20px;min-height:0;margin-top:1px;flex:0 0 auto}
+.result img{width:100%;border-radius:12px;margin-top:12px;display:block}
+.x{float:right;background:none;border:0;font-size:26px;line-height:1;cursor:pointer;color:var(--mute);min-height:36px}
 footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
 .hide{display:none!important}
 </style>
@@ -117,6 +133,27 @@ footer{font-size:12px;color:var(--mute);line-height:1.55;margin-top:28px}
   </div>
 
   <button class="btn sec again hide" id="again" type="button">Check something else</button>
+
+  <div class="ov hide" id="tryOv" role="dialog" aria-modal="true" aria-labelledby="tryTitle">
+    <div class="sheet">
+      <button class="x" id="tryClose" type="button" aria-label="Close">×</button>
+      <h2 id="tryTitle">See it on me</h2>
+      <p class="hint" id="tryWhat" style="margin-top:0"></p>
+      <div class="row2">
+        <canvas id="garment" width="300" height="400" aria-label="The item, cut from your screenshot"></canvas>
+        <div class="col"><strong>The item</strong><span class="muted">Cut from your screenshot. If it's not just the item, fix it.</span><button class="btn sec" id="adjust" type="button" style="min-height:40px;padding:8px 12px">Fix the picture</button></div>
+      </div>
+      <div class="cropper hide" id="cropper"><img id="cropImg" alt="Your screenshot: drag a box around the item"><div class="sel" id="sel"></div><p class="hint">Drag a box around the item's picture.</p></div>
+      <div class="row2">
+        <img class="pimg hide" id="meImg" alt="Your photo">
+        <div class="col"><strong>Your photo</strong><span class="muted">A clear, full-length photo in good light works best.</span><button class="btn sec" id="mePick" type="button" style="min-height:40px;padding:8px 12px">Add your photo</button><input type="file" id="meFile" accept="image/*" class="hide"></div>
+      </div>
+      <label class="consent"><input type="checkbox" id="consent"> I'm happy for my photo to be sent to our AI image service for this preview. It's used once and never stored.</label>
+      <button class="btn pri" id="tryGo" type="button" style="width:100%" disabled>See it on me</button>
+      <p class="hint" id="tryMsg" role="status"></p>
+      <div class="result hide" id="tryRes"><img id="tryImg" alt="Preview of you wearing the item"><a class="btn sec" id="trySave" download="landed-preview.png" style="display:block;text-align:center;margin-top:10px;text-decoration:none">Save the picture</a></div>
+    </div>
+  </div>
 
   <footer>Estimates using the St Vincent customs tariff and Customs' own vehicle tables, the same figures brokers use, and the forwarders' published rates. Goods are treated as from outside CARICOM. Customs may value or classify an item differently, so this is a guide, not a ruling. Vehicle prices are capped by the Price Control (Motor Vehicles) Order. EC$2.70 = US$1.</footer>
 </div>
@@ -222,7 +259,7 @@ async function calcGoods() {
   $('goods').classList.remove('hide'); $('again').classList.remove('hide');
   $('gItems').innerHTML = state.items.map((it, i) => {
     const x = r.items.find((y) => y.desc === it.description);
-    return `<div class="item"><div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small></div>
+    return `<div class="item"><div><div class="name">${esc(it.description)}</div><small>${money(it.unit_price, cur)} each${it.tariff ? '' : ' · couldn\'t be classified, left out'}</small>${canTry(it) ? `<button class="seeme" type="button" data-try="${i}">See it on me</button>` : ''}</div>
       <div style="text-align:right;white-space:nowrap"><label>Qty<input class="qty" type="number" min="1" data-q="${i}" value="${it.quantity}" aria-label="Quantity of ${esc(it.description)}"></label>${x ? `<small>${fmt(x.perUnit)} each landed</small>` : ''}</div></div>`;
   }).join('');
   const s = r.shipping, f = FW.find((x) => x.id === fwId) || {};
@@ -245,6 +282,54 @@ let t = null; const soon = (fn) => { clearTimeout(t); t = setTimeout(fn, 400); }
 $('fw').addEventListener('change', () => { remember.set('landed.fw', $('fw').value); syncShipFields(); calcGoods(); });
 ['lb', 'rate', 'storeShip'].forEach((id) => $(id).addEventListener('input', () => { if (id === 'rate') remember.set('landed.rate', $('rate').value); soon(calcGoods); }));
 document.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.q !== undefined && state) { state.items[Number(e.target.dataset.q)].quantity = Math.max(1, Number(e.target.value) || 1); soon(calcGoods); } });
+
+// ---- see it on me (AVA's try-on: Google's model; your photo is used once and never stored)
+const canTry = (it) => it.wearable && it.photo && Array.isArray(it.photo.box) && shots[(Number(it.photo.shot) || 1) - 1];
+let tryItem = null, tryBox = null, tryShot = null, mePhoto = null;
+function loadImg(src) { return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; }); }
+async function drawGarment() {
+  const im = await loadImg(tryShot.src), c = $('garment'), g = c.getContext('2d');
+  const [l, t, r, b] = tryBox, x = l * im.width, y = t * im.height, w = Math.max(8, (r - l) * im.width), h = Math.max(8, (b - t) * im.height);
+  const k = Math.min(1, 1024 / Math.max(w, h)); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, x, y, w, h, 0, 0, c.width, c.height);
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-try]'); if (!b || !state) return;
+  tryItem = state.items[Number(b.dataset.try)];
+  tryShot = shots[(Number(tryItem.photo.shot) || 1) - 1];
+  const [l, t, r, bt] = tryItem.photo.box.map(Number), pad = 0.02;
+  tryBox = [Math.max(0, l - pad), Math.max(0, t - pad), Math.min(1, r + pad), Math.min(1, bt + pad)];
+  $('tryWhat').textContent = tryItem.description;
+  $('tryRes').classList.add('hide'); $('tryMsg').textContent = ''; $('cropper').classList.add('hide');
+  $('tryOv').classList.remove('hide'); await drawGarment(); syncTry();
+});
+$('tryClose').onclick = () => $('tryOv').classList.add('hide');
+$('tryOv').addEventListener('click', (e) => { if (e.target === $('tryOv')) $('tryOv').classList.add('hide'); });
+$('adjust').onclick = () => { $('cropImg').src = tryShot.src; $('cropper').classList.toggle('hide'); placeSel(); };
+function placeSel() { const [l, t, r, b] = tryBox; Object.assign($('sel').style, { left: l * 100 + '%', top: t * 100 + '%', width: (r - l) * 100 + '%', height: (b - t) * 100 + '%' }); }
+let dragFrom = null;
+const at = (e) => { const R = $('cropImg').getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - R.left) / R.width)), Math.min(1, Math.max(0, (e.clientY - R.top) / R.height))]; };
+$('cropper').addEventListener('pointerdown', (e) => { dragFrom = at(e); $('cropper').setPointerCapture(e.pointerId); });
+$('cropper').addEventListener('pointermove', (e) => { if (!dragFrom) return; const p = at(e); tryBox = [Math.min(dragFrom[0], p[0]), Math.min(dragFrom[1], p[1]), Math.max(dragFrom[0], p[0]), Math.max(dragFrom[1], p[1])]; placeSel(); });
+$('cropper').addEventListener('pointerup', async () => { if (!dragFrom) return; dragFrom = null; if (tryBox[2] - tryBox[0] > 0.02 && tryBox[3] - tryBox[1] > 0.02) await drawGarment(); });
+$('mePick').onclick = () => $('meFile').click();
+$('meFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const im = await loadImg(URL.createObjectURL(f)), k = Math.min(1, 1600 / Math.max(im.width, im.height));
+  const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  mePhoto = c.toDataURL('image/jpeg', 0.9); $('meImg').src = mePhoto; $('meImg').classList.remove('hide'); $('mePick').textContent = 'Change photo'; syncTry();
+};
+$('consent').onchange = syncTry;
+function syncTry() { $('tryGo').disabled = !(mePhoto && $('consent').checked); }
+$('tryGo').onclick = async () => {
+  $('tryGo').disabled = true; $('tryMsg').textContent = 'Making your preview… this takes about 15 seconds.'; $('tryRes').classList.add('hide');
+  try {
+    const r = await fetch('/.netlify/functions/tryon', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ person: mePhoto.split(',')[1], product: $('garment').toDataURL('image/jpeg', 0.92).split(',')[1], consent: true }) }).then((x) => x.json());
+    if (r.error || !r.image) { $('tryMsg').textContent = r.error || 'We couldn\'t make a preview. Try another photo.'; }
+    else { $('tryImg').src = r.image; $('trySave').href = r.image; $('tryRes').classList.remove('hide'); $('tryMsg').textContent = ''; }
+  } catch (e) { $('tryMsg').textContent = 'Something went wrong. Please try again.'; }
+  syncTry();
+};
 
 // ---- vehicle
 function showCar() {
