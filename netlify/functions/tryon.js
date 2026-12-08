@@ -105,7 +105,9 @@ exports.handler = async (event) => {
       console.error('tryon: Google returned', res.status);   // status only; never log the photos
       await refund();
       if (res.status === 400) return reply(422, { error: 'We could not make a preview from that photo. Try a clear, full-length photo with good light.' });
-      return reply(503, { error: ON_A_BREAK, unavailable: true });
+      let why = ''; try { const t = await res.text(); const m = t.match(/"(?:message|status)"\s*:\s*"([^"]{0,160})/); why = m ? m[1] : t.slice(0, 120); } catch (e) {}
+      console.error('tryon: relay said', res.status, why);
+      return reply(503, { error: ON_A_BREAK, unavailable: true, code: res.status, why: why.replace(/[A-Za-z0-9_-]{30,}/g, '…') });
     }
     const data = await res.json();
     const p = data && data.predictions && data.predictions[0];
@@ -117,6 +119,6 @@ exports.handler = async (event) => {
   } catch (e) {
     console.error('tryon error:', e.name === 'AbortError' ? 'timeout' : e.message);
     await refund();
-    return reply(503, { error: ON_A_BREAK, unavailable: true });
+    return reply(503, { error: ON_A_BREAK, unavailable: true, code: e.name === 'AbortError' ? 'timeout' : 'network', why: String(e.message || '').slice(0, 120) });
   }
 };
