@@ -203,6 +203,16 @@ details.more .menu .btn{text-align:left}
       <div class="row" style="margin-top:8px;gap:6px;align-items:center"><span class="muted">Set ticked waybills to:</span><button class="btn sec sm" id="bSetIm4">IM4 (home use)</button><button class="btn sec sm" id="bSetIm7">IM7 (into bond)</button><button class="btn sec sm" id="bSetWh4">WH4 (ex-bond)</button><button class="btn sec sm" id="bSetNoe" title="Waybills that don't need their own entry: no declaration, just Paid and Collected">No entry</button></div>
       <p class="muted" id="bWh4Msg" style="margin:6px 0 0">A mixed shipment: tick the waybills going into bond and press IM7, tick the ones clearing on arrival and press IM4. Each entry's type shows in the Type column.</p>
     </details>
+    <details id="bNeBox" style="margin-top:10px"><summary style="cursor:pointer">No entry: Bills of Sight, delivery notes &amp; "ready to collect" — for forwarder and barrel shipments</summary>
+      <p class="muted" style="margin:8px 0 0">Packages and barrels the customer clears themselves on a Bill of Sight: Customs examines, values and keys it in at the port. For a forwarder or barrel container, set every waybill to No entry, then switch back only the ones that need a broker's entry.</p>
+      <div class="row" style="margin-top:8px;gap:6px;align-items:center;flex-wrap:wrap">
+        <button class="btn sec sm" id="bNeAll" title="Every waybill not already sent to ASYCUDA">Set all waybills to No entry</button>
+        <button class="btn sm" id="bBosPrint">Bills of Sight</button>
+        <button class="btn sm" id="bDnPrint" title="Only for waybills marked Paid">Delivery notes</button>
+        <button class="btn sec sm" id="bReady">Ready-to-collect messages</button>
+      </div>
+      <p class="muted" id="bNeMsg" style="margin:6px 0 0">Tick waybills to print just those, or tick none to do every No entry waybill. A delivery note is only made once the waybill is marked Paid.</p>
+    </details>
     <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
       <div class="grid" style="margin-top:8px"><div><label>Master bill reference</label><input id="bDegMaster" placeholder="e.g. MAEU123456" autocomplete="off"></div><div><label>Customs office</label><input id="bDegOffice" placeholder="VCKTN" autocomplete="off" style="text-transform:uppercase"></div><div><label>Date of departure</label><input id="bDegDate" type="date"></div></div>
       <div class="row" style="margin-top:8px"><button class="btn sec" id="bDegGo">Download Awbolds XML</button><span id="bDegMsg" class="muted"></span></div>
@@ -1913,7 +1923,7 @@ function drawBatch() {
       <td>${h.lane === 'noentry' ? '<span class="lane noentry" style="white-space:nowrap">No entry</span>' : (() => { const [rl, rc] = REGIME[h.regime] || REGIME.im4; return `<span class="msg ${rc}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${rl}</span>`; })()}</td>
       <td class="r">${h.packages ?? ''} ${esc2(h.package_code)}</td><td class="r">${h.gross_kg ?? ''}</td><td class="r">${h.freight != null ? Number(h.freight).toFixed(2) + ' ' + esc2(h.freight_currency) : ''}</td><td>${esc2(h.location_code)}</td>
       <td>${h.lane === 'noentry' ? neCell(h) : `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0">${label}</span>`}${h.invoice ? `<div class="muted">${esc2(h.invoice)}</div>` : ''}${h.doubt ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Check against the manifest${h.pages ? ` (page ${h.pages.join(', ')})` : ''}: ${esc2(h.doubt)} <button class="btn sec sm" data-bok="${k}" title="The row matches the manifest">Looks right</button></div>` : ''}</td><td class="r">${h.totalDue != null ? 'EC$' + Number(h.totalDue).toFixed(2) : ''}</td>
-      <td style="white-space:nowrap">${h.lane === 'noentry' ? `<button class="btn ${h.ne && h.ne.paid ? 'sec' : ''} sm" data-npaid="${k}">${h.ne && h.ne.paid ? 'Paid ✓' : 'Paid'}</button> <button class="btn ${h.ne && h.ne.collected ? 'sec' : ''} sm" data-ncol="${k}">${h.ne && h.ne.collected ? 'Collected ✓' : 'Collected'}</button>` : `<button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button>`} <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="12" class="muted">No waybills yet.</td></tr>';
+      <td style="white-space:nowrap">${h.lane === 'noentry' ? `<button class="btn ${h.ne && h.ne.paid ? 'sec' : ''} sm" data-npaid="${k}">${h.ne && h.ne.paid ? 'Paid ✓' : 'Paid'}</button> <button class="btn ${h.ne && h.ne.collected ? 'sec' : ''} sm" data-ncol="${k}">${h.ne && h.ne.collected ? 'Collected ✓' : 'Collected'}</button> <button class="btn sec sm" data-ndet="${k}" title="Phone, Bill of Sight, delivery note, what Customs assessed">Details</button>` : `<button class="btn ${h.entryId ? 'sec' : ''} sm" data-bgo="${k}">${h.entryId ? 'Open entry' : 'Start entry'}</button>`} <button class="btn sec sm" data-bdel="${k}" title="Remove from batch">×</button></td></tr>`; }).join('') || '<tr><td colspan="12" class="muted">No waybills yet.</td></tr>';
   const n = B.houses.length, st = B.houses.filter(h => h.entryId && h.lane !== 'noentry').length, rd = B.houses.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, cq = B.houses.filter(h => h.status === 'query').length;
   const tk = B.houses.filter(h => h.sel).length, vis = B.houses.filter(shown);
   const ne = B.houses.filter(h => h.lane === 'noentry'), nec = k => ne.filter(h => h.status === k).length;
@@ -1930,6 +1940,7 @@ function drawBatch() {
   const pageRows = B.houses.filter(h => onPage.has(h.key)); $('#bAll').checked = pageRows.length > 0 && pageRows.every(h => h.sel);
   $('#bHouses').querySelectorAll('[data-npaid]').forEach(b => b.onclick = () => neMark(B.houses[+b.dataset.npaid], 'paid'));
   $('#bHouses').querySelectorAll('[data-ncol]').forEach(b => b.onclick = () => neMark(B.houses[+b.dataset.ncol], 'collected'));
+  $('#bHouses').querySelectorAll('[data-ndet]').forEach(b => b.onclick = () => neDetails(B.houses[+b.dataset.ndet]));
   $('#bHouses').querySelectorAll('[data-bgo]').forEach(b => b.onclick = () => startHouse(B.houses[+b.dataset.bgo]));
   $('#bHouses').querySelectorAll('[data-bok]').forEach(b => b.onclick = () => { B.houses[+b.dataset.bok].doubt = ''; drawBatch(); });
   $('#bHouses').querySelectorAll('[data-bdel]').forEach(b => b.onclick = async () => { const h = B.houses[+b.dataset.bdel]; if (!await ask(`Remove waybill ${h.bol_reference} from this batch?${h.entryId ? ' Its entry is kept under Entries.' : ''}`)) return; B.houses.splice(+b.dataset.bdel, 1); drawBatch(); });
@@ -2081,7 +2092,9 @@ function neCell(h) {
   const ne = h.ne || {}, [lbl, cls] = NE[h.status] || NE['ne-waiting'], t = x => x.at ? new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${lbl}</span>`
     + (ne.paid ? `<div class="muted">Paid EC$${Number(ne.paid.amount || 0).toFixed(2)}${ne.paid.method ? ' ' + esc2(ne.paid.method) : ''}${ne.paid.receipt ? ' · #' + esc2(ne.paid.receipt) : ''} · ${t(ne.paid)}</div>` : '')
-    + (ne.collected ? `<div class="muted">Collected${ne.collected.name ? ' by ' + esc2(ne.collected.name) : ''} · ${t(ne.collected)}</div>` : '');
+    + (ne.collected ? `<div class="muted">Collected${ne.collected.name ? ' by ' + esc2(ne.collected.name) : ''} · ${t(ne.collected)}</div>` : '')
+    + (ne.notified ? `<div class="muted">Told it's ready · ${t(ne.notified)}</div>` : '')
+    + (ne.customs ? `<div class="muted">Customs${ne.customs.assessed != null ? ' EC$' + Number(ne.customs.assessed).toFixed(2) : ''}${ne.customs.concession ? ' · ' + esc2(ne.customs.concession) : ''}${ne.customs.bos ? ' · BoS ' + esc2(ne.customs.bos) : ''}</div>` : '');
 }
 async function noEntrySet(houses, on) {
   if (!B.id) await saveBatchQuiet();
@@ -2120,6 +2133,138 @@ async function neMark(h, what, onDone) {
     if (onDone) onDone();
   } catch (e) { alert(e.message); }
 }
+// ---------- No entry paperwork: the customer clears these on a Bill of Sight (Customs examines, values and keys the
+// IMS 4 at the port); the agency hands over the Bill of Sight and, once its charges are paid, a delivery note.
+const neRef = h => [B.name || B.manifestRef || 'BATCH', h.line_number ?? h.key].filter(x => x !== '' && x != null).join('/');
+const pkgs = h => [h.packages ?? '', h.package_code || ''].join(' ').trim();
+function docPack(title, sections) {   // several pages in one print: the company header on each
+  const one = printPage(title, '<!--SECTIONS-->');
+  const head = one.slice(0, one.indexOf('<h1>')), top = head.slice(head.indexOf('<div class="top">'));
+  const pages = sections.map((sec, i) => `<section style="${i < sections.length - 1 ? 'page-break-after:always;' : ''}margin-bottom:24px">${i ? top : ''}<h1>${esc2(sec.title)}</h1>${sec.sub ? `<div class="mut" style="margin-bottom:10px">${sec.sub}</div>` : ''}${sec.body}</section>`).join('');
+  return one.replace(/<h1>[\s\S]*<!--SECTIONS-->/, pages);
+}
+const r2row = (a, b, c2, d2) => `<tr><th>${a}</th><td>${b || '—'}</td>${c2 !== undefined ? `<th>${c2}</th><td>${d2 || '—'}</td>` : '<td colspan="2"></td>'}</tr>`;
+function bosBody(h) {
+  const blank = Array.from({ length: 8 }, () => '<tr><td style="height:22px"></td><td></td><td></td><td></td></tr>').join('');
+  return `<div class="mut" style="margin:-4px 0 10px">To: Customs and Excise Department · goods the consignee cannot fully describe or value, presented for examination and valuation by Customs</div>
+    <table>${r2row('Consignee', esc2(h.consignee), 'Consignee code', esc2(h.consignee_code))}
+      ${r2row('Agent', esc2((WHO || {}).orgName || ''), 'Our reference', esc2(neRef(h)))}
+      ${r2row('Vessel / flight', esc2(B.flight || B.carrier || ''), 'Manifest', esc2(B.manifestRef || ''))}
+      ${r2row('House waybill', '<b>' + esc2(h.bol_reference) + '</b>', 'Master', esc2(h.master_bol || ''))}
+      ${r2row('Location of goods', esc2(h.location_code), 'Arrived', esc2(h.arrival_date || ''))}</table>
+    <h2 style="font-size:14px;margin:12px 0 4px">1. The package${Number(h.packages) > 1 ? 's' : ''}</h2>
+    <table>${r2row('Packages', esc2(pkgs(h)), 'Gross weight', h.gross_kg != null ? esc2(h.gross_kg) + ' kg' : '')}
+      ${r2row('Marks and numbers', esc2(h.marks))}
+      ${r2row('Description (as manifested)', esc2(h.description))}
+      ${r2row('Shipper', esc2(h.exporter), 'From', esc2(h.departure || h.departure_code || ''))}</table>
+    <h2 style="font-size:14px;margin:12px 0 4px">2. Examination (for Customs)</h2>
+    <table><tr><th style="width:46%">Items found</th><th>Quantity</th><th>Value (EC$)</th><th>Tariff</th></tr>${blank}</table>
+    <table>${r2row('Concession', '&#9744; C05 large &nbsp; &#9744; C06 small &nbsp; &#9744; none', 'Total assessed', 'EC$')}
+      ${r2row('Examining officer', '', 'Date', '')}
+      ${r2row('Authorised (Asst. Supervisor or above)', '', 'IMS 4 reference', '')}</table>
+    <div class="note"><b>Consignee</b><br>I declare the package${Number(h.packages) > 1 ? 's are' : ' is'} mine, for personal use, and that I have given the officer a true account of the contents.
+      <div style="display:flex;gap:24px;margin-top:28px;color:#555"><div style="flex:1;border-top:1px solid #777;padding-top:3px">Signature</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">ID number</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Date</div></div></div>`;
+}
+function dnBody(h) {
+  const p = (h.ne || {}).paid || {};
+  return `<div class="mut" style="margin:-4px 0 10px">To: Port Authority / warehouse · please deliver the goods below to the consignee once Customs has released them. Our charges are paid.</div>
+    <table>${r2row('Consignee', '<b>' + esc2(h.consignee) + '</b>', 'Our reference', esc2(neRef(h)))}
+      ${r2row('House waybill', esc2(h.bol_reference), 'Master', esc2(h.master_bol || ''))}
+      ${r2row('Vessel / flight', esc2(B.flight || B.carrier || ''), 'Manifest', esc2(B.manifestRef || ''))}
+      ${r2row('Packages', esc2(pkgs(h)), 'Gross weight', h.gross_kg != null ? esc2(h.gross_kg) + ' kg' : '')}
+      ${r2row('Marks', esc2(h.marks), 'Location', esc2(h.location_code))}
+      ${r2row('Description', esc2(h.description))}</table>
+    <h2 style="font-size:14px;margin:12px 0 4px">Our charges</h2>
+    <table>${r2row('Paid', 'EC$' + Number(p.amount || 0).toFixed(2) + (p.method ? ' · ' + esc2(p.method) : ''), 'Receipt', esc2(p.receipt || ''))}
+      ${r2row('Date paid', p.at ? new Date(p.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '')}</table>
+    <p class="mut">The consignee also needs the Bill of Sight and the ASYCUDA waybill, and pays Customs' duty and the port's charges at the port.</p>
+    <div style="display:flex;gap:24px;margin-top:34px;color:#555"><div style="flex:1;border-top:1px solid #777;padding-top:3px">For ${esc2((WHO || {}).orgName || 'the agent')} (signature and stamp)</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Received by (name, ID, date)</div></div>`;
+}
+const neChosen = () => { const ne = B.houses.filter(h => h.lane === 'noentry'), t = ne.filter(h => h.sel); return t.length ? t : ne; };
+const fsafeName = x => String(x || 'batch').replace(/\W+/g, '-');
+function printBos(list) {
+  if (!list.length) { $('#bNeMsg').textContent = 'No waybills are marked No entry yet.'; return; }
+  showOverlay(`Bills of Sight (${list.length})`, docPack('Bill of Sight', list.map(h => ({ title: 'Bill of Sight', sub: esc2(`${h.consignee || ''} · ${h.bol_reference || ''}`), body: bosBody(h) }))), `bills-of-sight-${fsafeName(B.name)}.html`);
+}
+function printDn(list) {
+  const paid = list.filter(h => h.ne && h.ne.paid), skip = list.length - paid.length;
+  if (!paid.length) { $('#bNeMsg').textContent = list.length ? 'None of these are marked Paid yet: a delivery note is only made once the charges are paid.' : 'No waybills are marked No entry yet.'; return; }
+  $('#bNeMsg').textContent = skip ? `${paid.length} delivery note${paid.length === 1 ? '' : 's'} · ${skip} not paid yet, left out.` : `${paid.length} delivery note${paid.length === 1 ? '' : 's'}.`;
+  showOverlay(`Delivery notes (${paid.length})`, docPack('Delivery note', paid.map(h => ({ title: 'Delivery note', sub: esc2(`${h.consignee || ''} · ${h.bol_reference || ''}`), body: dnBody(h) }))), `delivery-notes-${fsafeName(B.name)}.html`);
+}
+// WhatsApp needs the full international number: a 7-digit local number is a St Vincent (1 784) number
+function waNumber(ph) { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 7) d = '1784' + d; else if (d.length === 10 && d.startsWith('784')) d = '1' + d; return d.length >= 10 ? d : ''; }
+function readyText(h) {
+  const due = h.ne && h.ne.paid ? '' : (h.totalDue != null ? ` Our charges: EC$${Number(h.totalDue).toFixed(2)}.` : '');
+  return `Hello ${h.consignee || ''}, your ${pkgs(h) || 'package'} (waybill ${h.bol_reference}) has arrived in St Vincent and is ready to clear.${due} Please collect your Bill of Sight${h.ne && h.ne.paid ? ' and delivery note' : ''} from ${(WHO || {}).orgName || 'us'}, then bring them and your ID to the port for Customs. Reference ${neRef(h)}.`;
+}
+async function neSave(h, body) {
+  const r = await api('noEntryMark', { id: h.entryId, ...body });
+  if (B && r.batch && B.id === r.batch.id) { const sel = new Set(B.houses.filter(x => x.sel).map(x => x.key)); B = r.batch; B.houses.forEach(x => { if (sel.has(x.key)) x.sel = true; }); }
+  else Object.assign(h, { ne: r.ne, status: r.status });
+  return B ? B.houses.find(x => x.key === h.key) || h : h;
+}
+async function neDetails(h) {
+  const ne = h.ne || {}, c = ne.customs || {};
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  box.innerHTML = `<div class="card" style="max-width:560px;width:100%;margin:0;max-height:92vh;overflow:auto"><h2>${esc2(h.consignee || '')} · ${esc2(h.bol_reference || '')}</h2>
+    <div class="muted">${esc2(pkgs(h))}${h.gross_kg != null ? ' · ' + esc2(h.gross_kg) + ' kg' : ''}${h.description ? ' · ' + esc2(h.description) : ''}</div>
+    <label>Customer's phone (for "ready to collect")</label><div class="row" style="gap:6px"><input id="ndPhone" value="${esc2(ne.phone || '')}" placeholder="e.g. 4561234 or 1 784 456 1234" style="flex:1"><a class="btn sec sm" id="ndWa" target="_blank" rel="noopener">WhatsApp</a></div>
+    <div class="muted" id="ndTold">${ne.notified ? 'Told it was ready on ' + new Date(ne.notified.at).toLocaleString('en-GB') : 'Not told yet.'}</div>
+    <div class="row" style="gap:6px;margin-top:12px"><button class="btn sm" id="ndBos">Bill of Sight</button><button class="btn sm" id="ndDn" ${ne.paid ? '' : 'disabled title="Mark it Paid first"'}>Delivery note</button></div>
+    <h3 style="margin:16px 0 4px;font-size:14px">What Customs assessed at the port</h3>
+    <div class="grid"><div><label>Amount (EC$)</label><input id="ndAmt" type="number" step="0.01" min="0" value="${c.assessed != null ? c.assessed : ''}"></div>
+      <div><label>Concession</label><select id="ndConc"><option value="">None</option>${['C05', 'C06', 'C07', 'C10'].map(x => `<option ${c.concession === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div><label>IMS 4 / Bill of Sight number</label><input id="ndBosRef" value="${esc2(c.bos || '')}"></div></div>
+    <p class="muted" id="ndMsg"></p>
+    <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sec" id="ndClose">Close</button><button class="btn" id="ndSave">Save</button></div></div>`;
+  document.body.appendChild(box);
+  const q = sel => box.querySelector(sel);
+  const syncWa = () => { const n = waNumber(q('#ndPhone').value); q('#ndWa').href = n ? `https://wa.me/${n}?text=${encodeURIComponent(readyText(h))}` : '#'; q('#ndWa').classList.toggle('disabled', !n); };
+  syncWa(); q('#ndPhone').oninput = syncWa;
+  q('#ndWa').onclick = async e => { if (!waNumber(q('#ndPhone').value)) { e.preventDefault(); q('#ndMsg').textContent = 'Enter the customer\'s phone number first.'; return; }
+    try { h = await neSave(h, { phone: q('#ndPhone').value, notified: { via: 'whatsapp' } }); q('#ndTold').textContent = 'Told it was ready just now.'; drawBatch(); } catch (er) { q('#ndMsg').textContent = er.message; } };
+  q('#ndBos').onclick = () => { box.remove(); printBos([h]); };
+  q('#ndDn').onclick = () => { box.remove(); printDn([h]); };
+  q('#ndClose').onclick = () => box.remove();
+  box.onclick = e => { if (e.target === box) box.remove(); };
+  q('#ndSave').onclick = async () => {
+    const amt = q('#ndAmt').value.trim(), conc = q('#ndConc').value, ref = q('#ndBosRef').value.trim();
+    const body = { phone: q('#ndPhone').value, customs: amt === '' && !conc && !ref ? null : { assessed: amt, concession: conc, bos: ref } };
+    try { await neSave(h, body); box.remove(); drawBatch(); } catch (er) { q('#ndMsg').textContent = er.message; }
+  };
+}
+if ($('#bNeAll')) $('#bNeAll').onclick = async () => {
+  if (!B || !B.houses.length) { $('#bNeMsg').textContent = 'No waybills in the batch yet.'; return; }
+  const picked = B.houses.filter(h => h.lane !== 'noentry');
+  if (!picked.length) { $('#bNeMsg').textContent = 'Every waybill is already No entry.'; return; }
+  if (!await ask(`Set all ${picked.length} waybill${picked.length === 1 ? '' : 's'} to No entry?\nAny already sent to ASYCUDA stay as entries. You can switch any back to IM4 later.`, 'Set No entry')) return;
+  const r = await noEntrySet(picked, true); if (!r) return;
+  $('#bNeMsg').textContent = `${r.changed} waybill${r.changed === 1 ? '' : 's'} set to No entry${r.kept ? ` · ${r.kept} left as entries (already sent to ASYCUDA)` : ''}.`;
+  drawBatch();
+};
+if ($('#bBosPrint')) $('#bBosPrint').onclick = () => B && printBos(neChosen());
+if ($('#bDnPrint')) $('#bDnPrint').onclick = () => B && printDn(neChosen());
+if ($('#bReady')) $('#bReady').onclick = () => {
+  if (!B) return; const list = neChosen().filter(h => !(h.ne && h.ne.collected));
+  if (!list.length) { $('#bNeMsg').textContent = 'No waybills waiting to be collected.'; return; }
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  const rowHtml = (h, i) => { const ne = h.ne || {}; return `<tr><td>${esc2(h.consignee || '')}<div class="muted">${esc2(h.bol_reference || '')}</div></td><td><input data-rph="${i}" value="${esc2(ne.phone || '')}" placeholder="phone" style="width:140px"></td><td style="white-space:nowrap"><a class="btn sm" data-rwa="${i}" target="_blank" rel="noopener">WhatsApp</a> <span class="muted" data-rtold="${i}">${ne.notified ? 'told ✓' : ''}</span></td></tr>`; };
+  box.innerHTML = `<div class="card" style="max-width:680px;width:100%;margin:0;max-height:92vh;overflow:auto"><h2>Ready to collect (${list.length})</h2>
+    <p class="muted">Each button opens WhatsApp with the message written for that customer; press send there. Numbers you type are saved.</p>
+    <table><tbody>${list.map(rowHtml).join('')}</tbody></table>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="rdClose">Done</button></div></div>`;
+  document.body.appendChild(box);
+  const syncRow = i => { const n = waNumber(box.querySelector(`[data-rph="${i}"]`).value); const a = box.querySelector(`[data-rwa="${i}"]`); a.href = n ? `https://wa.me/${n}?text=${encodeURIComponent(readyText(list[i]))}` : '#'; a.classList.toggle('sec', !n); };
+  list.forEach((h, i) => syncRow(i));
+  box.querySelectorAll('[data-rph]').forEach(inp => inp.oninput = () => syncRow(+inp.dataset.rph));
+  box.querySelectorAll('[data-rwa]').forEach(a => a.onclick = async e => {
+    const i = +a.dataset.rwa, ph = box.querySelector(`[data-rph="${i}"]`).value;
+    if (!waNumber(ph)) { e.preventDefault(); box.querySelector(`[data-rtold="${i}"]`).textContent = 'add a phone number'; return; }
+    try { list[i] = await neSave(list[i], { phone: ph, notified: { via: 'whatsapp' } }); box.querySelector(`[data-rtold="${i}"]`).textContent = 'told ✓'; } catch (er) { box.querySelector(`[data-rtold="${i}"]`).textContent = er.message; }
+  });
+  box.querySelector('#rdClose').onclick = () => { box.remove(); drawBatch(); };
+};
 // Generate the degroupage (Awbolds) from this batch's waybills, for the consolidator to lodge in ASYCUDA
 if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   if (!B || !B.houses.length) { $('#bDegMsg').textContent = 'No waybills in the batch yet.'; return; }

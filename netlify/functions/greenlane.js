@@ -621,6 +621,19 @@ async function handle(event) {
       if (body.paid && !(Number.isFinite(amt) && amt >= 0 && amt < 1e8)) return out(400, { error: 'Enter the amount paid' });
       if ('paid' in body) ne.paid = body.paid ? { amount: Math.round(amt * 100) / 100, method: String(body.paid.method || '').slice(0, 30), receipt: String(body.paid.receipt || '').slice(0, 40), by: who.email, at: now } : undefined;
       if ('collected' in body) ne.collected = body.collected ? { name: String(body.collected.name || '').slice(0, 80), by: who.email, at: now } : undefined;
+      // the customer's phone (for "ready to collect"), when they were told, and what Customs assessed at examination
+      if ('phone' in body) ne.phone = String(body.phone || '').replace(/[^\d+ ()-]/g, '').slice(0, 24) || undefined;
+      if ('notified' in body) ne.notified = body.notified ? { via: String(body.notified.via || 'whatsapp').slice(0, 20), by: who.email, at: now } : undefined;
+      if ('customs' in body) {
+        const c = body.customs;
+        if (!c) ne.customs = undefined;
+        else {
+          const a = String(c.assessed ?? '').trim() === '' ? null : Number(c.assessed);
+          if (a !== null && !(Number.isFinite(a) && a >= 0 && a < 1e8)) return out(400, { error: 'Enter the amount Customs assessed' });
+          const conc = ['C05', 'C06', 'C07', 'C10'].includes(String(c.concession || '').toUpperCase()) ? String(c.concession).toUpperCase() : null;
+          ne.customs = { assessed: a === null ? null : Math.round(a * 100) / 100, concession: conc, bos: String(c.bos || '').slice(0, 40) || null, by: who.email, at: now };
+        }
+      }
       e.ne = JSON.parse(JSON.stringify(ne)); e.status = neStatus(e.ne); e.updated = now; await os.putEntry(e);
       let batch = null;
       if (e.batch && e.batch.id) { const b = await os.get('batches/' + e.batch.id), h = b && (b.houses || []).find(x => x.key === e.batch.key);
