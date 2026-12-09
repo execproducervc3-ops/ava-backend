@@ -110,8 +110,8 @@ const NAMES = ['JOHN SMITH', 'MARY BROWN', "D'ANDRE O'NEIL", 'KEISHA LEWIS <b>',
   const src = html.split(/<script(?![^>]*src)[^>]*>/).slice(1).map(x => x.split('</script>')[0]).join('\n');
   const grab = re => { const m = src.match(re); if (!m) throw new Error('could not find ' + re); return m[0]; };
   const fnSrc = name => { const i = src.indexOf('function ' + name + '('); let d = 0, j = src.indexOf('{', i); for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); } };
-  const code = [grab(/const esc2 = [^\n]+/), fnSrc('printPage'), grab(/const neRef = [^\n]+/), grab(/const pkgs = [^\n]+/), fnSrc('docPack'), grab(/const r2row = [^\n]+/), fnSrc('bosBody'), fnSrc('dnBody'), fnSrc('waNumber'), fnSrc('readyText')].join('\n');
-  const P = new Function('WHO', 'B', code + '\nreturn { esc2, printPage, docPack, bosBody, dnBody, waNumber, readyText };');
+  const code = [grab(/const esc2 = [^\n]+/), fnSrc('printPage'), grab(/const neRef = [^\n]+/), grab(/const pkgs = [^\n]+/), fnSrc('docPack'), grab(/const r2row = [^\n]+/), grab(/const C20_MONTHS = [^\n]+/), grab(/const c20Ord = [^\n]+/), grab(/const houseIsAir = [^\n]+/), fnSrc('c20Port'), fnSrc('c20Page'), fnSrc('c20Doc'), fnSrc('bosPage'), fnSrc('dnBody'), fnSrc('waNumber'), fnSrc('readyText')].join('\n');
+  const P = new Function('WHO', 'B', code + '\nreturn { esc2, printPage, docPack, c20Doc, bosPage, dnBody, waNumber, readyText };');
   const WHO = { orgName: 'Agency <img src=x onerror=alert(1)>', name: 'John Smith' };
   const B = { ...fin, name: 'BARREL "12" <DEC>', flight: '<b>V88</b>' };
   const F = P(WHO, B);
@@ -119,10 +119,11 @@ const NAMES = ['JOHN SMITH', 'MARY BROWN', "D'ANDRE O'NEIL", 'KEISHA LEWIS <b>',
   for (let i = 0; i < 300; i++) {
     const list = some(B.houses, 0.1).map(h => ({ ...h, consignee: h.consignee + pick(['', ' <script>alert(1)</script>', ' "quoted"', " o'neil & co"]), marks: pick(['', '<b>BOLD</b>', 'JS & CO']) }));
     if (!list.length) continue;
-    const bos = F.docPack('Bill of Sight', list.map(h => ({ title: 'Bill of Sight', sub: F.esc2(`${h.consignee} · ${h.bol_reference}`), body: F.bosBody(h) })));
+    const bos = F.c20Doc('Bills of Sight', list.map(F.bosPage));
     if ((bos.match(/<section/g) || []).length !== list.length) bad(`papers: ${list.length} waybills gave ${(bos.match(/<section/g) || []).length} Bill of Sight pages`);
-    if (/<script>alert|<img src=x|<b>BOLD|<b>V88|<DEC>/.test(bos)) bad('papers: hostile text not escaped in a Bill of Sight');
-    if (!bos.includes('Examination (for Customs)') || !bos.includes('C05 large')) bad('papers: Bill of Sight missing the Customs section');
+    if (/<script>alert|<img src=x|<b>BOLD|<b>V88|<DEC>/i.test(bos)) bad('papers: hostile text not escaped in a Bill of Sight');
+    if ((bos.match(/FORM C\.20-CUSTOMS/g) || []).length !== list.length || (bos.match(/for Comptroller of Customs and Excise/g) || []).length !== list.length) bad('papers: Bill of Sight is not on Form C.20');
+    for (const h of list) if (!bos.includes(F.esc2(String(h.bol_reference).toUpperCase()))) bad(`papers: Bill of Sight for ${h.key} lacks its waybill number`);
     const paid = list.filter(h => h.ne && h.ne.paid);
     if (paid.length) {
       const dn = F.docPack('Delivery note', paid.map(h => ({ title: 'Delivery note', sub: F.esc2(h.consignee), body: F.dnBody(h) })));

@@ -1395,35 +1395,68 @@ function printPage(title, body, sub) {
     <div class="top"><div><div class="co">${esc2(who.orgName || 'Customs broker')}</div><div class="mut">${esc2(who.name && who.name !== 'owner' ? 'Prepared by ' + who.name : '')}</div></div><div class="mut" style="text-align:right">${today}</div></div>
     <h1>${esc2(title)}</h1>${sub ? `<div class="mut" style="margin-bottom:10px">${sub}</div>` : ''}${body}<div class="foot">Prepared with Green Lane.</div></body></html>`;
 }
-// the bill of sight: the broker's own submission to Customs for valuation and physical inspection of a vehicle
+// the bill of sight, Customs form C.20, filled in the way brokers do it (laid out from a broker's own Word copy, Dec 2026).
+// The filled-in parts can be corrected on the page before printing.
+const C20_MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+const c20Ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'TH' : ({ 1: 'ST', 2: 'ND', 3: 'RD' })[n % 10] || 'TH');
+const houseIsAir = h => h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');
+function c20Port(code, air) {   // Port of Importation, from the location of goods
+  const c = String(code || '').toUpperCase();
+  if (air || /^AI|^ACG/.test(c)) return 'ARGYLE INTERNATIONAL AIRPORT';
+  if (/^BEQ/.test(c)) return 'PORT ELIZABETH, BEQUIA'; if (/^CAN/.test(c)) return 'CANOUAN'; if (/^UIS/.test(c)) return 'UNION ISLAND';
+  return 'KINGSTOWN PORT';
+}
+function c20Page(o) {   // o: bl, port, importer, ship, master, date, from, marks, lines[]
+  const U = x => esc2(String(x ?? '').toUpperCase()), ed = (x, cls) => `<span class="f${cls ? ' ' + cls : ''}" contenteditable="true">${U(x)}</span>`;
+  const d = new Date(), rows = [...(o.lines || [])];
+  while (rows.length < 14) rows.push('');
+  return `<section class="c20">
+    <div class="hd"><b>SAINT VINCENT AND THE GRENADINES</b><span>FORM C.20-CUSTOMS</span></div>
+    <h1>BILL OF SIGHT</h1>
+    <div class="ln"><span>No. of Bill of Lading</span>${ed(o.bl)}</div>
+    <div class="ln"><span>Port of Importation</span>${ed(o.port)}</div>
+    <div class="ln"><span>Importer's Name</span>${ed(o.importer)}</div>
+    <table class="sh"><tr><th>Name of Aircraft or Ship</th><th>Master's Name</th><th>Date of Report</th><th>Port or Place whence arrived</th></tr>
+      <tr><td>${ed(o.ship)}</td><td>${ed(o.master)}</td><td>${ed(o.date)}</td><td>${ed(o.from)}</td></tr><tr><td></td><td></td><td></td><td></td></tr></table>
+    <table class="gd"><tr><th style="width:17%">Marks and Numbers</th><th>Number and Description of Packages, with such information as the Importer is able to give as to Quantity and Value of Goods</th></tr>
+      ${rows.map((r, i) => `<tr><td>${i === 0 ? ed(o.marks, 'b') : ''}</td><td>${r ? ed(r, 'b') : '<span class="f" contenteditable="true"></span>'}</td></tr>`).join('')}</table>
+    <p class="dc">I, ${ed(o.importer, 'u')} the Importer, or ${ed(o.agent || '', 'u')} Agent of the Importer,
+      of the Goods above-mentioned, do hereby declare that I have not, and that to the best of my knowledge he has not received sufficient Invoice, Bill of Lading, or other advice from which the Quantity, Quality or Value of the Goods above-mentioned, can be ascertained.</p>
+    <p class="dc">Dated this ${ed(c20Ord(d.getDate()), 'u s')} day of ${ed(C20_MONTHS[d.getMonth()], 'u')} 20${ed(String(d.getFullYear()).slice(2), 'u s')}</p>
+    <div class="sg"><div>Witness</div><div>Importer or Agent (1)</div></div>
+    <p class="dc">Declared before me this <span class="u s"></span> day of <span class="u"></span> 20<span class="u s"></span></p>
+    <div class="sg"><div style="visibility:hidden">.</div><div>for Comptroller of Customs and Excise</div></div>
+    <p class="nt">Note (1) The Importer or his Agent may examine the above-mentioned goods for the purpose of making entry according to law.<br>
+      (2) The declaration and signature of the Importer or his Agent must be attested by the proper Officer, or by a witness whose signature is known to, and who is approved by the Comptroller.</p>
+    ${(WHO || {}).orgName ? `<div class="by">Prepared by ${esc2(WHO.orgName)}</div>` : ''}</section>`;
+}
+function c20Doc(title, pages) {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc2(title)}</title><style>
+    body{font:12.5px/1.4 'Times New Roman',Times,serif;color:#111;margin:28px}.c20{max-width:760px;margin:0 auto 28px;page-break-after:always}.c20:last-child{page-break-after:auto}
+    .hd{display:flex;justify-content:space-between;font-size:13px;margin-bottom:18px}h1{text-align:center;font-size:20px;margin:0 0 18px}
+    .ln{display:flex;gap:8px;align-items:baseline;margin:6px 0}.ln>span:first-child{white-space:nowrap}.ln .f{flex:1;border-bottom:1px solid #111;font-weight:700;padding-left:40px;min-height:16px}
+    table{border-collapse:collapse;width:100%;margin:10px 0}th{font-weight:400;text-align:left;vertical-align:top;padding:3px 5px;font-size:12px}
+    .sh th,.sh td{border:1px solid #111;padding:3px 5px}.sh td{height:16px;font-weight:700;font-size:11.5px}
+    .gd th{border:1px solid #111;border-bottom:3px double #111}.gd td{border:1px solid #111;height:19px;padding:2px 6px}.gd td:first-child{font-size:12.5px}.b{font-weight:700;font-size:13.5px}
+    .dc{margin:10px 0;text-align:justify}.u{display:inline-block;min-width:200px;border-bottom:1px solid #111;text-align:center;font-weight:700}.u.s{min-width:56px}
+    .sg{display:flex;justify-content:space-between;gap:80px;margin:30px 0 8px}.sg div{flex:1;border-top:1px solid #111;text-align:center;padding-top:3px}
+    .nt{font-size:11.5px;margin-top:16px}.by{font-size:10.5px;color:#555;margin-top:10px}.f:focus{outline:2px solid #0b6b4c66;background:#eef7f2}
+    @media print{body{margin:10mm}.f:focus{outline:0;background:none}}</style></head><body>${pages.join('')}</body></html>`;
+}
+// a motor vehicle's bill of sight: Customs inspects the vehicle against it and values it before the entry
 function printBillOfSight(i) {
-  const d = S.draft, l = d.invoice.lines[i] || {}, v = l.vehicle || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {};
-  const A = S.prep && S.prep.assessment && S.prep.assessment.items[i] && S.prep.assessment.items[i].assessment;
-  const rate = Number(d.exchangeRate) || 0, cur = inv.currency || 'USD', f2 = x => (Number(x) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const c = (A && A.costsXCD) || {}, priceX = (Number(l.amount) || 0) * rate, cif = priceX + (c.externalFreight || 0) + (c.internalFreight || 0) + (c.insurance || 0) + (c.otherCost || 0) - (c.deduction || 0);
-  const age = l.year ? new Date().getFullYear() - Number(l.year) : null, it = (d.items || [])[i] || {};
-  const row = (a, b, c2, d2) => `<tr><th>${a}</th><td>${b || '—'}</td>${c2 !== undefined ? `<th>${c2}</th><td>${d2 || '—'}</td>` : '<td colspan="2"></td>'}</tr>`;
-  const body = `<div class="mut" style="margin:-4px 0 10px">To: Customs and Excise Department, Kingstown · submitted for valuation and physical inspection before the entry is lodged</div>
-    <table>${row('Importer', esc2((inv.buyer || {}).name), 'Importer code', esc2(d.consigneeCode || mf.consignee_code))}
-      ${row('Vessel / flight', esc2(t.flight_or_vessel || t.carrier || mf.voyage_or_flight), 'Manifest / B-L', esc2([mf.manifest_ref, mf.bol_reference || t.number].filter(Boolean).join(' · ')))}
-      ${row('Location of goods', esc2(mf.location_code), 'Our reference', esc2((l.valuation || {}).ref))}</table>
-    <h2 style="font-size:14px;margin:12px 0 4px">1. The vehicle</h2>
-    <table>${row('Make and model', esc2([v.make, v.model].filter(Boolean).join(' ')), 'Year', l.year ? `${esc2(l.year)}${age !== null ? ` (${age} years)` : ''}` : '')}
-      ${row('Chassis / frame no.', esc2(v.chassis), 'VIN', esc2(v.vin))}
-      ${row('Engine no.', esc2(v.engineNo), 'Engine size', l.engine_cc ? esc2(l.engine_cc) + ' cc' : '')}
-      ${row('Fuel', esc2(l.fuel ? String(l.fuel)[0].toUpperCase() + String(l.fuel).slice(1) : ''), 'Colour', esc2(v.colour))}
-      ${row('Mileage', v.odometer ? Number(v.odometer).toLocaleString('en-US') + ' km' : '', 'Steering', v.steering === 'RHD' ? 'Right-hand drive' : v.steering === 'LHD' ? 'Left-hand drive' : '')}
-      ${row('Seats / doors', [v.seats, v.doors].filter(x => x != null).join(' / '), 'Condition', v.used === false ? 'New' : 'Used')}
-      ${row('Tariff line', esc2(it.code || ''))}</table>
-    <h2 style="font-size:14px;margin:12px 0 4px">2. Value declared</h2>
-    <table>${row('Seller', esc2([(inv.seller || {}).name, inv.number && 'invoice ' + inv.number].filter(Boolean).join(' · ')), 'Terms', esc2(inv.incoterm))}
-      ${row('Invoice price', `${cur} ${f2(l.amount)} (EC$${f2(priceX)})`, 'Freight', c.externalFreight ? 'EC$' + f2(c.externalFreight) : (/^C(FR|IF|&F)/i.test(inv.incoterm || '') ? 'Included in the price' : '—'))}
-      ${row('Insurance', 'EC$' + f2(c.insurance), 'Rate', `EC$${rate} to ${cur} 1`)}
-      ${row('Value (CIF)', `<b>EC$${f2(cif)}</b>`)}</table>
-    <p class="mut">Documents attached: commercial invoice · ${t.kind === 'bl' ? 'bill of lading' : 'air waybill'}${(d.documents || []).some(x => /export/i.test(JSON.stringify(x))) ? ' · export certificate' : ''}</p>
-    <div class="note"><b>Declarant</b><br>I declare the particulars above are true and complete, and the vehicle is available for inspection.
-      <div style="display:flex;gap:24px;margin-top:28px;color:#555"><div style="flex:1;border-top:1px solid #777;padding-top:3px">Signature</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Name</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Date</div></div></div>`;
-  showOverlay('Bill of sight', printPage('Bill of sight: motor vehicle', body), `bill-of-sight-${String(v.chassis || inv.number || 'vehicle').replace(/\W+/g, '-')}.html`);
+  const d = S.draft, l = d.invoice.lines[i] || {}, v = l.vehicle || {}, inv = d.invoice || {}, t = d.transport || {}, mf = d.manifest || {}, it = (d.items || [])[i] || {};
+  const fuel = l.fuel ? String(l.fuel) : '', electric = /electric/i.test(fuel);
+  const lines = [it.code ? String(it.code).replace(/\D/g, '').slice(0, 8) : '',
+    'MAKE: ' + (v.make || ''), 'MODEL: ' + (v.model || ''), 'YEAR: ' + (l.year || ''),
+    'CHASSIS / VIN: ' + [v.chassis, v.vin].filter(Boolean).join(' / '), 'COLOUR: ' + (v.colour || ''),
+    'MILEAGE: ' + (v.odometer != null && v.odometer !== '' ? Number(v.odometer).toLocaleString('en-US') + ' KM' : ''),
+    "CC'S: " + (electric ? (l.engine_cc ? l.engine_cc + ' WATTS' : 'N/A') : (l.engine_cc || '')), 'ENGINE: ' + (electric ? 'N/A' : (v.engineNo || '')),
+    'TRANSMISSION: ' + (v.transmission || (electric ? 'NONE' : '')), 'FUEL: ' + fuel];
+  const page = c20Page({ bl: t.number || mf.bol_reference, port: c20Port(mf.location_code, t.kind !== 'bl'), importer: (inv.buyer || {}).name,
+    ship: t.flight_or_vessel || t.carrier || mf.voyage_or_flight, date: mf.arrival_date || t.date || '', from: t.from || mf.departure_code || (inv.seller || {}).country || '',
+    marks: v.marks || 'AS ADD', lines });
+  showOverlay('Bill of sight', c20Doc('Bill of sight', [page]), `bill-of-sight-${String(v.chassis || inv.number || 'vehicle').replace(/\W+/g, '-')}.html`);
 }
 const entrySub = () => { const inv = S.draft.invoice || {}, t = S.draft.transport || {}; return esc2([((inv.buyer || {}).name) && 'Importer: ' + inv.buyer.name, inv.number && 'Invoice ' + inv.number + ((inv.seller || {}).name ? ' from ' + inv.seller.name : ''), t.number && 'Waybill ' + t.number].filter(Boolean).join(' · ')); };
 $('#dlNote').onclick = async () => { const parts = []; for (let i = 0; i < S.draft.items.length; i++) parts.push((await api('note', { draft: S.draft, i })).text);
@@ -1763,7 +1796,7 @@ function showOverlay(title, html, fileName) {
   document.body.appendChild(box);
   const fr = box.querySelector('#ovFrame'); fr.srcdoc = html;
   box.querySelector('#ovPrint').onclick = () => fr.contentWindow.print();
-  box.querySelector('#ovDl').onclick = () => download(fileName, html, 'text/html');
+  box.querySelector('#ovDl').onclick = () => { let out = html; try { out = '<!DOCTYPE html>' + fr.contentDocument.documentElement.outerHTML; } catch (e) {} download(fileName, out, 'text/html'); };
   box.querySelector('#ovClose').onclick = () => box.remove();
   box.onclick = e => { if (e.target === box) box.remove(); };
 }
@@ -2160,26 +2193,11 @@ function docPack(title, sections) {   // several pages in one print: the company
   return one.replace(/<h1>[\s\S]*<!--SECTIONS-->/, pages);
 }
 const r2row = (a, b, c2, d2) => `<tr><th>${a}</th><td>${b || '—'}</td>${c2 !== undefined ? `<th>${c2}</th><td>${d2 || '—'}</td>` : '<td colspan="2"></td>'}</tr>`;
-function bosBody(h) {
-  const blank = Array.from({ length: 8 }, () => '<tr><td style="height:22px"></td><td></td><td></td><td></td></tr>').join('');
-  return `<div class="mut" style="margin:-4px 0 10px">To: Customs and Excise Department · goods the consignee cannot fully describe or value, presented for examination and valuation by Customs</div>
-    <table>${r2row('Consignee', esc2(h.consignee), 'Consignee code', esc2(h.consignee_code))}
-      ${r2row('Agent', esc2((WHO || {}).orgName || ''), 'Our reference', esc2(neRef(h)))}
-      ${r2row('Vessel / flight', esc2(B.flight || B.carrier || ''), 'Manifest', esc2(B.manifestRef || ''))}
-      ${r2row('House waybill', '<b>' + esc2(h.bol_reference) + '</b>', 'Master', esc2(h.master_bol || ''))}
-      ${r2row('Location of goods', esc2(h.location_code), 'Arrived', esc2(h.arrival_date || ''))}</table>
-    <h2 style="font-size:14px;margin:12px 0 4px">1. The package${Number(h.packages) > 1 ? 's' : ''}</h2>
-    <table>${r2row('Packages', esc2(pkgs(h)), 'Gross weight', h.gross_kg != null ? esc2(h.gross_kg) + ' kg' : '')}
-      ${r2row('Marks and numbers', esc2(h.marks))}
-      ${r2row('Description (as manifested)', esc2(h.description))}
-      ${r2row('Shipper', esc2(h.exporter), 'From', esc2(h.departure || h.departure_code || ''))}</table>
-    <h2 style="font-size:14px;margin:12px 0 4px">2. Examination (for Customs)</h2>
-    <table><tr><th style="width:46%">Items found</th><th>Quantity</th><th>Value (EC$)</th><th>Tariff</th></tr>${blank}</table>
-    <table>${r2row('Concession', '&#9744; C05 large &nbsp; &#9744; C06 small &nbsp; &#9744; none', 'Total assessed', 'EC$')}
-      ${r2row('Examining officer', '', 'Date', '')}
-      ${r2row('Authorised (Asst. Supervisor or above)', '', 'IMS 4 reference', '')}</table>
-    <div class="note"><b>Consignee</b><br>I declare the package${Number(h.packages) > 1 ? 's are' : ' is'} mine, for personal use, and that I have given the officer a true account of the contents.
-      <div style="display:flex;gap:24px;margin-top:28px;color:#555"><div style="flex:1;border-top:1px solid #777;padding-top:3px">Signature</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">ID number</div><div style="flex:1;border-top:1px solid #777;padding-top:3px">Date</div></div></div>`;
+function bosPage(h) {
+  const desc = [pkgs(h), h.description ? 'STC: ' + h.description : ''].filter(Boolean).join(' ');
+  return c20Page({ bl: h.bol_reference, port: c20Port(h.location_code, houseIsAir(h)),
+    importer: h.consignee, ship: B.flight || B.carrier || '', date: h.arrival_date || '', from: h.departure || h.departure_code || '',
+    marks: h.marks || 'AS ADD', lines: [desc, h.container ? 'CONTAINER# ' + h.container : '', h.master_bol ? 'MASTER B/L ' + h.master_bol : '', 'REQUESTING EXAMINATION, DESCRIPTION & VALUATION'].filter(Boolean) });
 }
 function dnBody(h) {
   const p = (h.ne || {}).paid || {};
@@ -2200,7 +2218,7 @@ const neChosen = () => { const ne = B.houses.filter(h => h.lane === 'noentry'), 
 const fsafeName = x => String(x || 'batch').replace(/\W+/g, '-');
 function printBos(list) {
   if (!list.length) { $('#bNeMsg').textContent = 'No waybills are marked No entry yet.'; return; }
-  showOverlay(`Bills of Sight (${list.length})`, docPack('Bill of Sight', list.map(h => ({ title: 'Bill of Sight', sub: esc2(`${h.consignee || ''} · ${h.bol_reference || ''}`), body: bosBody(h) }))), `bills-of-sight-${fsafeName(B.name)}.html`);
+  showOverlay(`Bills of Sight (${list.length})`, c20Doc('Bills of Sight', list.map(bosPage)), `bills-of-sight-${fsafeName(B.name)}.html`);
 }
 function printDn(list) {
   const paid = list.filter(h => h.ne && h.ne.paid), skip = list.length - paid.length;
@@ -2390,7 +2408,7 @@ $('#bRefresh').onclick = loadBatches;
 $('#bListQ').oninput = () => { clearTimeout(BL.t); BL.t = setTimeout(() => { BL.page = 0; loadBatches(); }, 250); };
 // the waybill's manifest details, as a starting draft for its entry
 function houseDraft(h) {
-  const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');
+  const air = h.kind === 'awb' || /^(\d{3}-|[A-Z]{3}\d)/.test(h.bol_reference || '') || /air|VCAIA/i.test(h.office || '') || /AIRPT|^AIA/i.test(h.location_code || '') || /^\d{3}-?\d{8}$/.test(h.master_bol || '');   // same test as houseIsAir
   return { consigneeCode: h.consignee_code || '',
     // each house carries a regime (im4 home-use, im7 into bond, wh4 ex-warehouse); it sets the entry's procedure
     procedure: procForRegime(h.regime),
