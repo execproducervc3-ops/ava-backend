@@ -71,6 +71,11 @@ td.hs{white-space:nowrap}
 .ov{position:fixed;inset:0;background:rgba(10,20,16,.55);display:none;z-index:20;overflow:auto;padding:20px 12px}
 .ov.on{display:block}
 .ovin{max-width:760px;margin:0 auto}
+.sheet{background:#fff;color:#000;display:grid;grid-template-columns:repeat(3,1fr);gap:0;border:1px dashed #999}
+.sheet>div{border:1px dashed #999;padding:10px 6px;text-align:center;font:700 14px/1.25 ui-monospace,Menlo,monospace}
+.sheet canvas{width:100%;max-width:170px;height:auto;display:block;margin:0 auto 6px;image-rendering:pixelated}
+.sheet small{display:block;font:400 11px/1.3 system-ui,sans-serif}
+@media print{body *{visibility:hidden}#ov,#ov *{visibility:visible}#ov{position:absolute;inset:0;background:#fff;padding:0}.ovbar,.sheetnote{display:none!important}@page{size:A4;margin:10mm}}
 .ovbar{display:flex;gap:8px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:12px;position:sticky;top:0}
 .ovbar b{flex:1}
 .c20{background:#fff;color:#111;border-radius:4px;padding:22px;font:13.5px/1.4 "Times New Roman",Times,serif;margin-bottom:14px}
@@ -82,17 +87,18 @@ td.hs{white-space:nowrap}
 pre.xml{background:#0f1a16;color:#cfe9dc;border-radius:12px;padding:14px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin:0}
 .lnk{background:none;border:0;color:var(--g);font-weight:600;text-decoration:underline;cursor:pointer;padding:0;font-size:13px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+</style><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head><body>
 <div class="bar"><div class="dot"></div><b>Green Lane</b><span class="pill">Shipper</span><span class="who">Brooklyn Barrels · Brooklyn warehouse</span>
-<nav><button data-v="scan" class="on">Scan</button><button data-v="barrels">Barrels <span id="nB"></span></button><button data-v="manifest">Manifest</button></nav></div>
+<nav><button data-v="scan" class="on">Find</button><button data-v="barrels">Barrels <span id="nB"></span></button><button data-v="manifest">Manifest</button></nav></div>
 <main>
 <div class="mock">Mock-up for review. Sample barrels, nothing is saved or sent.</div>
 
 <section class="view on" id="v-scan">
   <div class="card">
-    <h2>Scan a barrel</h2>
-    <div class="cam"><div class="frame"><div class="line"></div></div><p>Point at any Green Lane code on the barrel</p></div>
-    <div class="or"><input id="typed" placeholder="Or type the number, GL-…" aria-label="Barrel number"><button class="btn" id="find">Open</button></div>
+    <h2>Find a barrel</h2>
+    <p class="note" style="margin:-4px 0 10px">Type the Green Lane number the sender wrote on the barrel. Their list opens for you to check. Once it's checked and sealed, you print the sheet of codes to tape on.</p>
+    <div class="or"><input id="typed" placeholder="GL-…" aria-label="Barrel number" autocomplete="off" style="text-transform:uppercase"><button class="btn" id="find">Open</button></div>
     <p class="note" style="margin:10px 0 0">Try a sample barrel:</p>
     <div class="samples" id="samples"></div>
   </div>
@@ -116,11 +122,11 @@ pre.xml{background:#0f1a16;color:#cfe9dc;border-radius:12px;padding:14px;font:12
     <h2>Seal and sign off</h2>
     <div class="grid3">
       <div class="f"><label for="wt">Weight (lb)</label><input id="wt" inputmode="decimal" placeholder="e.g. 210"></div>
-      <div class="f"><label for="seal">Seal number</label><input id="seal" placeholder="Scan or type"></div>
+      <div class="f"><label for="seal">Seal number</label><input id="seal" placeholder="On the seal"></div>
       <div class="f"><label for="by">Checked by</label><input id="by" value="D. Charles"></div>
     </div>
     <p id="err" role="alert" style="color:var(--red);font-weight:600;min-height:1.4em;margin:0 0 8px"></p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" id="back">Back</button><button class="btn sec" id="oneBos">Bill of sight</button><button class="btn" id="sign" style="flex:1">Sign off and seal</button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" id="back">Back</button><button class="btn sec" id="oneBos">Bill of sight</button><button class="btn sec" id="sheetBtn" style="display:none">Print code sheet</button><button class="btn" id="sign" style="flex:1">Sign off, seal and print codes</button></div>
   </div>
 </section>
 
@@ -175,11 +181,12 @@ function chip(b){return b.state==='Sealed'?'<span class="chip ok">Sealed</span>'
 function counts(){const w=B.filter(b=>b.state!=='Sealed').length;$('nB').textContent=w?'('+w+')':''}
 $('samples').innerHTML=B.map(b=>`<button class="btn sec sm" data-n="${b.num}">${b.num}</button>`).join('');
 $('samples').onclick=e=>{const n=e.target.dataset.n;if(n)open(n)};
-$('find').onclick=()=>{const v=$('typed').value.trim().toUpperCase();if(!B.find(b=>b.num===v)){toast('No barrel with that number');return}open(v)};
-function open(n){cur=B.find(b=>b.num===n);toast('Code read · '+n);
+$('find').onclick=()=>{const raw=$('typed').value.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^GL/,''),v=raw.length===6?'GL-'+raw.slice(0,3)+'-'+raw.slice(3):'';if(!B.find(b=>b.num===v)){toast('No barrel with that number');return}open(v)};
+$('typed').addEventListener('keydown',e=>{if(e.key==='Enter')$('find').click()});
+function open(n){cur=B.find(b=>b.num===n);toast('Opened · '+n);
  $('bNum').textContent=cur.num;$('bStat').outerHTML=`<span id="bStat">${chip(cur)}</span>`;
  $('bKv').innerHTML=[['Sender',cur.sender],['Receiver',cur.rcv+' · '+cur.rPhone],['Going to',cur.port],['Type',cur.type],['Marks',cur.marks],['Listed',cur.at]].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('');
- $('wt').value=cur.wt||'';$('seal').value=cur.seal||'';$('err').textContent='';rows();go('barrel')}
+ $('wt').value=cur.wt||'';$('seal').value=cur.seal||'';$('err').textContent='';$('sheetBtn').style.display=cur.state==='Sealed'?'':'none';$('sign').style.display=cur.state==='Sealed'?'none':'';rows();go('barrel')}
 function rows(){$('bRows').innerHTML=cur.items.map((it,i)=>`<tr class="${it.added?'added':''}"><td>${esc(it.n)} <span class="note">${esc(it.u)}</span></td><td><input value="${it.q}" data-q="${i}" inputmode="numeric" style="min-height:36px;padding:4px 8px"></td><td class="hs">${it.hs||'—'}</td><td><label class="tick"><input type="checkbox" data-k="${i}" ${it.ok?'checked':''}>Seen</label></td></tr>`).join('')}
 $('bRows').onchange=e=>{const k=e.target.dataset.k,q=e.target.dataset.q;if(k!=null)cur.items[k].ok=e.target.checked;if(q!=null)cur.items[q].q=e.target.value};
 $('allOk').onclick=()=>{cur.items.forEach(i=>i.ok=true);rows()};
@@ -188,7 +195,8 @@ $('back').onclick=()=>go('scan');
 $('sign').onclick=()=>{const m=[];if(cur.items.some(i=>!i.ok))m.push('tick every line');if(!$('wt').value.trim())m.push('the weight');if(!$('seal').value.trim())m.push('the seal number');
  if(m.length){$('err').textContent='Before signing off, add '+m.join(', ')+'.';return}
  cur.wt=$('wt').value.trim();cur.seal=$('seal').value.trim();cur.state='Sealed';cur.hawb=cur.hawb||'GL'+cur.num.replace(/[^A-Z0-9]/g,'').slice(2);cur.wc=weightCheck(cur);
- counts();toast(cur.num+' sealed · waybill '+cur.hawb);go('barrels')};
+ counts();toast(cur.num+' sealed · waybill '+cur.hawb);sheet(cur)};
+$('sheetBtn').onclick=()=>sheet(cur);
 function list(){$('list').innerHTML=B.map(b=>`<div class="it" data-n="${b.num}"><div class="num">${b.num}</div><div class="meta">${esc(b.rcv)} · ${esc(b.port)}<br>${b.items.length} lines${b.wt?' · '+esc(b.wt)+' lb':''}</div>${chip(b)}</div>`).join('')}
 $('list').onclick=e=>{const it=e.target.closest('.it');if(it)open(it.dataset.n)};
 const PORTS={'Kingstown Port':'VCKTN','Port Elizabeth, Bequia':'VCBQU','Union Island':'VCUNI','Canouan':'VCCAN'};
@@ -201,7 +209,7 @@ function weightCheck(b){const m=parseFloat(b.wt);if(!(m>0))return null;
  lb=Math.round(lb);return{expected:lb,measured:m,flag:m>lb*1.75+30?'heavier':(lb>60&&m<lb*0.4)?'lighter':null}}
 function man(){const sealed=B.filter(b=>b.state==='Sealed'),s=picked(),w=s.reduce((a,b)=>a+(parseFloat(b.wt)||0),0),wait=B.length-sealed.length;
  $('sum').innerHTML=`<div>${s.length}<span>in this container</span></div><div>${w}<span>lb total</span></div><div>${wait}<span>still to check</span></div>`;
- $('mRows').innerHTML=sealed.length?sealed.map(b=>`<tr><td><input type="checkbox" data-pick="${b.num}" ${b.pick!==false?'checked':''} aria-label="${b.num} is in this container"></td><td class="hs">${b.hawb}</td><td class="hs">${b.num}</td><td>${esc(b.rcv)}</td><td>${esc(b.port)}</td><td style="text-align:end">${esc(b.wt)}${b.wc&&b.wc.flag?`<div class="note" style="color:#9a5b00;margin:0">list ≈${b.wc.expected} lb</div>`:''}</td><td><button class="lnk" data-bos="${b.num}">C.20</button></td></tr>`).join(''):'<tr><td colspan="7" class="note">No sealed barrels yet. Scan one and sign it off.</td></tr>';
+ $('mRows').innerHTML=sealed.length?sealed.map(b=>`<tr><td><input type="checkbox" data-pick="${b.num}" ${b.pick!==false?'checked':''} aria-label="${b.num} is in this container"></td><td class="hs">${b.hawb}</td><td class="hs">${b.num}</td><td>${esc(b.rcv)}</td><td>${esc(b.port)}</td><td style="text-align:end">${esc(b.wt)}${b.wc&&b.wc.flag?`<div class="note" style="color:#9a5b00;margin:0">list ≈${b.wc.expected} lb</div>`:''}</td><td><button class="lnk" data-bos="${b.num}">C.20</button></td></tr>`).join(''):'<tr><td colspan="7" class="note">No sealed barrels yet. Find one and sign it off.</td></tr>';
  const flagged=s.filter(b=>b.wc&&b.wc.flag).length;
  $('mNote').textContent=(sealed.length?'Untick any sealed barrel that isn\u2019t in this container; it stays for the next one. ':'')+(wait?'Barrels still waiting for a check stay off. ':'')+(flagged?flagged+' barrel'+(flagged>1?'s weigh':' weighs')+' far more or less than its list: Customs will see the flag.':'');
  $('send').disabled=!s.length;$('send').style.opacity=s.length?1:.5}
@@ -231,6 +239,16 @@ $('mRows').onclick=e=>{const n=e.target.dataset.bos;if(n)bos([B.find(b=>b.num===
 $('allBos').onclick=()=>{const s=picked();if(!s.length){toast('Seal a barrel first');return}bos(s,s.length+' bills of sight · '+$('voy').value)};
 
 const X=v=>esc(String(v??'')).replace(/'/g,'&apos;');
+// the sheet of codes the shipper prints once the barrel is checked and sealed: six on one A4 or A5 page, cut out and
+// taped on with clear tape. The code holds only a Green Lane reference (GLB1*<number>*<check>), not a web link.
+function chk(id){let h=7;for(const c of id)h=(h*31+c.charCodeAt(0))%997;return h.toString(36).toUpperCase().padStart(2,'0')}
+function qrCanvas(text){const q=qrcode(0,'M');q.addData(text);q.make();const n=q.getModuleCount(),px=6,m=4,c=document.createElement('canvas');c.width=c.height=(n+m*2)*px;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))g.fillRect((k+m)*px,(r+m)*px,px,px);return c}
+function sheet(b){const id=b.num.replace(/[^A-Z0-9]/g,'').slice(2),code=`GLB1*${id}*${chk(id)}`;
+ $('ovT').textContent='Code sheet · '+b.num;$('ovPdf').textContent='Print sheet';
+ $('ovBody').innerHTML=`<p class="note sheetnote" style="background:#fff;padding:10px 12px;border-radius:10px;margin:0 0 10px">Print on plain A4 or A5 paper. Cut out the six codes and tape them around the barrel (lid, sides, base) with clear tape smoothed over the whole label, so one is always showing when barrels are stacked.</p><div class="sheet" id="sheetGrid"></div>`;
+ if(typeof qrcode==='undefined'){$('sheetGrid').innerHTML='<div style="grid-column:1/-1">The code library didn\u2019t load here. In the real version the sheet prints from Green Lane.</div>'}
+ else for(let i=0;i<6;i++){const d=document.createElement('div');d.appendChild(qrCanvas(code));d.insertAdjacentHTML('beforeend',`${esc(b.num)}<small>${esc(b.rcv)} · ${esc(b.port)}</small><small>Seal ${esc(b.seal||'')}</small>`);$('sheetGrid').appendChild(d)}
+ $('ov').classList.add('on');$('ovX').focus()}
 function manXml(){const s=picked();const t='\t';
  const bol=(b,i)=>{const desc=('PERSONAL EFFECTS: '+b.items.map(it=>it.q+' '+it.n).join(', ')).toUpperCase().slice(0,140),kg=Math.round((parseFloat(b.wt)||0)*0.4536);
  return `${t}<Bol_segment>
@@ -331,7 +349,7 @@ $('xmlBtn').onclick=()=>{const s=picked();if(!s.length){toast('Seal a barrel and
  const x=manXml();$('ovT').textContent='Manifest XML · '+s.length+' barrel'+(s.length>1?'s':'');
  $('ovBody').innerHTML=`<div class="card" style="margin-bottom:10px"><p class="note" style="margin:0">Customs' own degroupage format (Awbolds), the same one Green Lane already reads. One line per barrel, with its waybill, consignee, weight in kg and a short contents line. The full list goes on the bill of sight, attached to each line.</p></div><pre class="xml" id="xmlTxt"></pre>`;
  $('xmlTxt').textContent=x;$('ovPdf').textContent='Copy XML';$('ov').classList.add('on')};
-$('ovPdf').onclick=()=>{if($('ovPdf').textContent==='Copy XML'){navigator.clipboard?.writeText($('xmlTxt').textContent).then(()=>toast('XML copied'),()=>toast('Copy blocked here; in the real version it downloads'));return}toast('In the real version this saves the PDF, ready to attach in ASYCUDA')};
+$('ovPdf').onclick=()=>{if($('ovPdf').textContent==='Print sheet'){print();return}if($('ovPdf').textContent==='Copy XML'){navigator.clipboard?.writeText($('xmlTxt').textContent).then(()=>toast('XML copied'),()=>toast('Copy blocked here; in the real version it downloads'));return}toast('In the real version this saves the PDF, ready to attach in ASYCUDA')};
 const _bos=bos;bos=(l,t)=>{$('ovPdf').textContent='Save as PDF';_bos(l,t)};
 counts();
 </script></body></html>
