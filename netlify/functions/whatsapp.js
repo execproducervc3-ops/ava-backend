@@ -78,21 +78,22 @@ async function textTemplate(store) {
   if (store) try { await store.setJSON('content-sid', { sid: j.sid }); } catch {}
   return contentSid;
 }
-async function send(from, to, body, store) {
+async function send(from, to, body, store, mediaUrl) {
   const url = `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`;
   const post = params => fetch(url, { method: 'POST', headers: { Authorization: twilioAuth(), 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString() });
-  let res = await post({ From: from, To: to, Body: body });
+  let res = await post({ From: from, To: to, Body: body, ...(mediaUrl ? { MediaUrl: mediaUrl } : {}) });
   if (res.ok) return true;
   const err = await res.json().catch(() => ({}));
   if (err.code !== 21654) { console.error('WhatsApp: Twilio send failed', res.status, JSON.stringify(err).slice(0, 300)); return false; }
+  if (mediaUrl) return false;                       // the trial's text template cannot carry a picture: reply in TwiML instead
   const sid = await textTemplate(store);
   if (!sid) return false;
   res = await post({ From: from, To: to, ContentSid: sid, ContentVariables: JSON.stringify({ 1: body }) });
   if (!res.ok) { console.error('WhatsApp: template send failed', res.status, (await res.text()).slice(0, 300)); return false; }
   return true;
 }
-const twiml = body => ({ statusCode: 200, headers: { 'Content-Type': 'text/xml' },
-  body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? `<Message>${xml(body.slice(0, 1600))}</Message>` : '') + '</Response>' });
+const twiml = (body, mediaUrl) => ({ statusCode: 200, headers: { 'Content-Type': 'text/xml' },
+  body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? `<Message><Body>${xml(body.slice(0, 1600))}</Body>${mediaUrl ? `<Media>${xml(mediaUrl)}</Media>` : ''}</Message>` : '') + '</Response>' });
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: '' };
@@ -110,16 +111,16 @@ exports.handler = async (event) => {
   const who = sha('ava-wa-salt:' + from);
   let store = null;
   // with the account SID set, replies go through Twilio's API (template fallback for the trial); otherwise in the TwiML reply
-  const answer = async body => {
+  const answer = async (body, mediaUrl) => {
     if (!body) return twiml('');
     // try the API first (template fallback for trial numbers); if Twilio refuses it, hand the answer back
     // in the reply itself, which a registered WhatsApp sender delivers as a normal message
     if (process.env.TWILIO_ACCOUNT_SID) {
-      const ok = await send(to, from, body.slice(0, 1600), store).catch(e => { console.error('WhatsApp: send threw', e && e.message); return false; });
+      const ok = await send(to, from, body.slice(0, 1600), store, mediaUrl).catch(e => { console.error('WhatsApp: send threw', e && e.message); return false; });
       if (ok) { console.log('WhatsApp: reply sent by API'); return twiml(''); }
       console.log('WhatsApp: API send refused, replying in TwiML instead');
     }
-    return twiml(body);
+    return twiml(body, mediaUrl);
   };
   const text = String(params.Body || '').trim();
   const media = Number(params.NumMedia || 0);
@@ -143,6 +144,22 @@ exports.handler = async (event) => {
   }
   chat.count = (chat.count || 0) + 1;
   chat.msgs.push({ role: 'user', content: text.slice(0, 2000) });
+
+  // "I'm hungry": up to 3 open-now places (slot 1 a labelled Featured spot) and then the menu picture.
+  // Anything this cannot answer honestly falls straight through to the normal AVA chat below.
+  try {
+    const food = require('./food-core.js');
+    const fr = await Promise.race([food.handle({ text, chat, db: food.makeDb() }), new Promise(res => setTimeout(() => res(null), 8000))]);
+    if (fr && fr.reply) {
+      chat.food = fr.food || null;
+      chat.msgs.push({ role: 'assistant', content: fr.reply.slice(0, 2000) });
+      chat.msgs = chat.msgs.slice(-HISTORY_TURNS);
+      chat.at = now;
+      await save(chat);
+      return answer(fr.reply, fr.mediaUrl);
+    }
+  } catch (e) { console.error('WhatsApp: food flow failed, using the normal chat', e && e.message); }
+  if (chat.food && Date.now() - (chat.food.at || 0) > 30 * 60000) chat.food = null;
 
   let reply = '';
   try {

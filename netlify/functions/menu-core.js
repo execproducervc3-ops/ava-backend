@@ -248,7 +248,7 @@ async function metaFor(listing) {
 }
 
 // ---------- Telegram conversation ----------
-const HELP = 'Send your menu as text and I will draw a menu board for your AVA page.\n\nSend /menu followed by your menu, one item per line with the price. Put a heading on its own line to make sections. For example:\n\n/menu\nMains\nFried chicken & rice 18\nStew fish & provisions 22\nDrinks\nSorrel 5\nPassion fruit juice 6\n\nI will show you the board first. Reply YES to publish it (it replaces your current menu) or send /menu again with changes.\n\nMore options:\n/menu style : choose a look (teal, chalk, cream, sunset)\n/logo : add your logo, then send the photo\n/poster : get a printable poster with a QR code to your page\n/menu contact your phone, address or hours : the line at the bottom of the board\n/menu remove : take your menu down';
+const HELP = 'Send your menu as text and I will draw a menu board for your AVA page.\n\nSend /menu followed by your menu, one item per line with the price. Put a heading on its own line to make sections. For example:\n\n/menu\nMains\nFried chicken & rice 18\nStew fish & provisions 22\nDrinks\nSorrel 5\nPassion fruit juice 6\n\nI will show you the board first. Reply YES to publish it (it replaces your current menu) or send /menu again with changes.\n\nMore options:\n/menu style : choose a look (teal, chalk, cream, sunset)\n/logo : add your logo, then send the photo\n/poster : get a printable poster with a QR code to your page\n/menu contact your phone, address or hours : the line at the bottom of the board\n/menu hours Mon-Sat 8am-10pm, Sun closed : your opening hours, so AVA can show you to hungry people while you are open\n/menu remove : take your menu down';
 const STYLE_HELP = 'Choose a look by sending, for example, /menu style cream\n\n' + THEME_KEYS.map(k => `${k}: ${THEMES[k].label}`).join('\n');
 const LISTING_COLS = 'id, name, island, address, phone, website, menu_image_path, menu_items, menu_style, menu_contact, logo_url, logo_path';
 
@@ -367,6 +367,22 @@ async function handleMenu(ctx) {
       await supabase.from('directory_listings').update({ menu_style: key }).eq('id', listing.id);
       if (listing.menu_items) await preview(listing.menu_items, { ...listing, menu_style: key }, `Look set to ${THEMES[key].label}. Here is your menu`);
       else await send(chatId, `Look set to ${THEMES[key].label}. It will be used when you send your menu with /menu.`);
+      return true;
+    }
+    const hr = /^hours(?:\s+([\s\S]+))?$/i.exec(body0);
+    if (hr) {
+      const val = clean(hr[1], 140);
+      if (!val) { await send(chatId, 'Send /menu hours followed by when you are open, for example:\n/menu hours Mon-Sat 8am-10pm, Sun closed\n/menu hours daily 9am-9pm\n/menu hours Mon-Fri 7:30am-4pm; Sat 8am-2pm; Sun closed\nTo clear them send /menu hours clear.'); return true; }
+      if (/^(clear|reset|none)$/i.test(val)) {
+        const { error } = await supabase.from('directory_listings').update({ opening_hours: null }).eq('id', listing.id);
+        await send(chatId, error ? 'I could not clear your hours just now. Please try again in a moment.' : 'Opening hours cleared. AVA will no longer show you as open for hungry people until you send them again.');
+        return true;
+      }
+      const parsed = require('./food-core').parseHours(val);
+      if (!parsed) { await send(chatId, 'I could not read those hours. Please send them like this (use am or pm):\n/menu hours Mon-Sat 8am-10pm, Sun closed'); return true; }
+      const { error } = await supabase.from('directory_listings').update({ opening_hours: parsed.hours }).eq('id', listing.id);
+      if (error) { console.error('hours save error:', error.message); await send(chatId, 'I could not save your hours just now. Please try again in a moment.'); return true; }
+      await send(chatId, `Saved. I read your hours as: ${parsed.summary}.\n\nAVA uses them to show you to people who are hungry while you are open. If that is not right, send /menu hours again.`);
       return true;
     }
     const ct = /^contact(?:\s+([\s\S]+))?$/i.exec(body0);
