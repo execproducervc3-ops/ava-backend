@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Green Lane · shipper</title>
+<style>
+:root{color-scheme:light;--g:#0b6b4c;--g2:#0f8a62;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--bg:#f5f8f6;--red:#b42318;--redl:#fdecea;--amb:#a15c00;--ambl:#fff4e0;--card:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,system-ui,"Segoe UI",Inter,Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.2;letter-spacing:-.3px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+input,select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #7be3b0;outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;margin:0 0 5px}
+.btn{min-height:44px;padding:10px 16px;border-radius:10px;border:0;background:var(--g);color:#fff;font-weight:650;cursor:pointer;transition:transform .07s,filter .12s}
+.btn:hover{filter:brightness(1.07)}.btn:active{transform:scale(.97)}
+.btn.sec{background:#fff;color:var(--g);border:1px solid var(--g)}.btn.sec:hover{background:var(--gl)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.bar{background:var(--g);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.bar b{font-size:18px}.dot{width:12px;height:12px;border-radius:50%;background:#7be3b0;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+.pill{font-size:12px;font-weight:700;background:rgba(255,255,255,.16);border-radius:999px;padding:3px 9px}
+.who{margin-left:auto;font-size:13px;opacity:.9}
+nav{display:flex;gap:6px;width:100%}
+nav button{flex:1;background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:7px 10px;font-weight:600;cursor:pointer;font-size:14px}
+nav button.on{background:#fff;color:var(--g)}
+@media(min-width:760px){nav{width:auto;margin-left:12px}.who{order:5}}
+main{max-width:880px;margin:0 auto;padding:18px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:17px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.note{font-size:13px;color:var(--mut)}
+.view{display:none}.view.on{display:block}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:620px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+.f{margin-bottom:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--ambl);color:var(--amb)}
+.chip.ok{background:var(--gl);color:var(--g)}.chip.bad{background:var(--redl);color:var(--red)}
+.mock{background:var(--ambl);color:var(--amb);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:14px}
+/* scanner */
+.cam{position:relative;aspect-ratio:4/3;max-height:340px;width:100%;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#2c3a34,#0d1512);display:grid;place-items:center}
+.cam .frame{width:56%;aspect-ratio:1;border-radius:16px;position:relative}
+.cam .frame::before,.cam .frame::after{content:"";position:absolute;inset:0;border:3px solid #7be3b0;border-radius:16px;clip-path:polygon(0 0,28% 0,28% 6%,6% 6%,6% 28%,0 28%,0 72%,6% 72%,6% 94%,28% 94%,28% 100%,72% 100%,72% 94%,94% 94%,94% 72%,100% 72%,100% 28%,94% 28%,94% 6%,72% 6%,72% 0,100% 0,100% 100%,0 100%)}
+.cam .line{position:absolute;left:8%;right:8%;height:2px;background:#7be3b0;box-shadow:0 0 12px #7be3b0;animation:sc 2.2s ease-in-out infinite}
+@keyframes sc{0%,100%{top:10%}50%{top:88%}}
+.cam p{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#cfe9dc;font-size:13px;margin:0}
+.or{display:flex;gap:8px;margin-top:12px}.or input{flex:1;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.samples{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+/* barrel */
+.head{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center}
+.num{font-family:ui-monospace,Menlo,monospace;font-size:24px;font-weight:700;color:var(--g)}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 10px;font-size:14px;margin-top:10px}
+.kv span:nth-child(odd){color:var(--mut)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--mut);text-align:start;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.hs{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--mut)}
+.tick{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0;cursor:pointer}
+.tick input{width:22px;min-height:22px;accent-color:var(--g)}
+tr.added td:first-child::after{content:" · added by shipper";color:var(--amb);font-size:12px;font-weight:600}
+.rowact{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:620px){.head{grid-template-columns:minmax(0,1fr)}.head svg{width:72px;height:72px}#mRows td,#v-manifest th{padding:6px 3px;font-size:13px}}
+td.hs{white-space:nowrap}
+.list .it{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .it:last-child{border:0}
+.list .it .num{font-size:16px}
+.list .it .meta{flex:1;font-size:13px;color:var(--mut)}
+.sum{display:flex;gap:18px;flex-wrap:wrap;font-weight:700;margin:6px 0 12px}
+.sum span{font-weight:400;color:var(--mut);display:block;font-size:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.sent{background:var(--gl);border:1px solid #b9dcc9;border-radius:12px;padding:14px;margin-top:12px;display:none}
+
+.ov{position:fixed;inset:0;background:rgba(10,20,16,.55);display:none;z-index:20;overflow:auto;padding:20px 12px}
+.ov.on{display:block}
+.ovin{max-width:760px;margin:0 auto}
+.ovbar{display:flex;gap:8px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:12px;position:sticky;top:0}
+.ovbar b{flex:1}
+.c20{background:#fff;color:#111;border-radius:4px;padding:22px;font:13.5px/1.4 "Times New Roman",Times,serif;margin-bottom:14px}
+.c20 .hd{text-align:center}.c20 .hd b{display:block;font-size:15px}.c20 .ttl{font-size:21px;letter-spacing:3px;margin:4px 0 12px}
+.c20 .r{display:flex;gap:8px;border-bottom:1px dotted #888;padding:4px 0}.c20 .r span:first-child{width:150px;flex:none;color:#555}
+.c20 table{margin:10px 0}.c20 td,.c20 th{border:1px solid #777;padding:4px 6px;font:inherit;color:#111;vertical-align:top}.c20 th{font-size:12px;color:#555;background:#f3f5f4}
+.c20 .sig{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px;font-size:12px;color:#444}.c20 .sig div{border-top:1px solid #777;padding-top:4px}
+.c20 .ft{font-size:11px;color:#555;margin-top:10px}
+pre.xml{background:#0f1a16;color:#cfe9dc;border-radius:12px;padding:14px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin:0}
+.lnk{background:none;border:0;color:var(--g);font-weight:600;text-decoration:underline;cursor:pointer;padding:0;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div class="bar"><div class="dot"></div><b>Green Lane</b><span class="pill">Shipper</span><span class="who">Swift Pac · Brooklyn warehouse</span>
+<nav><button data-v="scan" class="on">Scan</button><button data-v="barrels">Barrels <span id="nB"></span></button><button data-v="manifest">Manifest</button></nav></div>
+<main>
+<div class="mock">Mock-up for review. Sample barrels, nothing is saved or sent.</div>
+
+<section class="view on" id="v-scan">
+  <div class="card">
+    <h2>Scan a barrel</h2>
+    <div class="cam"><div class="frame"><div class="line"></div></div><p>Point at any Green Lane code on the barrel</p></div>
+    <div class="or"><input id="typed" placeholder="Or type the number, GL-…" aria-label="Barrel number"><button class="btn" id="find">Open</button></div>
+    <p class="note" style="margin:10px 0 0">Try a sample barrel:</p>
+    <div class="samples" id="samples"></div>
+  </div>
+</section>
+
+<section class="view" id="v-barrel">
+  <div class="card">
+    <div class="head">
+      <svg viewBox="0 0 110 110" width="110" height="110" aria-hidden="true"><rect width="110" height="110" rx="12" fill="#e7f4ee"/><ellipse cx="55" cy="24" rx="30" ry="8" fill="#1d4ed8"/><rect x="25" y="24" width="60" height="66" fill="#2563eb"/><ellipse cx="55" cy="90" rx="30" ry="8" fill="#1e40af"/><rect x="25" y="44" width="60" height="4" fill="#1e3a8a"/><rect x="25" y="68" width="60" height="4" fill="#1e3a8a"/><rect x="38" y="52" width="16" height="16" fill="#fff"/></svg>
+      <div><div class="num" id="bNum"></div><span class="chip" id="bStat"></span>
+        <div class="kv" id="bKv"></div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Check the contents</h2>
+    <p class="note" style="margin:-4px 0 10px">Tick each line you've seen. Change a quantity if it's off, or add anything the sender missed.</p>
+    <table><thead><tr><th>Item</th><th style="width:70px">Qty</th><th style="width:90px">Tariff</th><th style="width:92px">Seen</th></tr></thead><tbody id="bRows"></tbody></table>
+    <div class="rowact"><button class="btn sec sm" id="allOk">Tick all</button><button class="btn sec sm" id="addIt">Add item found</button></div>
+  </div>
+  <div class="card">
+    <h2>Seal and sign off</h2>
+    <div class="grid3">
+      <div class="f"><label for="wt">Weight (lb)</label><input id="wt" inputmode="decimal" placeholder="e.g. 210"></div>
+      <div class="f"><label for="seal">Seal number</label><input id="seal" placeholder="Scan or type"></div>
+      <div class="f"><label for="by">Checked by</label><input id="by" value="D. Charles"></div>
+    </div>
+    <p id="err" role="alert" style="color:var(--red);font-weight:600;min-height:1.4em;margin:0 0 8px"></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" id="back">Back</button><button class="btn sec" id="oneBos">Bill of sight</button><button class="btn" id="sign" style="flex:1">Sign off and seal</button></div>
+  </div>
+</section>
+
+<section class="view" id="v-barrels">
+  <div class="card"><h2>Barrels at this warehouse</h2><div class="list" id="list"></div></div>
+</section>
+
+<section class="view" id="v-manifest">
+  <div class="card">
+    <h2>This sailing</h2>
+    <div class="grid2">
+      <div class="f"><label for="ves">Vessel</label><input id="ves" value="MV Caribbean Trader"></div>
+      <div class="f"><label for="voy">Voyage</label><input id="voy" value="CT-2651"></div>
+      <div class="f"><label for="ctr">Container</label><input id="ctr" value="SWPU 418772-3"></div>
+      <div class="f"><label for="sail">Sails</label><input id="sail" type="date" value="2026-12-22"></div>
+      <div class="f"><label for="pol">Loading port</label><input id="pol" value="New York"></div>
+      <div class="f"><label for="pod">Discharge port</label><input id="pod" value="Kingstown"></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Manifest</h2>
+    <div class="sum" id="sum"></div>
+    <table><thead><tr><th>Waybill</th><th>Barrel</th><th>Consignee</th><th>Port</th><th style="text-align:end">lb</th><th></th></tr></thead><tbody id="mRows"></tbody></table>
+    <p class="note" id="mNote"></p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"><button class="btn sec" id="allBos" style="flex:1">All bills of sight (PDF)</button><button class="btn sec" id="xmlBtn" style="flex:1">Manifest XML (ASYCUDA)</button><button class="btn" id="send" style="flex:1">Send pre-alert to Customs</button></div>
+    <div class="sent" id="sent"></div>
+  </div>
+</section>
+</main>
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-label="Bill of sight"><div class="ovin">
+<div class="ovbar"><b id="ovT">Bill of sight</b><button class="btn sm" id="ovPdf">Save as PDF</button><button class="btn sec sm" id="ovX">Close</button></div>
+<div id="ovBody"></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const B=[
+ {num:'GL-8E5-EWM',sender:'Mary Joseph, Brooklyn NY',rcv:'John Joseph',rPhone:'456 555 0100',port:'Kingstown Port',type:'Jumbo barrel',marks:'JOHN JOSEPH CALLIAQUA, blue lid',at:'18 Dec',
+  items:[['Rice',2,'bags','1006'],['Cooking oil',4,'bottles','1507'],['Clothing, used',1,'lot','6309'],['Shoes',6,'pairs','6403'],['Toilet paper',2,'packs','4818']]},
+ {num:'GL-3KQ-7TD',sender:'Andrea Browne, Queens NY',rcv:'Keisha Browne',rPhone:'456 555 0144',port:'Port Elizabeth, Bequia',type:'Standard barrel',marks:'K BROWNE BEQUIA',at:'17 Dec',
+  items:[['Corned beef',12,'tins','1602'],['Laundry detergent',3,'boxes','3402'],['School bag',2,'each','4202'],['Bed sheets',4,'sets','6302']]},
+ {num:'GL-H2M-9PX',sender:'Dwight Cupid, Newark NJ',rcv:'Lorna Cupid',rPhone:'456 555 0187',port:'Union Island',type:'Jumbo barrel',marks:'CUPID UNION ISLAND, red tape',at:'16 Dec',
+  items:[['Powdered milk',6,'tins','0402'],['Toothpaste',8,'tubes','3306'],['Towels',6,'each','6302'],['Toys',1,'lot','9503'],['Canned sardines',24,'tins','1604']]}
+];
+B.forEach(b=>{b.state='Registered';b.items=b.items.map(([n,q,u,hs])=>({n,q,u,hs,ok:false}))});
+let cur=null,seq=41;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
+function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='barrel'&&b.dataset.v==='scan')));if(v==='barrels')list();if(v==='manifest')man();scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+function chip(b){return b.state==='Sealed'?'<span class="chip ok">Sealed</span>':'<span class="chip">Waiting for check</span>'}
+function counts(){const w=B.filter(b=>b.state!=='Sealed').length;$('nB').textContent=w?'('+w+')':''}
+$('samples').innerHTML=B.map(b=>`<button class="btn sec sm" data-n="${b.num}">${b.num}</button>`).join('');
+$('samples').onclick=e=>{const n=e.target.dataset.n;if(n)open(n)};
+$('find').onclick=()=>{const v=$('typed').value.trim().toUpperCase();if(!B.find(b=>b.num===v)){toast('No barrel with that number');return}open(v)};
+function open(n){cur=B.find(b=>b.num===n);toast('Code read · '+n);
+ $('bNum').textContent=cur.num;$('bStat').outerHTML=`<span id="bStat">${chip(cur)}</span>`;
+ $('bKv').innerHTML=[['Sender',cur.sender],['Receiver',cur.rcv+' · '+cur.rPhone],['Going to',cur.port],['Type',cur.type],['Marks',cur.marks],['Listed',cur.at]].map(([k,v])=>`<span>${k}</span><span>${esc(v)}</span>`).join('');
+ $('wt').value=cur.wt||'';$('seal').value=cur.seal||'';$('err').textContent='';rows();go('barrel')}
+function rows(){$('bRows').innerHTML=cur.items.map((it,i)=>`<tr class="${it.added?'added':''}"><td>${esc(it.n)} <span class="note">${esc(it.u)}</span></td><td><input value="${it.q}" data-q="${i}" inputmode="numeric" style="min-height:36px;padding:4px 8px"></td><td class="hs">${it.hs||'—'}</td><td><label class="tick"><input type="checkbox" data-k="${i}" ${it.ok?'checked':''}>Seen</label></td></tr>`).join('')}
+$('bRows').onchange=e=>{const k=e.target.dataset.k,q=e.target.dataset.q;if(k!=null)cur.items[k].ok=e.target.checked;if(q!=null)cur.items[q].q=e.target.value};
+$('allOk').onclick=()=>{cur.items.forEach(i=>i.ok=true);rows()};
+$('addIt').onclick=()=>{cur.items.push({n:'Item found in barrel',q:1,u:'each',hs:'',ok:true,added:true});rows();toast('Line added. Customs will see it marked as added by shipper')};
+$('back').onclick=()=>go('scan');
+$('sign').onclick=()=>{const m=[];if(cur.items.some(i=>!i.ok))m.push('tick every line');if(!$('wt').value.trim())m.push('the weight');if(!$('seal').value.trim())m.push('the seal number');
+ if(m.length){$('err').textContent='Before signing off, add '+m.join(', ')+'.';return}
+ cur.wt=$('wt').value.trim();cur.seal=$('seal').value.trim();cur.state='Sealed';cur.hawb=cur.hawb||'SWP-'+String(++seq).padStart(4,'0');
+ counts();toast(cur.num+' sealed · waybill '+cur.hawb);go('barrels')};
+function list(){$('list').innerHTML=B.map(b=>`<div class="it" data-n="${b.num}"><div class="num">${b.num}</div><div class="meta">${esc(b.rcv)} · ${esc(b.port)}<br>${b.items.length} lines${b.wt?' · '+esc(b.wt)+' lb':''}</div>${chip(b)}</div>`).join('')}
+$('list').onclick=e=>{const it=e.target.closest('.it');if(it)open(it.dataset.n)};
+function man(){const s=B.filter(b=>b.state==='Sealed'),w=s.reduce((a,b)=>a+(parseFloat(b.wt)||0),0),wait=B.length-s.length;
+ $('sum').innerHTML=`<div>${s.length}<span>barrel${s.length===1?'':'s'} sealed</span></div><div>${w}<span>lb total</span></div><div>${wait}<span>still to check</span></div>`;
+ $('mRows').innerHTML=s.length?s.map(b=>`<tr><td class="hs">${b.hawb}</td><td class="hs">${b.num}</td><td>${esc(b.rcv)}</td><td>${esc(b.port)}</td><td style="text-align:end">${esc(b.wt)}</td><td><button class="lnk" data-bos="${b.num}">C.20</button></td></tr>`).join(''):'<tr><td colspan="6" class="note">No sealed barrels yet. Scan one and sign it off.</td></tr>';
+ $('mNote').textContent=wait?'Barrels still waiting for a check stay off this sailing.':'Every barrel is checked.';$('send').disabled=!s.length;$('send').style.opacity=s.length?1:.5}
+$('send').onclick=()=>{const s=B.filter(b=>b.state==='Sealed');const e=$('sent');e.style.display='block';
+ e.innerHTML=`<b>Pre-alert ready for Customs</b><p class="note" style="margin:6px 0 0">${s.length} barrel${s.length>1?'s':''} on ${esc($('ves').value)}, voyage ${esc($('voy').value)}, container ${esc($('ctr').value)}. When a Customs officer scans any barrel's code at ${esc($('pod').value)}, its bill of sight opens already filled in. In the real version this goes to Customs; in this mock-up nothing is sent.</p>`;toast('Pre-alert ready')};
+
+function c20(b){const v=$('ves').value,vy=$('voy').value,ct=$('ctr').value,pol=$('pol').value,d=new Date($('sail').value+'T12:00');
+ const lines=b.items.map(i=>`<tr><td style="width:90px">${esc(i.hs||'')}</td><td>${esc(i.q)} ${esc(i.u)} ${esc(i.n.toUpperCase())}${i.added?' <i>(added by shipper)</i>':''}</td></tr>`).join('');
+ return `<div class="c20"><div class="hd"><b>SAINT VINCENT AND THE GRENADINES</b>FORM C.20 — CUSTOMS<div class="ttl">BILL OF SIGHT</div></div>
+ <div class="r"><span>No. of Bill of Lading</span><span>${esc(b.hawb||'Issued when sealed')} &nbsp;(master: ${esc(vy)})</span></div>
+ <div class="r"><span>Port of Importation</span><span>${esc(b.port.toUpperCase())}</span></div>
+ <div class="r"><span>Importer's Name</span><span>${esc(b.rcv.toUpperCase())}</span></div>
+ <table style="width:100%;border-collapse:collapse"><tr><th>Name of Ship</th><th>Master's Name</th><th>Date of Report</th><th>Port whence arrived</th></tr>
+ <tr><td>${esc(v)}</td><td>&nbsp;</td><td>&nbsp;</td><td>${esc(pol.toUpperCase())}</td></tr></table>
+ <table style="width:100%;border-collapse:collapse"><tr><th style="width:28%">Marks and Numbers</th><th>Number and Description of Packages, Quantity and Value</th></tr>
+ <tr><td>${esc(b.marks.toUpperCase())}<br><br>${esc(b.num)}<br>Seal ${esc(b.seal||'—')}<br>Container ${esc(ct)}</td><td>1 ${esc(b.type.toUpperCase())} SAID TO CONTAIN:<table style="width:100%;border-collapse:collapse;margin:6px 0 0">${lines}</table><div style="margin-top:6px">Gross weight ${esc(b.wt||'—')} lb</div></td></tr></table>
+ <p style="margin:8px 0">I, ______________________ the Importer, or ______________________ Agent of the Importer, have not received sufficient Invoice, Bill of Lading or other information to make a perfect entry of the goods described above.</p>
+ <div class="sig"><div>Dated ____ day of __________ 20__</div><div>Importer or Agent</div><div>Witness</div><div>Declared before me, for Comptroller of Customs and Excise</div></div>
+ <div class="ft">Contents listed by the sender and checked at loading by ${esc($('by').value||'the shipper')}, Swift Pac. Green Lane barrel ${esc(b.num)}.</div></div>`}
+let bos;bos=function(list,title){$('ovT').textContent=title;$('ovBody').innerHTML=list.map(c20).join('');$('ov').classList.add('on');$('ovX').focus()}
+$('ovX').onclick=()=>$('ov').classList.remove('on');
+$('ov').onclick=e=>{if(e.target.id==='ov')$('ov').classList.remove('on')};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('ov').classList.remove('on')});
+$('oneBos').onclick=()=>bos([cur],'Bill of sight · '+cur.num);
+$('mRows').onclick=e=>{const n=e.target.dataset.bos;if(n)bos([B.find(b=>b.num===n)],'Bill of sight · '+n)};
+$('allBos').onclick=()=>{const s=B.filter(b=>b.state==='Sealed');if(!s.length){toast('Seal a barrel first');return}bos(s,s.length+' bills of sight · '+$('voy').value)};
+
+const X=v=>esc(String(v??'')).replace(/'/g,'&apos;');
+function manXml(){const s=B.filter(b=>b.state==='Sealed');const t='\t';
+ const bol=(b,i)=>{const desc=('PERSONAL EFFECTS: '+b.items.map(it=>it.q+' '+it.n).join(', ')).toUpperCase().slice(0,140),kg=Math.round((parseFloat(b.wt)||0)*0.4536);
+ return `${t}<Bol_segment>
+${t}${t}<Bol_id>
+${t}${t}${t}<Bol_reference>${X(b.hawb)}</Bol_reference>
+${t}${t}${t}<Line_number>${i+1}</Line_number>
+${t}${t}${t}<Bol_nature>23</Bol_nature>
+${t}${t}${t}<Bol_type_code>710</Bol_type_code>
+${t}${t}</Bol_id>
+${t}${t}<Transport_information>
+${t}${t}${t}<Shipping_Agent>
+${t}${t}${t}${t}<Shipping_Agent_code></Shipping_Agent_code>
+${t}${t}${t}${t}<Shipping_Agent_name>SWIFT PAC</Shipping_Agent_name>
+${t}${t}${t}</Shipping_Agent>
+${t}${t}</Transport_information>
+${t}${t}<Load_unload_place>
+${t}${t}${t}<Place_of_loading_code>USNYC</Place_of_loading_code>
+${t}${t}${t}<Place_of_unloading_code>VCKTN</Place_of_unloading_code>
+${t}${t}</Load_unload_place>
+${t}${t}<Traders_segment>
+${t}${t}${t}<Exporter>
+${t}${t}${t}${t}<Exporter_code></Exporter_code>
+${t}${t}${t}${t}<Exporter_name>${X(b.sender.split(',')[0].toUpperCase())}</Exporter_name>
+${t}${t}${t}${t}<Exporter_address>${X(b.sender.split(',').slice(1).join(',').trim().toUpperCase()+', USA')}</Exporter_address>
+${t}${t}${t}</Exporter>
+${t}${t}${t}<Notify>
+${t}${t}${t}${t}<Notify_code></Notify_code>
+${t}${t}${t}${t}<Notify_name></Notify_name>
+${t}${t}${t}${t}<Notify_address></Notify_address>
+${t}${t}${t}</Notify>
+${t}${t}${t}<Consignee>
+${t}${t}${t}${t}<Consignee_code></Consignee_code>
+${t}${t}${t}${t}<Consignee_name>${X(b.rcv.toUpperCase())}</Consignee_name>
+${t}${t}${t}${t}<Consignee_address>${X(b.port.toUpperCase())}, ST. VINCENT</Consignee_address>
+${t}${t}${t}</Consignee>
+${t}${t}</Traders_segment>
+${t}${t}<ctn_segment>
+${t}${t}${t}<Ctn_reference>${X($('ctr').value.replace(/[\s-]/g,''))}</Ctn_reference>
+${t}${t}${t}<Number_of_packages>1</Number_of_packages>
+${t}${t}${t}<Type_of_container>40HC</Type_of_container>
+${t}${t}${t}<Empty_Full>LCL</Empty_Full>
+${t}${t}${t}<Disposition>CY</Disposition>
+${t}${t}${t}<Marks1>${X(b.num)}</Marks1>
+${t}${t}${t}<Marks2></Marks2>
+${t}${t}${t}<Marks3></Marks3>
+${t}${t}${t}<Sealing_Party>SH</Sealing_Party>
+${t}${t}${t}<Empty_weight>0</Empty_weight>
+${t}${t}${t}<Goods_weight>${kg}</Goods_weight>
+${t}${t}${t}<Ctn_goods_description>CONSOLIDATED CARGO</Ctn_goods_description>
+${t}${t}${t}<Ctn_volume>0.3</Ctn_volume>
+${t}${t}${t}<Ctn_line_number>${i+1}</Ctn_line_number>
+${t}${t}</ctn_segment>
+${t}${t}<Goods_segment>
+${t}${t}${t}<Number_of_packages>1</Number_of_packages>
+${t}${t}${t}<Package_type_code>BA</Package_type_code>
+${t}${t}${t}<Gross_mass>${kg}</Gross_mass>
+${t}${t}${t}<Shipping_marks>${X((b.marks+' '+b.num).toUpperCase())}</Shipping_marks>
+${t}${t}${t}<Goods_description>${X(desc)}</Goods_description>
+${t}${t}${t}<Volume_in_cubic_meters>0.3</Volume_in_cubic_meters>
+${t}${t}${t}<Num_of_ctn_for_this_bol>1</Num_of_ctn_for_this_bol>
+${t}${t}${t}<Num_of_vehicles_for_this_bol>0</Num_of_vehicles_for_this_bol>
+${t}${t}</Goods_segment>
+${t}${t}<Value_segment>
+${t}${t}${t}<Freight_segment>
+${t}${t}${t}${t}<PC_indicator>PP</PC_indicator>
+${t}${t}${t}${t}<Freight_value>0</Freight_value>
+${t}${t}${t}${t}<Freight_currency>USD</Freight_currency>
+${t}${t}${t}</Freight_segment>
+${t}${t}${t}<Customs_segment>
+${t}${t}${t}${t}<Customs_value>0</Customs_value>
+${t}${t}${t}${t}<Customs_currency></Customs_currency>
+${t}${t}${t}</Customs_segment>
+${t}${t}${t}<Insurance_segment>
+${t}${t}${t}${t}<Insurance_value>0</Insurance_value>
+${t}${t}${t}${t}<Insurance_currency></Insurance_currency>
+${t}${t}${t}</Insurance_segment>
+${t}${t}${t}<Transport_segment>
+${t}${t}${t}${t}<Transport_value>0</Transport_value>
+${t}${t}${t}${t}<Transport_currency></Transport_currency>
+${t}${t}${t}</Transport_segment>
+${t}${t}</Value_segment>
+${t}${t}<Location>
+${t}${t}${t}<Location_code></Location_code>
+${t}${t}${t}<Location_info></Location_info>
+${t}${t}</Location>
+${t}</Bol_segment>`};
+ return `<?xml version="1.0" encoding="UTF-8"?>
+<Awbolds>
+${t}<Master_bol>
+${t}${t}<Customs_office_code>VCKTN</Customs_office_code>
+${t}${t}<Voyage_number>${X($('voy').value)}</Voyage_number>
+${t}${t}<Date_of_departure>${X($('sail').value)}</Date_of_departure>
+${t}${t}<Reference_number>${X('SWP-'+$('voy').value)}</Reference_number>
+${t}</Master_bol>
+${s.map(bol).join('\n')}
+</Awbolds>`}
+$('xmlBtn').onclick=()=>{const s=B.filter(b=>b.state==='Sealed');if(!s.length){toast('Seal a barrel first');return}
+ const x=manXml();$('ovT').textContent='Manifest XML · '+s.length+' barrel'+(s.length>1?'s':'');
+ $('ovBody').innerHTML=`<div class="card" style="margin-bottom:10px"><p class="note" style="margin:0">Customs' own degroupage format (Awbolds), the same one Green Lane already reads. One line per barrel, with its waybill, consignee, weight in kg and a short contents line. The full list goes on the bill of sight, attached to each line.</p></div><pre class="xml" id="xmlTxt"></pre>`;
+ $('xmlTxt').textContent=x;$('ovPdf').textContent='Copy XML';$('ov').classList.add('on')};
+$('ovPdf').onclick=()=>{if($('ovPdf').textContent==='Copy XML'){navigator.clipboard?.writeText($('xmlTxt').textContent).then(()=>toast('XML copied'),()=>toast('Copy blocked here; in the real version it downloads'));return}toast('In the real version this saves the PDF, ready to attach in ASYCUDA')};
+const _bos=bos;bos=(l,t)=>{$('ovPdf').textContent='Save as PDF';_bos(l,t)};
+counts();
+</script></body></html>
