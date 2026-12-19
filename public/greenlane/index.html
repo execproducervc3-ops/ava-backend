@@ -212,6 +212,11 @@ details.more .menu .btn{text-align:left}
         <button class="btn sm" id="bDnPrint" title="Only for waybills marked Paid">Delivery notes</button>
         <button class="btn sec sm" id="bReady">Ready-to-collect messages</button>
       </div>
+      <div class="row" style="margin-top:10px;gap:6px;align-items:flex-end;flex-wrap:wrap">
+        <div><label for="bShed">Shed (location of goods)</label><input id="bShed" list="bShedList" placeholder="e.g. TSHED" autocomplete="off" style="text-transform:uppercase;width:150px"><datalist id="bShedList"></datalist></div>
+        <button class="btn sec sm" id="bPkgFind" title="Match the No entry waybills to barrels and packages registered by their senders, and attach each one's contents list">Find registered packages</button>
+      </div>
+      <p class="muted" id="bPkgMsg" style="margin:6px 0 0">Packages registered in Green Lane's barrel register come with the sender's contents list, checked and sealed by the shipper. A match by name only waits for you to confirm it.</p>
       <p class="muted" id="bNeMsg" style="margin:6px 0 0">Tick waybills to set or print just those; with none ticked, the print buttons do every No entry waybill. A delivery note is only made once the waybill is marked Paid.</p>
     </details>
     <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
@@ -2127,6 +2132,8 @@ for (const [regime, id] of [['im4', 'bSetIm4'], ['im7', 'bSetIm7'], ['wh4', 'bSe
 function neCell(h) {
   const ne = h.ne || {}, [lbl, cls] = NE[h.status] || NE['ne-waiting'], t = x => x.at ? new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${lbl}</span>`
+    + (h.pkg ? `<div class="muted" title="${esc2((h.pkg.items || []).length + ' lines on the sender\'s list' + (h.pkg.seal ? ', sealed ' + h.pkg.seal : ''))}">Registered ${esc2(h.pkg.number)}${h.pkg.exam ? ' · <b>flagged for exam</b>' : ''}</div>` : '')
+    + (!h.pkg && h.pkgSuggest ? `<div class="muted">Maybe ${esc2(h.pkgSuggest.number)} (${esc2(h.pkgSuggest.receiver && h.pkgSuggest.receiver.name || '')}) <button class="btn sec sm" data-pkgok="${esc2(h.key)}" style="padding:1px 8px">Confirm</button> <button class="btn sec sm" data-pkgno="${esc2(h.key)}" style="padding:1px 8px">Not this</button></div>` : '')
     + (ne.paid ? `<div class="muted">Paid EC$${Number(ne.paid.amount || 0).toFixed(2)}${ne.paid.method ? ' ' + esc2(ne.paid.method) : ''}${ne.paid.receipt ? ' · #' + esc2(ne.paid.receipt) : ''} · ${t(ne.paid)}</div>` : '')
     + (ne.collected ? `<div class="muted">Collected${ne.collected.name ? ' by ' + esc2(ne.collected.name) : ''} · ${t(ne.collected)}</div>` : '')
     + (ne.notified ? `<div class="muted">Told it's ready · ${t(ne.notified)}</div>` : '')
@@ -2193,7 +2200,15 @@ function docPack(title, sections) {   // several pages in one print: the company
   return one.replace(/<h1>[\s\S]*<!--SECTIONS-->/, pages);
 }
 const r2row = (a, b, c2, d2) => `<tr><th>${a}</th><td>${b || '—'}</td>${c2 !== undefined ? `<th>${c2}</th><td>${d2 || '—'}</td>` : '<td colspan="2"></td>'}</tr>`;
+// the registered package's contents, as the sender listed them and the shipper checked them
+function pkgLines(p) {
+  const items = (p.items || []).map(i => `${i.qty != null ? +i.qty : 1} ${i.unit && i.unit !== 'each' ? i.unit + ' ' : ''}${i.item}${i.addedBy === 'shipper' ? ' (FOUND BY SHIPPER)' : ''}`);
+  const total = (p.items || []).reduce((s, i) => s + (Number(i.value) || 0), 0);
+  return [`1 ${(p.kind || 'barrel').toUpperCase()} SAID TO CONTAIN:`, ...items, total ? `DECLARED VALUE US$${total.toFixed(2)}` : '', `GREEN LANE ${p.number}${p.seal ? ' · SEAL ' + p.seal : ''}${p.weight ? ' · ' + p.weight + ' LB' : ''}`].filter(Boolean);
+}
 function bosPage(h) {
+  if (h.pkg) return c20Page({ bl: h.bol_reference, port: c20Port(h.location_code, houseIsAir(h)), importer: h.consignee || (h.pkg.receiver || {}).name, ship: B.flight || B.carrier || '',
+    date: h.arrival_date || '', from: h.departure || h.departure_code || '', marks: h.marks || 'AS ADD', lines: [...pkgLines(h.pkg), h.container ? 'CONTAINER# ' + h.container : ''].filter(Boolean) });
   const desc = [pkgs(h), h.description ? 'STC: ' + h.description : ''].filter(Boolean).join(' ');
   return c20Page({ bl: h.bol_reference, port: c20Port(h.location_code, houseIsAir(h)),
     importer: h.consignee, ship: B.flight || B.carrier || '', date: h.arrival_date || '', from: h.departure || h.departure_code || '',
@@ -2280,6 +2295,42 @@ if ($('#bNeAll')) $('#bNeAll').onclick = async () => {
   drawBatch();
 };
 if ($('#bBosPrint')) $('#bBosPrint').onclick = () => B && printBos(neChosen());
+// ---------- barrel register: match No entry waybills to registered packages, attach them, record the shed
+const pkgKeep = p => ({ id: p.id, number: p.number, kind: p.kind, receiver: p.receiver, items: p.items, weight: p.weight, seal: p.seal, exam: p.exam, status: p.status });
+const shedNow = () => String(($('#bShed') || {}).value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+async function pkgAttachTo(h, p) {
+  const shed = shedNow();
+  await api('pkgAttach', { ref: p.id, waybill: h.bol_reference || '', shed });
+  h.pkg = pkgKeep(p); delete h.pkgSuggest; if (shed) h.location_code = shed;
+}
+if ($('#bPkgFind')) $('#bPkgFind').onclick = async () => {
+  if (!B) return;
+  const list = B.houses.filter(h => h.lane === 'noentry' && !h.pkg);
+  if (!list.length) { $('#bPkgMsg').textContent = B.houses.some(h => h.lane === 'noentry') ? 'Every No entry waybill already has its package.' : 'Set the waybills to No entry first.'; return; }
+  $('#bPkgMsg').textContent = `Looking for ${list.length} waybill${list.length === 1 ? '' : 's'} in the register…`;
+  try {
+    const r = await api('pkgMatch', { houses: list.map(h => ({ key: h.key, bol_reference: h.bol_reference, consignee: h.consignee, marks: h.marks })) });
+    let sure = 0, maybe = 0, failed = 0;
+    for (const h of list) { const m = r.matches[h.key]; if (!m) continue;
+      if (m.confirm) { h.pkgSuggest = pkgKeep(m.package); maybe++; continue; }
+      try { await pkgAttachTo(h, m.package); sure++; } catch (e) { failed++; h.pkgSuggest = pkgKeep(m.package); } }
+    if (shedNow()) B.shed = shedNow();
+    await saveBatchQuiet(); drawBatch();
+    $('#bPkgMsg').textContent = !sure && !maybe ? 'None of these waybills is in the register yet.'
+      : `${sure} attached${maybe ? `, ${maybe} matched by name only: confirm each one in the list` : ''}${failed ? `, ${failed} already on another waybill` : ''}. Their Bills of Sight now carry the contents list.`;
+  } catch (e) { $('#bPkgMsg').textContent = e.message; }
+};
+document.addEventListener('click', async ev => {
+  const ok = ev.target.closest('[data-pkgok]'), no = ev.target.closest('[data-pkgno]');
+  if (!(ok || no) || !B) return;
+  const h = B.houses.find(x => String(x.key) === (ok || no).dataset[ok ? 'pkgok' : 'pkgno']); if (!h || !h.pkgSuggest) return;
+  try { if (ok) await pkgAttachTo(h, h.pkgSuggest); else delete h.pkgSuggest; await saveBatchQuiet(); drawBatch(); }
+  catch (e) { $('#bPkgMsg').textContent = e.message; }
+});
+if ($('#bShed')) $('#bShed').addEventListener('focus', async () => {
+  if ($('#bShedList').children.length) return;
+  try { const r = await api('locations'); $('#bShedList').innerHTML = [...(r.seeds || []).map(code => ({ code })), ...(r.learned || [])].map(x => `<option value="${esc2(x.code)}">${esc2(x.name || x.label || '')}</option>`).join(''); } catch (e) {}
+});
 if ($('#bDnPrint')) $('#bDnPrint').onclick = () => B && printDn(neChosen());
 if ($('#bReady')) $('#bReady').onclick = () => {
   if (!B) return; const list = neChosen().filter(h => !(h.ne && h.ne.collected));

@@ -92,3 +92,76 @@ begin
 end $$;
 revoke all on function public.gl_tally_rebuild() from anon, authenticated, public;
 revoke all on function public.gl_tally_bump() from anon, authenticated, public;
+
+-- ---------- Barrel register (packages): the sender lists a package's contents before it ships, the shipper checks and
+-- seals it, Customs sees the list before the ship lands. Postgres only (no Blobs copy): it is shared across companies.
+-- Same rule as above: only the Green Lane server reads or writes; the public API keys get nothing.
+create table if not exists public.gl_package (
+  id          text primary key,                -- 6 characters from ALPH, shown as GL-XXX-XXX
+  kind        text not null default 'barrel',  -- barrel, box, bag, ...
+  status      text not null default 'registered', -- registered, checked, sealed, manifested, arrived, released
+  sender      jsonb not null,                  -- name, phone, email, country, shipper (as the sender typed it)
+  receiver    jsonb not null,                  -- name, phone, address, port (the importer on the C.20)
+  marks       text not null default '',
+  photo       boolean not null default false,  -- the photo itself is kept in Blobs (pkgphoto/<id>)
+  shipper     text,                            -- the Green Lane company that checked it (set on its first scan)
+  checked_by  text,
+  checked_at  timestamptz,
+  weight_lb   numeric,
+  seal        text,
+  sailing_id  text,
+  waybill     text,                            -- house waybill, once on a sailing
+  shed        text,                            -- location of goods, added by the barrel agency at degroupage
+  exam        boolean not null default false,  -- flagged by Customs for examination
+  receiver_key text not null default '',       -- upper-cased name, letters and digits only, for name matching
+  created     timestamptz not null default now(),
+  updated     timestamptz not null default now()
+);
+create index if not exists gl_package_waybill  on public.gl_package (waybill);
+create index if not exists gl_package_receiver on public.gl_package (receiver_key);
+create index if not exists gl_package_shipper  on public.gl_package (shipper, status, updated desc);
+create index if not exists gl_package_sailing  on public.gl_package (sailing_id);
+
+create table if not exists public.gl_package_item (
+  package_id text not null references public.gl_package(id) on delete cascade,
+  n          integer not null,                 -- line order
+  item       text not null,
+  qty        numeric,
+  unit       text not null default 'each',
+  value_usd  numeric,
+  tariff     text,                             -- heading suggested from the item list; Customs confirms
+  added_by   text not null default 'sender',   -- 'sender', or 'shipper' for an item the shipper found
+  seen       boolean not null default false,   -- ticked by the shipper
+  primary key (package_id, n)
+);
+
+create table if not exists public.gl_sailing (
+  id         text primary key,
+  company    text not null,                    -- the shipper company
+  vessel     text not null default '',
+  voyage     text not null default '',
+  container  text not null default '',
+  sails      date,
+  load_port  text not null default '',
+  disch_port text not null default '',
+  created    timestamptz not null default now()
+);
+create index if not exists gl_sailing_company on public.gl_sailing (company, created desc);
+
+-- who did what: registered, checked, sealed, scanned, matched, exam flags, exports. Never edited.
+create table if not exists public.gl_package_event (
+  id         bigint generated always as identity primary key,
+  package_id text not null references public.gl_package(id) on delete cascade,
+  at         timestamptz not null default now(),
+  who        text not null,
+  company    text,
+  action     text not null,
+  data       jsonb
+);
+create index if not exists gl_package_event_pkg on public.gl_package_event (package_id, at);
+
+alter table public.gl_package enable row level security;
+alter table public.gl_package_item enable row level security;
+alter table public.gl_sailing enable row level security;
+alter table public.gl_package_event enable row level security;
+revoke all on public.gl_package, public.gl_package_item, public.gl_sailing, public.gl_package_event from anon, authenticated;

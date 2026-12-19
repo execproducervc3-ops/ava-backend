@@ -8,6 +8,7 @@ const C = require('./greenlane-credits');
 const AW = require('./greenlane-asycuda');
 const D = require('./greenlane-docs');
 const DB = require('./greenlane-db');
+const P = require('./greenlane-packages');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -216,6 +217,14 @@ async function handle(event) {
       } catch (err) { console.log('enquiry telegram', err.message); }
       return out(200, { ok: true, told });
     }
+    // Barrel register: anyone can register a package (create only, capped per connection per day). No sign-in.
+    if (action === 'pkgRegister') {
+      if (event.httpMethod !== 'POST') return out(405, { error: 'POST only' });
+      const sql = DB.sql(); if (!sql) return out(503, { error: 'The barrel register isn\'t open yet.' });
+      const ip = String((event.headers || {})['x-nf-client-connection-ip'] || (event.headers || {})['x-forwarded-for'] || '').split(',')[0].trim();
+      const r = await P.register(sql, gl.store(getStore), JSON.parse(event.body || '{}'), ip);
+      return out(r.status, r);
+    }
     const st = gl.store(getStore);
     // Email sign-in for company users (the owner keeps using the AVA admin password)
     // is ASYCUDA reachable? (the 5-minute watch's latest reading; public, holds nothing private)
@@ -240,6 +249,19 @@ async function handle(event) {
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
     // A temporary password must be replaced before anything else works.
     if (who.mustChange) return out(403, { error: 'Choose your own password first', mustChange: true });
+    // Barrel register for signed-in users: shippers check and seal, Customs looks up and flags, agencies match
+    if (action.startsWith('pkg')) {
+      const sql = DB.sql(); if (!sql) return out(503, { error: 'The barrel register isn\'t open yet.' });
+      const b = event.body ? JSON.parse(event.body || '{}') : {};
+      const r = action === 'pkgGet' ? await P.get(sql, who, q.ref || b.ref) : action === 'pkgSeal' ? await P.seal(sql, who, b)
+        : action === 'pkgList' ? await P.list(sql, who, q) : action === 'pkgFlag' ? await P.flag(sql, who, b)
+        : action === 'pkgMatch' ? await P.match(sql, who, b.houses) : action === 'pkgAttach' ? await P.attach(sql, who, b)
+        : action === 'pkgPhoto' ? await (async () => { const g = await P.get(sql, who, q.ref); if (!g.ok) return g; return { status: 200, ok: true, photo: (await st.get('pkgphoto/' + g.package.id)) || null }; })()
+        : { status: 404, error: 'Unknown action' };
+      return out(r.status, r);
+    }
+    // Shipper and Customs accounts use the barrel register only (plus managing their own staff)
+    if (['shipper', 'customs'].includes(who.plan) && !action.startsWith('admin')) return out(403, { error: 'This account is for the barrel register' });
     // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
     if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark', 'batchMode', 'batchBrokers', 'batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action) && !A.batchAllowed(who))
       return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });

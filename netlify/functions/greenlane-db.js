@@ -324,5 +324,5 @@ async function status(st) {
   return { connected, mode: connected ? ((m && m.mode) || 'blobs') : 'blobs', setAt: m && m.at, setBy: m && m.by, writesOnAt: m && m.mode !== 'blobs' ? (m.writesOnAt || m.at) : null, lastCopy: copy, lag, rows };
 }
 
-module.exports = { wrap, setMode, modeOf, backfill, parity, status, rowOf, ixKey, MODES,
+module.exports = { sql: () => SQL || sqlFn(), wrap, setMode, modeOf, backfill, parity, status, rowOf, ixKey, MODES,
   _test: { setSql: f => { SQL = f; }, setMode: m => { TEST_MODE = m; modeCache = { at: 0, mode: 'blobs' }; } } };

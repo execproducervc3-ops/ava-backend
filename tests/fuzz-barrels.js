@@ -110,7 +110,7 @@ const NAMES = ['JOHN SMITH', 'MARY BROWN', "D'ANDRE O'NEIL", 'KEISHA LEWIS <b>',
   const src = html.split(/<script(?![^>]*src)[^>]*>/).slice(1).map(x => x.split('</script>')[0]).join('\n');
   const grab = re => { const m = src.match(re); if (!m) throw new Error('could not find ' + re); return m[0]; };
   const fnSrc = name => { const i = src.indexOf('function ' + name + '('); let d = 0, j = src.indexOf('{', i); for (let k = j; k < src.length; k++) { if (src[k] === '{') d++; else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1); } };
-  const code = [grab(/const esc2 = [^\n]+/), fnSrc('printPage'), grab(/const neRef = [^\n]+/), grab(/const pkgs = [^\n]+/), fnSrc('docPack'), grab(/const r2row = [^\n]+/), grab(/const C20_MONTHS = [^\n]+/), grab(/const c20Ord = [^\n]+/), grab(/const houseIsAir = [^\n]+/), fnSrc('c20Port'), fnSrc('c20Page'), fnSrc('c20Doc'), fnSrc('bosPage'), fnSrc('dnBody'), fnSrc('waNumber'), fnSrc('readyText')].join('\n');
+  const code = [grab(/const esc2 = [^\n]+/), fnSrc('printPage'), grab(/const neRef = [^\n]+/), grab(/const pkgs = [^\n]+/), fnSrc('docPack'), grab(/const r2row = [^\n]+/), grab(/const C20_MONTHS = [^\n]+/), grab(/const c20Ord = [^\n]+/), grab(/const houseIsAir = [^\n]+/), fnSrc('c20Port'), fnSrc('c20Page'), fnSrc('c20Doc'), fnSrc('pkgLines'), fnSrc('bosPage'), fnSrc('dnBody'), fnSrc('waNumber'), fnSrc('readyText')].join('\n');
   const P = new Function('WHO', 'B', code + '\nreturn { esc2, printPage, docPack, c20Doc, bosPage, dnBody, waNumber, readyText };');
   const WHO = { orgName: 'Agency <img src=x onerror=alert(1)>', name: 'John Smith' };
   const B = { ...fin, name: 'BARREL "12" <DEC>', flight: '<b>V88</b>' };
@@ -120,6 +120,10 @@ const NAMES = ['JOHN SMITH', 'MARY BROWN', "D'ANDRE O'NEIL", 'KEISHA LEWIS <b>',
     const list = some(B.houses, 0.1).map(h => ({ ...h, consignee: h.consignee + pick(['', ' <script>alert(1)</script>', ' "quoted"', " o'neil & co"]), marks: pick(['', '<b>BOLD</b>', 'JS & CO']) }));
     if (!list.length) continue;
     const bos = F.c20Doc('Bills of Sight', list.map(F.bosPage));
+    // a waybill matched to a registered package prints the sender's checked list, not the manifest's one-line description
+    if (list.length) { const h0 = list[0], withPkg = { ...h0, pkg: { id: 'ABC234', number: 'GL-ABC-234', kind: 'barrel', seal: 'S-1', weight: 85, items: [{ item: '<b>Rice</b>', qty: 20, unit: 'lb', value: 18 }, { item: 'Hair dryer', qty: 1, unit: 'each', addedBy: 'shipper' }] } };
+      const pb = F.c20Doc('x', [F.bosPage(withPkg)]);
+      if (!/1 BARREL SAID TO CONTAIN/.test(pb) || !/20 LB &lt;B&gt;RICE&lt;\/B&gt;/.test(pb) || !/HAIR DRYER \(FOUND BY SHIPPER\)/.test(pb) || !/GREEN LANE GL-ABC-234 · SEAL S-1 · 85 LB/.test(pb) || !/DECLARED VALUE US\$18\.00/.test(pb)) bad('papers: registered package contents missing from its Bill of Sight'); }
     if ((bos.match(/<section/g) || []).length !== list.length) bad(`papers: ${list.length} waybills gave ${(bos.match(/<section/g) || []).length} Bill of Sight pages`);
     if (/<script>alert|<img src=x|<b>BOLD|<b>V88|<DEC>/i.test(bos)) bad('papers: hostile text not escaped in a Bill of Sight');
     if ((bos.match(/FORM C\.20-CUSTOMS/g) || []).length !== list.length || (bos.match(/for Comptroller of Customs and Excise/g) || []).length !== list.length) bad('papers: Bill of Sight is not on Form C.20');

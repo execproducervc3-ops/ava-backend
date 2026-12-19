@@ -100,6 +100,11 @@ The sender lists the barrel's contents before it ships. The shipper checks and s
 - The idea was worked out in a separate chat (it started from a broker conversation and grew).
 - The real build belongs in the Green Lane chat, which knows the codebase, the existing batch, degroupage and C.20 flows, and the history with Delroy, Tae and Customs.
 
+## Changed since the handoff (19 Dec 2026)
+- **The shipper prints the codes, not the sender.** The sender registers and gets only the package number (`GL-XXX-XXX`), which they write on the barrel in marker or show on their phone. The shipper looks it up by that number, checks every line, weighs and seals it, and **only then** prints the sheet of codes: plain A4 or A5 paper, six codes to a sheet, cut out and taped on with clear tape. No check, no codes: a barrel can't carry Green Lane codes unless a shipper has checked it.
+- **Built:** the tables (`gl_package`, `gl_package_item`, `gl_sailing`, `gl_package_event`) in the Green Lane Supabase project, with row-level security on and no public access; the server actions (`pkgRegister` public and capped per connection per day, `pkgGet`, `pkgSeal`, `pkgList`, `pkgFlag`, `pkgMatch`, `pkgAttach`, `pkgPhoto`) in `greenlane-packages.js`; and the No entry batch hook (shed box and "Find registered packages"). Shipper and Customs companies are ordinary Green Lane companies on the plans `shipper` and `customs`, kept to the register. Tests: `tests/packages.js`, plus a registered package's contents in `tests/fuzz-barrels.js`.
+- **Not yet:** the three pages still run on sample data; next is pointing them at these actions.
+
 ## The three mock-ups (open them with the artifact tools)
 
 | Page | Who uses it | Link | Slug |
