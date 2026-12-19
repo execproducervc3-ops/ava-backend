@@ -162,7 +162,7 @@ const sender = (over = {}) => ({ sender: { name: 'John Smith', phone: '+1 718 55
   const MX = require('../public/greenlane/manifest-xml.js'), parsed = MX.parse(xr.xml || '');
   ok('Green Lane reads it back as a degroupage', parsed.kind === 'degroupage' && parsed.houses.length === 2, JSON.stringify(parsed).slice(0, 300));
   const segs = String(xr.xml || '').split('<Bol_segment>').slice(1), seg = segs.find(x => /Ann Baptiste/i.test(x)) || '';
-  ok('each barrel goes to its own port', /<Place_of_unloading_code>VCUNI</.test(seg) && /<Place_of_loading_code>USNYC</.test(seg), seg.slice(0, 600));
+  ok('unloading port is the container\'s, the island goes in the address', /<Place_of_unloading_code>VCKTN</.test(seg) && /<Consignee_address>UNION ISLAND, UNION ISLAND</.test(seg) && /<Place_of_loading_code>USNYC</.test(seg), seg.slice(0, 900));
   ok('master bill in the file', /<Reference_number>MAEU123456789<\/Reference_number>/.test(xr.xml) && /<Package_type_code>BA<\/Package_type_code>/.test(xr.xml) && /<Gross_mass>63\.5<\/Gross_mass>/.test(xr.xml), (xr.xml || '').slice(0, 600));
   // take one barrel off: it goes back to sealed, free for another container
   const sv2 = await call('pkgSailingSave', { ...base, id: sv.id, packages: [third.number] }, {}, SHIP);

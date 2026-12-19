@@ -317,7 +317,10 @@ function degroupageHouses(sailing, packages) {
   return packages.map((p, i) => {
     const items = p.items.map(it => `${it.qty != null ? it.qty : 1}${it.unit && it.unit !== 'each' ? ' ' + it.unit : ''} ${it.item}`).join(', ');
     return { bol_reference: p.waybill, line_number: i + 1, exporter: p.sender.name, exporter_address: p.sender.country || '', departure_code: sailing.loadPort,
-      unloading_code: (p.receiver && p.receiver.portCode) || sailing.dischPort, consignee: p.receiver.name, consignee_address: p.receiver.address || '',
+      // the port is where the container is unloaded (Kingstown on brokers' own bills of sight); the island the barrel goes on
+      // to rides in the consignee's address, as on those forms
+      unloading_code: sailing.dischPort, consignee: p.receiver.name,
+      consignee_address: [p.receiver.address, p.receiver.portCode && p.receiver.portCode !== sailing.dischPort ? p.receiver.port : ''].filter(Boolean).join(', ').toUpperCase().slice(0, 200),
       package_code: PKG_CODE[p.kind] || 'PK', packages: 1, gross_kg: Math.round((p.weight || 0) * 0.45359237 * 10) / 10,
       marks: `${p.number}${p.marks ? ' ' + p.marks : ''}`.toUpperCase().slice(0, 200), description: ('PERSONAL EFFECTS: ' + items).toUpperCase().slice(0, 240),
       location_code: p.shed || '', freight: 0, freight_currency: 'USD', freight_terms: 'PP' };
