@@ -83,7 +83,7 @@ pre.xml{background:#0f1a16;color:#cfe9dc;border-radius:12px;padding:14px;font:12
 .lnk{background:none;border:0;color:var(--g);font-weight:600;text-decoration:underline;cursor:pointer;padding:0;font-size:13px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<div class="bar"><div class="dot"></div><b>Green Lane</b><span class="pill">Shipper</span><span class="who">Swift Pac · Brooklyn warehouse</span>
+<div class="bar"><div class="dot"></div><b>Green Lane</b><span class="pill">Shipper</span><span class="who">Brooklyn Barrels · Brooklyn warehouse</span>
 <nav><button data-v="scan" class="on">Scan</button><button data-v="barrels">Barrels <span id="nB"></span></button><button data-v="manifest">Manifest</button></nav></div>
 <main>
 <div class="mock">Mock-up for review. Sample barrels, nothing is saved or sent.</div>
@@ -132,18 +132,19 @@ pre.xml{background:#0f1a16;color:#cfe9dc;border-radius:12px;padding:14px;font:12
   <div class="card">
     <h2>This sailing</h2>
     <div class="grid2">
+      <div class="f" style="grid-column:1/-1"><label for="mbl">Master bill of lading (from the shipping line)</label><input id="mbl" placeholder="e.g. MAEU123456789" autocomplete="off" style="text-transform:uppercase"></div>
       <div class="f"><label for="ves">Vessel</label><input id="ves" value="MV Caribbean Trader"></div>
       <div class="f"><label for="voy">Voyage</label><input id="voy" value="CT-2651"></div>
-      <div class="f"><label for="ctr">Container</label><input id="ctr" value="SWPU 418772-3"></div>
+      <div class="f"><label for="ctr">Container</label><input id="ctr" value="BBLU 418772-3"></div>
       <div class="f"><label for="sail">Sails</label><input id="sail" type="date" value="2026-12-22"></div>
-      <div class="f"><label for="pol">Loading port</label><input id="pol" value="New York"></div>
-      <div class="f"><label for="pod">Discharge port</label><input id="pod" value="Kingstown"></div>
+      <div class="f"><label for="pol">Loading port code</label><input id="pol" value="USNYC" style="text-transform:uppercase"></div>
+      <div class="f"><label for="pod">Discharge port code</label><input id="pod" value="VCKTN" style="text-transform:uppercase"></div>
     </div>
   </div>
   <div class="card">
     <h2>Manifest</h2>
     <div class="sum" id="sum"></div>
-    <table><thead><tr><th>Waybill</th><th>Barrel</th><th>Consignee</th><th>Port</th><th style="text-align:end">lb</th><th></th></tr></thead><tbody id="mRows"></tbody></table>
+    <table><thead><tr><th title="In this container">In</th><th>Waybill</th><th>Barrel</th><th>Consignee</th><th>Port</th><th style="text-align:end">lb</th><th></th></tr></thead><tbody id="mRows"></tbody></table>
     <p class="note" id="mNote"></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"><button class="btn sec" id="allBos" style="flex:1">All bills of sight (PDF)</button><button class="btn sec" id="xmlBtn" style="flex:1">Manifest XML (ASYCUDA)</button><button class="btn" id="send" style="flex:1">Send pre-alert to Customs</button></div>
     <div class="sent" id="sent"></div>
@@ -186,21 +187,32 @@ $('addIt').onclick=()=>{cur.items.push({n:'Item found in barrel',q:1,u:'each',hs
 $('back').onclick=()=>go('scan');
 $('sign').onclick=()=>{const m=[];if(cur.items.some(i=>!i.ok))m.push('tick every line');if(!$('wt').value.trim())m.push('the weight');if(!$('seal').value.trim())m.push('the seal number');
  if(m.length){$('err').textContent='Before signing off, add '+m.join(', ')+'.';return}
- cur.wt=$('wt').value.trim();cur.seal=$('seal').value.trim();cur.state='Sealed';cur.hawb=cur.hawb||'SWP-'+String(++seq).padStart(4,'0');
+ cur.wt=$('wt').value.trim();cur.seal=$('seal').value.trim();cur.state='Sealed';cur.hawb=cur.hawb||'GL'+cur.num.replace(/[^A-Z0-9]/g,'').slice(2);cur.wc=weightCheck(cur);
  counts();toast(cur.num+' sealed · waybill '+cur.hawb);go('barrels')};
 function list(){$('list').innerHTML=B.map(b=>`<div class="it" data-n="${b.num}"><div class="num">${b.num}</div><div class="meta">${esc(b.rcv)} · ${esc(b.port)}<br>${b.items.length} lines${b.wt?' · '+esc(b.wt)+' lb':''}</div>${chip(b)}</div>`).join('')}
 $('list').onclick=e=>{const it=e.target.closest('.it');if(it)open(it.dataset.n)};
-function man(){const s=B.filter(b=>b.state==='Sealed'),w=s.reduce((a,b)=>a+(parseFloat(b.wt)||0),0),wait=B.length-s.length;
- $('sum').innerHTML=`<div>${s.length}<span>barrel${s.length===1?'':'s'} sealed</span></div><div>${w}<span>lb total</span></div><div>${wait}<span>still to check</span></div>`;
- $('mRows').innerHTML=s.length?s.map(b=>`<tr><td class="hs">${b.hawb}</td><td class="hs">${b.num}</td><td>${esc(b.rcv)}</td><td>${esc(b.port)}</td><td style="text-align:end">${esc(b.wt)}</td><td><button class="lnk" data-bos="${b.num}">C.20</button></td></tr>`).join(''):'<tr><td colspan="6" class="note">No sealed barrels yet. Scan one and sign it off.</td></tr>';
- $('mNote').textContent=wait?'Barrels still waiting for a check stay off this sailing.':'Every barrel is checked.';$('send').disabled=!s.length;$('send').style.opacity=s.length?1:.5}
-$('send').onclick=()=>{const s=B.filter(b=>b.state==='Sealed');const e=$('sent');e.style.display='block';
+const PORTS={'Kingstown Port':'VCKTN','Port Elizabeth, Bequia':'VCBQU','Union Island':'VCUNI','Canouan':'VCCAN'};
+// the barrels the shipper ticked as being in this container (sealed ones only)
+function picked(){return B.filter(b=>b.state==='Sealed'&&b.pick!==false)}
+// rough weight from the list, against the scale: only a big gap is flagged (same rule as Green Lane's server)
+function weightCheck(b){const m=parseFloat(b.wt);if(!(m>0))return null;
+ const EACH=[[/rice|sugar|flour/,5],[/oil/,3],[/detergent|bleach/,5],[/milk|formula/,1.5],[/corned|sardine|tuna|beans/,0.8],[/clothing|clothes/,10],[/shoe/,2],[/sheet|towel/,1.5],[/toilet paper/,1],[/toy/,1.5],[/bag/,1.5],[/toothpaste/,0.3]];
+ let lb=20;for(const i of b.items){const q=+i.q||1,e=(EACH.find(([r])=>r.test(i.n.toLowerCase()))||[0,1])[1];lb+=q*(/^bag/.test(i.u)?Math.max(5,e):/^box/.test(i.u)?Math.max(5,e):/^pack/.test(i.u)?Math.max(2,e):e)}
+ lb=Math.round(lb);return{expected:lb,measured:m,flag:m>lb*1.75+30?'heavier':(lb>60&&m<lb*0.4)?'lighter':null}}
+function man(){const sealed=B.filter(b=>b.state==='Sealed'),s=picked(),w=s.reduce((a,b)=>a+(parseFloat(b.wt)||0),0),wait=B.length-sealed.length;
+ $('sum').innerHTML=`<div>${s.length}<span>in this container</span></div><div>${w}<span>lb total</span></div><div>${wait}<span>still to check</span></div>`;
+ $('mRows').innerHTML=sealed.length?sealed.map(b=>`<tr><td><input type="checkbox" data-pick="${b.num}" ${b.pick!==false?'checked':''} aria-label="${b.num} is in this container"></td><td class="hs">${b.hawb}</td><td class="hs">${b.num}</td><td>${esc(b.rcv)}</td><td>${esc(b.port)}</td><td style="text-align:end">${esc(b.wt)}${b.wc&&b.wc.flag?`<div class="note" style="color:#9a5b00;margin:0">list ≈${b.wc.expected} lb</div>`:''}</td><td><button class="lnk" data-bos="${b.num}">C.20</button></td></tr>`).join(''):'<tr><td colspan="7" class="note">No sealed barrels yet. Scan one and sign it off.</td></tr>';
+ const flagged=s.filter(b=>b.wc&&b.wc.flag).length;
+ $('mNote').textContent=(sealed.length?'Untick any sealed barrel that isn\u2019t in this container; it stays for the next one. ':'')+(wait?'Barrels still waiting for a check stay off. ':'')+(flagged?flagged+' barrel'+(flagged>1?'s weigh':' weighs')+' far more or less than its list: Customs will see the flag.':'');
+ $('send').disabled=!s.length;$('send').style.opacity=s.length?1:.5}
+$('mRows').addEventListener('change',e=>{const n=e.target.dataset.pick;if(!n)return;const b=B.find(x=>x.num===n);b.pick=e.target.checked;man()});
+$('send').onclick=()=>{if(!$('mbl').value.trim()){toast('Enter the master bill first');$('mbl').focus();return}const s=picked();const e=$('sent');e.style.display='block';
  e.innerHTML=`<b>Pre-alert ready for Customs</b><p class="note" style="margin:6px 0 0">${s.length} barrel${s.length>1?'s':''} on ${esc($('ves').value)}, voyage ${esc($('voy').value)}, container ${esc($('ctr').value)}. When a Customs officer scans any barrel's code at ${esc($('pod').value)}, its bill of sight opens already filled in. In the real version this goes to Customs; in this mock-up nothing is sent.</p>`;toast('Pre-alert ready')};
 
 function c20(b){const v=$('ves').value,vy=$('voy').value,ct=$('ctr').value,pol=$('pol').value,d=new Date($('sail').value+'T12:00');
  const lines=b.items.map(i=>`<tr><td style="width:90px">${esc(i.hs||'')}</td><td>${esc(i.q)} ${esc(i.u)} ${esc(i.n.toUpperCase())}${i.added?' <i>(added by shipper)</i>':''}</td></tr>`).join('');
  return `<div class="c20"><div class="hd"><b>SAINT VINCENT AND THE GRENADINES</b>FORM C.20 — CUSTOMS<div class="ttl">BILL OF SIGHT</div></div>
- <div class="r"><span>No. of Bill of Lading</span><span>${esc(b.hawb||'Issued when sealed')} &nbsp;(master: ${esc(vy)})</span></div>
+ <div class="r"><span>No. of Bill of Lading</span><span>${esc(b.hawb||'Issued when sealed')} &nbsp;(master: ${esc($('mbl').value.trim().toUpperCase()||vy)})</span></div>
  <div class="r"><span>Port of Importation</span><span>${esc(b.port.toUpperCase())}</span></div>
  <div class="r"><span>Importer's Name</span><span>${esc(b.rcv.toUpperCase())}</span></div>
  <table style="width:100%;border-collapse:collapse"><tr><th>Name of Ship</th><th>Master's Name</th><th>Date of Report</th><th>Port whence arrived</th></tr>
@@ -209,17 +221,17 @@ function c20(b){const v=$('ves').value,vy=$('voy').value,ct=$('ctr').value,pol=$
  <tr><td>${esc(b.marks.toUpperCase())}<br><br>${esc(b.num)}<br>Seal ${esc(b.seal||'—')}<br>Container ${esc(ct)}</td><td>1 ${esc(b.type.toUpperCase())} SAID TO CONTAIN:<table style="width:100%;border-collapse:collapse;margin:6px 0 0">${lines}</table><div style="margin-top:6px">Gross weight ${esc(b.wt||'—')} lb</div></td></tr></table>
  <p style="margin:8px 0">I, ______________________ the Importer, or ______________________ Agent of the Importer, have not received sufficient Invoice, Bill of Lading or other information to make a perfect entry of the goods described above.</p>
  <div class="sig"><div>Dated ____ day of __________ 20__</div><div>Importer or Agent</div><div>Witness</div><div>Declared before me, for Comptroller of Customs and Excise</div></div>
- <div class="ft">Contents listed by the sender and checked at loading by ${esc($('by').value||'the shipper')}, Swift Pac. Green Lane barrel ${esc(b.num)}.</div></div>`}
+ <div class="ft">Contents listed by the sender and checked at loading by ${esc($('by').value||'the shipper')}, Brooklyn Barrels. Green Lane barrel ${esc(b.num)}.</div></div>`}
 let bos;bos=function(list,title){$('ovT').textContent=title;$('ovBody').innerHTML=list.map(c20).join('');$('ov').classList.add('on');$('ovX').focus()}
 $('ovX').onclick=()=>$('ov').classList.remove('on');
 $('ov').onclick=e=>{if(e.target.id==='ov')$('ov').classList.remove('on')};
 addEventListener('keydown',e=>{if(e.key==='Escape')$('ov').classList.remove('on')});
 $('oneBos').onclick=()=>bos([cur],'Bill of sight · '+cur.num);
 $('mRows').onclick=e=>{const n=e.target.dataset.bos;if(n)bos([B.find(b=>b.num===n)],'Bill of sight · '+n)};
-$('allBos').onclick=()=>{const s=B.filter(b=>b.state==='Sealed');if(!s.length){toast('Seal a barrel first');return}bos(s,s.length+' bills of sight · '+$('voy').value)};
+$('allBos').onclick=()=>{const s=picked();if(!s.length){toast('Seal a barrel first');return}bos(s,s.length+' bills of sight · '+$('voy').value)};
 
 const X=v=>esc(String(v??'')).replace(/'/g,'&apos;');
-function manXml(){const s=B.filter(b=>b.state==='Sealed');const t='\t';
+function manXml(){const s=picked();const t='\t';
  const bol=(b,i)=>{const desc=('PERSONAL EFFECTS: '+b.items.map(it=>it.q+' '+it.n).join(', ')).toUpperCase().slice(0,140),kg=Math.round((parseFloat(b.wt)||0)*0.4536);
  return `${t}<Bol_segment>
 ${t}${t}<Bol_id>
@@ -235,8 +247,8 @@ ${t}${t}${t}${t}<Shipping_Agent_name>SWIFT PAC</Shipping_Agent_name>
 ${t}${t}${t}</Shipping_Agent>
 ${t}${t}</Transport_information>
 ${t}${t}<Load_unload_place>
-${t}${t}${t}<Place_of_loading_code>USNYC</Place_of_loading_code>
-${t}${t}${t}<Place_of_unloading_code>VCKTN</Place_of_unloading_code>
+${t}${t}${t}<Place_of_loading_code>${X($('pol').value.toUpperCase())}</Place_of_loading_code>
+${t}${t}${t}<Place_of_unloading_code>${X(PORTS[b.port]||$('pod').value.toUpperCase())}</Place_of_unloading_code>
 ${t}${t}</Load_unload_place>
 ${t}${t}<Traders_segment>
 ${t}${t}${t}<Exporter>
@@ -311,11 +323,11 @@ ${t}<Master_bol>
 ${t}${t}<Customs_office_code>VCKTN</Customs_office_code>
 ${t}${t}<Voyage_number>${X($('voy').value)}</Voyage_number>
 ${t}${t}<Date_of_departure>${X($('sail').value)}</Date_of_departure>
-${t}${t}<Reference_number>${X('SWP-'+$('voy').value)}</Reference_number>
+${t}${t}<Reference_number>${X($('mbl').value.trim().toUpperCase())}</Reference_number>
 ${t}</Master_bol>
 ${s.map(bol).join('\n')}
 </Awbolds>`}
-$('xmlBtn').onclick=()=>{const s=B.filter(b=>b.state==='Sealed');if(!s.length){toast('Seal a barrel first');return}
+$('xmlBtn').onclick=()=>{const s=picked();if(!s.length){toast('Seal a barrel and tick it in this container first');return}if(!$('mbl').value.trim()){toast('Enter the master bill from the shipping line first');$('mbl').focus();return}
  const x=manXml();$('ovT').textContent='Manifest XML · '+s.length+' barrel'+(s.length>1?'s':'');
  $('ovBody').innerHTML=`<div class="card" style="margin-bottom:10px"><p class="note" style="margin:0">Customs' own degroupage format (Awbolds), the same one Green Lane already reads. One line per barrel, with its waybill, consignee, weight in kg and a short contents line. The full list goes on the bill of sight, attached to each line.</p></div><pre class="xml" id="xmlTxt"></pre>`;
  $('xmlTxt').textContent=x;$('ovPdf').textContent='Copy XML';$('ov').classList.add('on')};

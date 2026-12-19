@@ -2132,7 +2132,7 @@ for (const [regime, id] of [['im4', 'bSetIm4'], ['im7', 'bSetIm7'], ['wh4', 'bSe
 function neCell(h) {
   const ne = h.ne || {}, [lbl, cls] = NE[h.status] || NE['ne-waiting'], t = x => x.at ? new Date(x.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return `<span class="msg ${cls}" style="display:inline-block;padding:2px 8px;margin:0;white-space:nowrap">${lbl}</span>`
-    + (h.pkg ? `<div class="muted" title="${esc2((h.pkg.items || []).length + ' lines on the sender\'s list' + (h.pkg.seal ? ', sealed ' + h.pkg.seal : ''))}">Registered ${esc2(h.pkg.number)}${h.pkg.exam ? ' · <b>flagged for exam</b>' : ''}</div>` : '')
+    + (h.pkg ? `<div class="muted" title="${esc2((h.pkg.items || []).length + ' lines on the sender\'s list' + (h.pkg.seal ? ', sealed ' + h.pkg.seal : ''))}">Registered ${esc2(h.pkg.number)}${h.pkg.exam ? ' · <b>flagged for exam</b>' : ''}</div>${h.pkg.weightCheck && h.pkg.weightCheck.flag ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Weighs ${h.pkg.weightCheck.measured} lb, its list about ${h.pkg.weightCheck.expected} lb: ${h.pkg.weightCheck.flag === 'heavier' ? 'much heavier' : 'much lighter'} than listed</div>` : ''}` : '')
     + (!h.pkg && h.pkgSuggest ? `<div class="muted">Maybe ${esc2(h.pkgSuggest.number)} (${esc2(h.pkgSuggest.receiver && h.pkgSuggest.receiver.name || '')}) <button class="btn sec sm" data-pkgok="${esc2(h.key)}" style="padding:1px 8px">Confirm</button> <button class="btn sec sm" data-pkgno="${esc2(h.key)}" style="padding:1px 8px">Not this</button></div>` : '')
     + (ne.paid ? `<div class="muted">Paid EC$${Number(ne.paid.amount || 0).toFixed(2)}${ne.paid.method ? ' ' + esc2(ne.paid.method) : ''}${ne.paid.receipt ? ' · #' + esc2(ne.paid.receipt) : ''} · ${t(ne.paid)}</div>` : '')
     + (ne.collected ? `<div class="muted">Collected${ne.collected.name ? ' by ' + esc2(ne.collected.name) : ''} · ${t(ne.collected)}</div>` : '')
@@ -2296,7 +2296,7 @@ if ($('#bNeAll')) $('#bNeAll').onclick = async () => {
 };
 if ($('#bBosPrint')) $('#bBosPrint').onclick = () => B && printBos(neChosen());
 // ---------- barrel register: match No entry waybills to registered packages, attach them, record the shed
-const pkgKeep = p => ({ id: p.id, number: p.number, kind: p.kind, receiver: p.receiver, items: p.items, weight: p.weight, seal: p.seal, exam: p.exam, status: p.status });
+const pkgKeep = p => ({ id: p.id, number: p.number, kind: p.kind, receiver: p.receiver, items: p.items, weight: p.weight, weightCheck: p.weightCheck || null, seal: p.seal, exam: p.exam, status: p.status });
 const shedNow = () => String(($('#bShed') || {}).value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 async function pkgAttachTo(h, p) {
   const shed = shedNow();

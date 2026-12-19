@@ -160,6 +160,12 @@ create table if not exists public.gl_package_event (
 );
 create index if not exists gl_package_event_pkg on public.gl_package_event (package_id, at);
 
+-- added: the weight check (barrel weight against its contents list), and a sailing's master bill and customs office
+alter table public.gl_package add column if not exists weight_check jsonb;
+alter table public.gl_sailing add column if not exists master_bol text not null default '';
+alter table public.gl_sailing add column if not exists office text not null default 'VCKTN';
+alter table public.gl_sailing add column if not exists updated timestamptz not null default now();
+
 alter table public.gl_package enable row level security;
 alter table public.gl_package_item enable row level security;
 alter table public.gl_sailing enable row level security;

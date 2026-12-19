@@ -124,6 +124,54 @@ const sender = (over = {}) => ({ sender: { name: 'John Smith', phone: '+1 718 55
   ok('customs kept out of entries', (await call('list', null, {}, CUS)).status === 403);
   ok('agency still has its entries', (await call('list', null, {}, AG)).status === 200);
 
+  // ---- weight check: a list of clothes that weighs like a set of rims gets flagged; an honest barrel doesn't
+  const wc1 = P.weightCheck('barrel', [{ item: 'T-shirts', qty: 20, unit: 'each' }, { item: 'Jeans', qty: 6, unit: 'each' }], 140);
+  ok('heavy barrel of clothes flagged', wc1.flag === 'heavier' && wc1.expected < 50, JSON.stringify(wc1));
+  const wc2 = P.weightCheck('barrel', [{ item: 'Rice', qty: 20, unit: 'lb' }, { item: 'Canned tuna', qty: 24, unit: 'can' }, { item: 'T-shirts', qty: 10 }], 70);
+  ok('honest barrel not flagged', wc2.flag === null, JSON.stringify(wc2));
+  const wc3 = P.weightCheck('barrel', [{ item: 'Rice', qty: 100, unit: 'lb' }, { item: 'Flour', qty: 50, unit: 'lb' }], 40);
+  ok('much lighter than its list flagged', wc3.flag === 'lighter', JSON.stringify(wc3));
+  ok('no weight, no check', P.weightCheck('barrel', [], null) === null);
+  const heavy = await call('pkgRegister', sender({ receiver: { name: 'Rim Hider', phone: '784 555 0199', port: 'Kingstown Port' }, items: [{ item: 'T-shirts', qty: 20 }, { item: 'Jeans', qty: 6 }] }));
+  const hg = await call('pkgGet', null, { ref: heavy.number }, SHIP);
+  const hs = await call('pkgSeal', { ref: heavy.number, lines: hg.package.items.map(i => ({ n: i.n, seen: true })), weight: 140, seal: 'S-2', finish: true }, {}, SHIP);
+  ok('weight check saved at sealing', hs.package.weightCheck && hs.package.weightCheck.flag === 'heavier', JSON.stringify(hs.package.weightCheck));
+  const cw = await call('pkgGet', null, { ref: heavy.number }, CUS);
+  ok('customs sees the weight flag', cw.package.weightCheck && cw.package.weightCheck.flag === 'heavier');
+
+  // ---- sailings: master bill, picked barrels, degroupage to Customs' schema
+  const third = await call('pkgRegister', sender({ receiver: { name: 'Ann Baptiste', phone: '784 555 0102', address: 'Union Island', port: 'Union Island' } }));
+  const tg = await call('pkgGet', null, { ref: third.number }, SHIP);
+  await call('pkgSeal', { ref: third.number, lines: tg.package.items.map(i => ({ n: i.n, seen: true })), weight: 60, seal: 'S-3', finish: true }, {}, SHIP);
+  const unsealed = await call('pkgRegister', sender()); await call('pkgGet', null, { ref: unsealed.number }, SHIP);
+  const base = { masterBol: 'MAEU123456789', vessel: 'Caribbean Trader', voyage: 'CT-2651', container: 'MSKU 1234567', sails: '2026-12-20', loadPort: 'USNYC', dischPort: 'VCKTN' };
+  const sNo = await call('pkgSailingSave', { ...base, masterBol: '', packages: [heavy.number] }, {}, SHIP);
+  ok('sailing needs the master bill', sNo.status === 400 && /master bill/.test(sNo.error), sNo.error);
+  const sBad = await call('pkgSailingSave', { ...base, packages: [heavy.number, unsealed.number] }, {}, SHIP);
+  ok('only sealed barrels can be loaded', sBad.status === 400 && /isn't sealed yet/.test(sBad.error), sBad.error);
+  const s2 = await call('pkgSailingSave', { ...base, packages: [heavy.number, third.number] }, {}, SHIP2);
+  ok('another shipper cannot load them', s2.status === 400 && /wasn't checked by you/.test(s2.error), s2.error);
+  const sv = await call('pkgSailingSave', { ...base, packages: [heavy.number, third.number] }, {}, SHIP);
+  ok('sailing saved with the picked barrels', sv.status === 200 && sv.packages.length === 2 && sv.packages.every(p => p.status === 'loaded' && /^GL[2-9A-Z]{6}$/.test(p.waybill)), JSON.stringify(sv).slice(0, 300));
+  ok('first barrel (already on a waybill) not picked here', !sv.packages.some(p => p.number === r1.number));
+  const xr = await call('pkgSailingXml', null, { id: sv.id }, SHIP);
+  ok('degroupage built', xr.status === 200 && xr.count === 2 && /^Degroupage_CT-2651\.xml$/.test(xr.file), JSON.stringify(xr).slice(0, 300));
+  fs.writeFileSync('/tmp/pkg-degroupage.xml', xr.xml || '');
+  const lint = require('child_process').spawnSync('xmllint', ['--noout', '--schema', path.join(__dirname, 'fixtures/Awbolds-SVG.xsd'), '/tmp/pkg-degroupage.xml'], { encoding: 'utf8' });
+  ok('degroupage passes Customs\' Awbolds schema', lint.status === 0, lint.stderr);
+  const MX = require('../public/greenlane/manifest-xml.js'), parsed = MX.parse(xr.xml || '');
+  ok('Green Lane reads it back as a degroupage', parsed.kind === 'degroupage' && parsed.houses.length === 2, JSON.stringify(parsed).slice(0, 300));
+  const segs = String(xr.xml || '').split('<Bol_segment>').slice(1), seg = segs.find(x => /Ann Baptiste/i.test(x)) || '';
+  ok('each barrel goes to its own port', /<Place_of_unloading_code>VCUNI</.test(seg) && /<Place_of_loading_code>USNYC</.test(seg), seg.slice(0, 600));
+  ok('master bill in the file', /<Reference_number>MAEU123456789<\/Reference_number>/.test(xr.xml) && /<Package_type_code>BA<\/Package_type_code>/.test(xr.xml) && /<Gross_mass>63\.5<\/Gross_mass>/.test(xr.xml), (xr.xml || '').slice(0, 600));
+  // take one barrel off: it goes back to sealed, free for another container
+  const sv2 = await call('pkgSailingSave', { ...base, id: sv.id, packages: [third.number] }, {}, SHIP);
+  const back = await call('pkgGet', null, { ref: heavy.number }, SHIP);
+  ok('a barrel taken off goes back to sealed', sv2.packages.length === 1 && back.package.status === 'sealed' && !back.package.waybill, JSON.stringify(back.package).slice(0, 200));
+  ok('sailing list', (await call('pkgSailings', null, {}, SHIP)).sailings.length === 1 && (await call('pkgSailings', null, {}, SHIP2)).sailings.length === 0);
+  ok('another shipper cannot read the sailing', (await call('pkgSailing', null, { id: sv.id }, SHIP2)).status === 403);
+  ok('customs can read the sailing', (await call('pkgSailingXml', null, { id: sv.id }, CUS)).status === 200);
+
   // ---- the public API keys can't reach the tables
   const rls = await pg.query(`select relname from pg_class where relname like 'gl_package%' or relname = 'gl_sailing'`);
   const sec = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('gl_package','gl_package_item','gl_sailing','gl_package_event')`);

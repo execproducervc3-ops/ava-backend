@@ -255,6 +255,8 @@ async function handle(event) {
       const b = event.body ? JSON.parse(event.body || '{}') : {};
       const r = action === 'pkgGet' ? await P.get(sql, who, q.ref || b.ref) : action === 'pkgSeal' ? await P.seal(sql, who, b)
         : action === 'pkgList' ? await P.list(sql, who, q) : action === 'pkgFlag' ? await P.flag(sql, who, b)
+        : action === 'pkgSailingSave' ? await P.sailingSave(sql, who, b) : action === 'pkgSailing' ? await P.sailingGet(sql, who, q.id)
+        : action === 'pkgSailingXml' ? await P.sailingXml(sql, who, q.id) : action === 'pkgSailings' ? await P.sailingList(sql, who)
         : action === 'pkgMatch' ? await P.match(sql, who, b.houses) : action === 'pkgAttach' ? await P.attach(sql, who, b)
         : action === 'pkgPhoto' ? await (async () => { const g = await P.get(sql, who, q.ref); if (!g.ok) return g; return { status: 200, ok: true, photo: (await st.get('pkgphoto/' + g.package.id)) || null }; })()
         : { status: 404, error: 'Unknown action' };
