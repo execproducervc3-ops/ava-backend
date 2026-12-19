@@ -46,5 +46,8 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   calls = []; await W.handler(ev({ ...p, From: 'whatsapp:+17845550177', Body: 'again' })); ok(!calls.some(c => /content\.twilio/.test(c.u)), 'template remembered');
   trial = false; calls = []; await W.handler(ev({ ...p, From: 'whatsapp:+17845550166', Body: 'hi' }));
   ok(calls.length === 1 && Object.fromEntries(new URLSearchParams(calls[0].o.body)).Body, 'full account: plain text, no template');
+  // a refusal that isn't the trial's (e.g. a real sender rejecting API text) falls back to the TwiML reply
+  trial = false; global.fetch = async (u, o) => ({ ok: false, status: 400, json: async () => ({ code: 63007, message: 'x' }), text: async () => '' });
+  r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550155', Body: 'hi' })); ok(/Roti/.test(msgOf(r) || ''), 'API refused: answer comes back in TwiML');
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

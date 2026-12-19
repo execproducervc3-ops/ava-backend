@@ -112,7 +112,13 @@ exports.handler = async (event) => {
   // with the account SID set, replies go through Twilio's API (template fallback for the trial); otherwise in the TwiML reply
   const answer = async body => {
     if (!body) return twiml('');
-    if (process.env.TWILIO_ACCOUNT_SID) { await send(to, from, body.slice(0, 1600), store); return twiml(''); }
+    // try the API first (template fallback for trial numbers); if Twilio refuses it, hand the answer back
+    // in the reply itself, which a registered WhatsApp sender delivers as a normal message
+    if (process.env.TWILIO_ACCOUNT_SID) {
+      const ok = await send(to, from, body.slice(0, 1600), store).catch(e => { console.error('WhatsApp: send threw', e && e.message); return false; });
+      if (ok) { console.log('WhatsApp: reply sent by API'); return twiml(''); }
+      console.log('WhatsApp: API send refused, replying in TwiML instead');
+    }
     return twiml(body);
   };
   const text = String(params.Body || '').trim();
