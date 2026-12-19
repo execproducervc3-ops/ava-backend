@@ -187,6 +187,24 @@
   </div>
 
   <div class="panel">
+    <h2>Featured food</h2>
+    <div class="empty-note" style="margin-bottom:10px;">The labelled &#11088; Featured place AVA shows first when someone on WhatsApp says they are hungry. It only shows while that place is open now, and needs a menu and opening hours (the owner sends /menu hours).</div>
+    <div class="empty-note" id="ffMsg" style="display:none; margin-bottom:8px;"></div>
+    <label>Search restaurants by name</label>
+    <input type="text" id="ffQ" placeholder="Start typing a name" autocomplete="off">
+    <div id="ffResults"></div>
+    <div id="ffChosen" class="empty-note" style="text-align:left; padding:6px 0;"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div style="flex:1; min-width:140px;"><label>From (optional)</label><input type="date" id="ffFrom"></div>
+      <div style="flex:1; min-width:140px;"><label>Until (optional)</label><input type="date" id="ffTo"></div>
+    </div>
+    <label>Note for yourself (optional)</label>
+    <input type="text" id="ffNote" maxlength="200" placeholder="e.g. paid for the week of 21 Dec">
+    <div style="margin:10px 0;"><button type="button" id="ffAdd">Add featured spot</button></div>
+    <div id="ffList"></div>
+  </div>
+
+  <div class="panel">
     <h2>Product interest</h2>
     <div class="empty-note" style="margin-bottom:10px;">Total searches and distinct visitors per product, anonymous — no way to trace back to who searched.</div>
     <div id="interestList"></div>
@@ -689,6 +707,7 @@ async function tryLogin(password, showErrors){
   loadPhotoTracker();
   loadEmptyBusinesses();
   loadSignups();
+  loadFeatured();
   return true;
 }
 
@@ -3319,7 +3338,7 @@ function atoOpen(card, changeId, srcUrl){
 }
 
 // ---- Admin tabs: one tab per existing panel. Panels are only shown or hidden, never changed. ----
-const ADMIN_TAB_FIRST = ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Pending review','Agent drafts','Place photos','Source watch'];
+const ADMIN_TAB_FIRST = ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Featured food','Pending review','Agent drafts','Place photos','Source watch'];
 let adminTabsReady = false;
 function initAdminTabs(){
   const root = document.getElementById('adminPanel');
@@ -3413,6 +3432,67 @@ document.addEventListener('click', async (e) => {
     await loadSignups();
   } catch(err){ msg.style.display = 'block'; msg.textContent = err.message; }
   btn.disabled = false;
+});
+
+// ---- Featured food (WhatsApp "I'm hungry" paid slot) ----
+const FEATURED_API = '/.netlify/functions/admin-featured';
+let ffChosen = null, ffTimer = null;
+function ffSay(t, ok){ const m = document.getElementById('ffMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }
+async function ffApi(action, method, body, qs){
+  const res = await fetch(FEATURED_API + '?action=' + action + (qs || ''), { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+async function loadFeatured(){
+  const el = document.getElementById('ffList'); if(!el) return;
+  try{
+    const r = await ffApi('list', 'GET');
+    const slots = r.slots || [];
+    const running = x => x.active && (!x.starts_on || x.starts_on <= r.today) && (!x.ends_on || x.ends_on >= r.today);
+    setTabCount('Featured food', slots.filter(running).length);
+    if(!slots.length){ el.innerHTML = '<div class="empty-note">No featured spots yet.</div>'; return; }
+    el.innerHTML = slots.map(x => `<div style="border-top:1px solid var(--line); padding:12px 0;">
+      <div><b>${escapeHtml(x.name)}</b>${x.island ? ' <span style="color:var(--soft); font-size:12px;">(' + escapeHtml(x.island) + ')</span>' : ''}</div>
+      <div style="margin:4px 0; font-size:13px;">${running(x) ? 'Running' : (x.active ? 'Outside its dates' : 'Switched off')} &middot; ${x.has_menu ? 'has a menu' : '<b>no menu on AVA</b>'} &middot; ${x.has_hours ? 'hours on file' : '<b>no opening hours, so it will not show</b>'}</div>
+      <div style="color:var(--soft); font-size:12px;">${escapeHtml(x.starts_on || 'any time')} to ${escapeHtml(x.ends_on || 'no end date')}${x.note ? ' &middot; ' + escapeHtml(x.note) : ''}</div>
+      <div style="color:var(--soft); font-size:12px;">Shown today ${x.shown_today}, picked ${x.picked_today} &middot; last 30 days: shown ${x.shown30}, picked ${x.picked30}</div>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button type="button" class="btn-secondary ffact" data-a="toggle" data-id="${escapeHtml(x.id)}" data-on="${x.active ? '0' : '1'}" style="padding:6px 12px;">${x.active ? 'Switch off' : 'Switch on'}</button>
+        <button type="button" class="btn-secondary ffact" data-a="delete" data-id="${escapeHtml(x.id)}" style="padding:6px 12px;">Delete</button>
+      </div></div>`).join('');
+  } catch(e){ el.innerHTML = '<div class="empty-note">' + escapeHtml(e.message) + '</div>'; }
+}
+document.addEventListener('input', (e) => {
+  if(e.target.id !== 'ffQ') return;
+  clearTimeout(ffTimer);
+  const v = e.target.value.trim(), box = document.getElementById('ffResults');
+  if(v.length < 2){ box.innerHTML = ''; return; }
+  ffTimer = setTimeout(async () => {
+    try{
+      const r = await ffApi('search', 'GET', null, '&q=' + encodeURIComponent(v));
+      window.ffFound = r.results || [];
+      box.innerHTML = window.ffFound.map((l, i) => `<div class="ffpick" data-i="${i}" style="border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin:6px 0; cursor:pointer;">${escapeHtml(l.name)} <span style="color:var(--soft); font-size:12px;">${escapeHtml(l.island || '')} ${escapeHtml(l.address || '')}${l.has_menu ? '' : ' &middot; no menu yet'}${l.has_hours ? '' : ' &middot; no hours yet'}</span></div>`).join('') || '<div class="empty-note">No match.</div>';
+    } catch(err){ ffSay(err.message); }
+  }, 300);
+});
+document.addEventListener('click', async (e) => {
+  const pick = e.target.closest && e.target.closest('.ffpick');
+  if(pick){ ffChosen = (window.ffFound || [])[+pick.dataset.i]; document.getElementById('ffChosen').textContent = ffChosen ? 'Chosen: ' + ffChosen.name : ''; document.getElementById('ffResults').innerHTML = ''; return; }
+  if(e.target.id === 'ffAdd'){
+    if(!ffChosen){ ffSay('Search for a restaurant and tap it first.'); return; }
+    try{
+      await ffApi('add', 'POST', { listing_id: ffChosen.id, starts_on: document.getElementById('ffFrom').value || null, ends_on: document.getElementById('ffTo').value || null, note: document.getElementById('ffNote').value });
+      ffSay('Added.', true); ffChosen = null;
+      ['ffChosen'].forEach(i => document.getElementById(i).textContent = '');
+      ['ffQ', 'ffNote', 'ffFrom', 'ffTo'].forEach(i => document.getElementById(i).value = '');
+      loadFeatured();
+    } catch(err){ ffSay(err.message); }
+    return;
+  }
+  const b = e.target.closest && e.target.closest('.ffact'); if(!b) return;
+  if(b.dataset.a === 'delete' && !confirm('Delete this featured spot and its counts?')) return;
+  try{ await ffApi(b.dataset.a, 'POST', { id: b.dataset.id, active: b.dataset.on === '1' }); loadFeatured(); } catch(err){ ffSay(err.message); }
 });
 </script>
 </body>
