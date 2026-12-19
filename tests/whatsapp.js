@@ -1,8 +1,8 @@
 // whatsapp-background: signature, formatting, the full round trip with AVA and Twilio stubbed.
 const path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '../netlify/functions/');
-const mem = {};
-require.cache[require.resolve('@netlify/blobs', { paths: [root] })] = { exports: { getStore: () => ({ get: async k => mem[k] ? JSON.parse(mem[k]) : null, setJSON: async (k, v) => { mem[k] = JSON.stringify(v); } }) } };
+const mem = {}; let blobsDown = false;
+require.cache[require.resolve('@netlify/blobs', { paths: [root] })] = { exports: { connectLambda: () => {}, getStore: () => (blobsDown ? (() => { throw new Error('MissingBlobsEnvironmentError'); })() : { get: async k => mem[k] ? JSON.parse(mem[k]) : null, setJSON: async (k, v) => { mem[k] = JSON.stringify(v); } }) } };
 let asked = [];
 require.cache[require.resolve(root + 'ava-chat.js')] = { exports: { handler: async ev => { const b = JSON.parse(ev.body); asked.push(b); return { statusCode: 200, body: JSON.stringify({ text: '**Roti** at [Joe\'s](https://askvincy.com/b/1)\n### Prices\n- one', retailResults: [{ product: 'roti', results: [{ item_name: 'Chicken roti', price: 15, retailer: "Joe's" }] }] }) }; } } };
 const sent = []; global.fetch = async (u, o) => { sent.push({ u, body: Object.fromEntries(new URLSearchParams(o.body)) }); return { ok: true, text: async () => '' }; };
@@ -27,5 +27,6 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 60; mem[k] = JSON.stringify(c);
   await W.handler(ev({ ...p, Body: 'again' })); ok(/limit for today/.test(sent.at(-1).body.Body) && asked.length === 2, 'daily cap');
   const long = W._test.forWhatsApp('word '.repeat(600)); ok(long.length <= 1500 && /askvincy\.com$/.test(long), 'long answers trimmed');
+  blobsDown = true; const n = sent.length; await W.handler(ev({ ...p, From: 'whatsapp:+17845550199', Body: 'hi' })); ok(sent.length === n + 1 && !/Sorry/.test(sent.at(-1).body.Body), 'still answers when storage is down');
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

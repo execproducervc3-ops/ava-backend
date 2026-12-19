@@ -11,7 +11,7 @@
 // Privacy: phone numbers are never stored. The short chat memory (last few turns, forgotten after
 // a day of silence) is kept under a salted hash of the number, in Netlify Blobs.
 const crypto = require('crypto');
-const { getStore } = require('@netlify/blobs');
+const { getStore, connectLambda } = require('@netlify/blobs');
 
 const HISTORY_TURNS = 10;            // messages kept per person (user + AVA)
 const FORGET_AFTER_MS = 24 * 3600e3; // a day of silence starts a fresh chat
@@ -88,14 +88,18 @@ exports.handler = async (event) => {
   }
   if (!text) return { statusCode: 200, body: '' };
 
-  const store = getStore({ name: 'ava-whatsapp', consistency: 'strong' });
+  // Lambda-style functions must hand Netlify's blob credentials over from the event first.
+  // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
+  try { connectLambda(event); } catch (e) {}
+  let store = null; try { store = getStore({ name: 'ava-whatsapp', consistency: 'strong' }); } catch (e) { console.error('WhatsApp: no blob storage', e && e.message); }
+  const save = async c => { if (store) try { await store.setJSON('chat/' + who, c); } catch (e) { console.error('WhatsApp: could not save chat', e && e.message); } };
   const now = Date.now(), day = new Date().toISOString().slice(0, 10);
-  let chat = null; try { chat = await store.get('chat/' + who, { type: 'json' }); } catch {}
+  let chat = null; if (store) try { chat = await store.get('chat/' + who, { type: 'json' }); } catch {}
   if (!chat || now - (chat.at || 0) > FORGET_AFTER_MS) chat = { msgs: [] };
   if (chat.day !== day) { chat.day = day; chat.count = 0; }
   if (chat.count >= DAILY_CAP) {
     if (chat.count === DAILY_CAP) await sendWhatsApp(to, from, "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜");
-    chat.count++; chat.at = now; await store.setJSON('chat/' + who, chat);
+    chat.count++; chat.at = now; await save(chat);
     return { statusCode: 200, body: '' };
   }
   chat.count = (chat.count || 0) + 1;
@@ -118,7 +122,7 @@ exports.handler = async (event) => {
   chat.msgs.push({ role: 'assistant', content: reply.slice(0, 2000) });
   chat.msgs = chat.msgs.slice(-HISTORY_TURNS);
   chat.at = now;
-  try { await store.setJSON('chat/' + who, chat); } catch (e) { console.error('WhatsApp: could not save chat', e && e.message); }
+  await save(chat);
   return { statusCode: 200, body: '' };
 };
 
