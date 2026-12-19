@@ -147,7 +147,7 @@ exports.handler = async (event) => {
   let reply = '';
   try {
     const ava = require('./ava-chat.js');
-    const ask = ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24) }) });
+    const ask = ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24), channel: 'whatsapp' }) });
     const r = await Promise.race([ask, new Promise(res => setTimeout(() => res(null), THINK_MS))]);
     if (!r) { console.warn('WhatsApp: AVA took too long'); chat.msgs.pop(); await save({ ...chat, at: now }); return answer("That one's taking me a while. Send it again in a moment and I'll have it. 🦜"); }
     const out = JSON.parse(r.body || '{}');

@@ -418,15 +418,25 @@ function lastUserText(msgs){
   return (typeof c === 'string' ? c : Array.isArray(c) ? c.filter(b => b && b.type === 'text').map(b => b.text).join(' ') : '').replace(/\s+/g, ' ').trim();
 }
 
+// Set per request (one request at a time per function instance): where the answer will be shown.
+let REQ_CHANNEL = 'web';
+const WHATSAPP_STYLE = "You are replying inside WhatsApp, on a phone. Keep it short: usually 1 to 3 short sentences, " +
+  "never more than about 500 characters. Give the direct answer first (the place, price, time or yes/no), then stop. " +
+  "List at most 3 options, one per line, each just name and price or the key detail. No headings, no long intros, no " +
+  "closing summaries, and don't repeat the question back. If there's more worth knowing, end with one short offer such as " +
+  "\"Want more options?\" instead of including it.";
+
 async function callClaude(messages, opts){
   opts = opts || {};
   const controller = new AbortController();
   const timer = opts.timeoutMs ? setTimeout(() => controller.abort(), opts.timeoutMs) : null;
   const body = {
     model: CHAT_MODEL,
-    max_tokens: 1000,
+    max_tokens: REQ_CHANNEL === 'whatsapp' ? 450 : 1000,
     system: [
       { type: 'text', text: buildSystemPrompt(), cache_control: { type: 'ephemeral', ttl: CACHE_TTL } },
+      // after the cached block, so the cache is shared with the website
+      ...(REQ_CHANNEL === 'whatsapp' ? [{ type: 'text', text: WHATSAPP_STYLE }] : []),
     ],
     messages,
     tools: TOOLS,
@@ -522,6 +532,7 @@ exports.handler = async (event) => {
   try{ body = JSON.parse(event.body || '{}'); } catch(e){
     return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'Invalid JSON' }) };
   }
+  REQ_CHANNEL = body.channel === 'whatsapp' ? 'whatsapp' : 'web';
 
   // A real "Send enquiry" button click, not a conversational message —
   // deliberately bypasses Claude and the whole tool-calling loop entirely.

@@ -28,6 +28,7 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   ok(r.statusCode === 200 && /text\/xml/.test(r.headers['Content-Type']) && b, 'answer comes back as TwiML');
   ok(/\*Roti\*/.test(b) && !/\*\*/.test(b) && /Joe's: https/.test(b) && /&amp; &lt;more&gt;/.test(b) && !/###/.test(b) && /Chicken roti · EC\$15 · Joe's/.test(b), 'WhatsApp formatting, escaped for XML, price lines');
   ok(!JSON.stringify(mem).includes('7845550100'), 'phone number never stored');
+  ok(asked[0].channel === 'whatsapp', 'tells AVA it is a WhatsApp chat (short answers)');
   await W.handler(ev({ ...p, Body: 'and in Bequia?' })); ok(asked[1].messages.length === 3 && asked[1].messages[2].content === 'and in Bequia?', 'remembers the conversation');
   r = await W.handler(ev({ ...p, Body: '', NumMedia: '1', MediaContentType0: 'audio/ogg' })); ok(/typed messages/.test(msgOf(r)) && asked.length === 2, 'voice note gets a typed-only reply');
   const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 60; mem[k] = JSON.stringify(c);
