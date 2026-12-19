@@ -5,6 +5,101 @@ Brought over from another chat (19 Dec 2026), to carry on inside the Green Lane 
 ## The idea in one line
 The sender lists the barrel's contents before it ships. The shipper checks and seals it. Customs gets an item-by-item list and a ready-made bill of sight (C.20) before the ship lands. It's a **feature of Green Lane**, not a separate brand, and it's **free** for senders and shippers.
 
+## Why: the reasoning behind each decision
+**The problem it solves.** Today a barrel shows up in SVG described only as "personal effects" or "food and clothing", on one line of the shipping line's manifest. Customs learns what's inside only by opening it, or from a Word bill of sight the agency types, prints, gets signed and scans into ASYCUDA. That means slow clearance at Christmas, a lot of manual typing, and no way to plan exams before the ship docks. The sender is the one person who knows exactly what's inside, so the list should start with them, at the moment they pack it.
+
+**Why it's free, and a feature of Green Lane.**
+- Families and shippers won't pay for something new, and every barrel that isn't registered weakens the whole idea.
+- Free removes the reason to say no.
+- The value shows up at Customs and at the agencies, which is where Green Lane already earns.
+- Keeping it inside Green Lane, not a new brand, means one product, one login system, and the trust Green Lane already has with brokers and Customs.
+
+**Why it's built this way to get ASYCUDA integration.**
+- Customs won't give an outside system a link into ASYCUDA just because someone asks.
+- So the plan is to make the files land cleanly in their own formats (Awbolds XML that passes their schema, and C.20 PDFs for the Attach tab), and save officers real hours first.
+- Once they see that, an official link (ASYHUB or an API) becomes the obvious next step for *them*.
+- The data is already in ASYCUDA's layout, so switching the link on later is just plumbing.
+- Rohan's view: this is the lever that gets Green Lane integrated.
+
+**Why the sender page has no login or email.**
+- Senders are often older and doing this once a year, so any sign-up loses them.
+- The page can only *create* a package, so there's nothing to protect behind a login.
+- One barrel photo, not a photo of every item: per-item photos were judged too much work.
+
+**Why one step per screen, with the bill of sight only at the end.**
+- The first version put everything on one page with a live C.20 beside it. Rohan felt it was too much for a customer to take in.
+- Five short screens with Back and Next are easier on a phone.
+- The C.20 is still shown once, as a final check, so the sender sees what Customs will see.
+
+**Why proprietary QR codes, six per barrel, on clear tape.**
+- The code holds only a Green Lane reference, not a link or any personal data, so a stranger scanning it learns nothing. Only signed-in Green Lane scanners can open it.
+- Six copies, because barrels get stacked and turned, so a code is always visible.
+- Clear tape protects them in transit.
+- The family at home doesn't need to scan, because they already have the list.
+
+**Why the shipper checks every line ("no scan, no seal").**
+- A list written by the sender alone isn't trustworthy enough for Customs.
+- The shipper scanning the barrel, ticking each line and sealing it is what turns a family's list into something an officer can rely on.
+- Making the scan part of sealing means it can't be skipped.
+- Items the shipper adds are marked separately, so Customs can see where the list and the barrel didn't agree.
+
+**Why shippers sign up as a company with staff logins.**
+- If something goes missing or is wrong, you need to know which person checked the barrel, not just which company.
+- This mirrors how forwarders already work in Green Lane.
+
+**Why Customs uploads the master manifest.**
+- Customs already gets the shipping line's manifest before the ship arrives, but it only says something like "1 barrel, personal effects".
+- Uploading it into Green Lane lets each manifest line be matched to the registered package. Then the itemised list and the bill of sight are attached automatically, ahead of time, without anyone typing.
+- That's what lets officers do the pre-work: plan exams, and have bills of sight ready before the ship docks.
+
+**Why the matching works in that order.**
+- The waybill is the most reliable match.
+- Next is the GL code in the marks, because shippers often write it on.
+- Name alone can be wrong (two people with the same name), so name-only matches are flagged for an officer to confirm rather than trusted.
+
+**Why three Customs tabs: Arrivals, Scan, Outbox.**
+- They follow the real order of work: before the ship lands, on the floor, then into ASYCUDA.
+
+**Why there's an Outbox.**
+- Officers walk the warehouse with a tablet, but the tablet may not be the computer signed in to ASYCUDA.
+- The Outbox lets the tablet export and the ASYCUDA computer download, with a clear status (ready, downloaded, loaded) and a record of who did what.
+
+**Why the officer types nothing.**
+- Their identity comes from their login. It stamps every scan, flag and export, and can fill the "declared before me" part of the C.20.
+- A digital sign-off is expected to be fine, as Customs is moving to paperless.
+
+**Why the files are named the way they are.**
+- ASYCUDA ignores file names; they're only for the officer.
+- The waybill plus the receiver's name makes the right file obvious at a glance.
+- The XML is "Degroupage", not "master manifest", because Customs already has the master. This file is the split that gives each barrel its own line, so it has a line for its bill of sight to sit on.
+
+**Why bills of sight are PDFs and the manifest is XML.**
+- ASYCUDA loads manifests as XML, but attachments go on the Attach tab as scans, usually PDF.
+- Delroy's sample was a Word .doc only because that's how it gets typed before printing.
+- Green Lane makes the PDF directly: no printing, no scanning.
+
+**Why exam findings stay in Green Lane for now.**
+- The manifest schema has no place for them. They live in ASYCUDA's inspection side, which officers fill in themselves.
+- Until Customs shares that schema, Green Lane keeps its own record.
+
+**Why it's "packages", not "barrels".**
+- Barrels are the common case, but boxes and bags go the same way.
+- A type field keeps it one system.
+
+**Why the barrel agency adds the shed, through the existing No-entry batches.**
+- The bill of sight is drafted when the sender registers, but the ship, the waybill and the shed aren't known yet.
+- Barrels never go to bonds. They sit at the port's cargo sheds, and the agency doing the degroupage knows which one.
+- Green Lane's No-entry batches already do degroupage and bulk bills of sight for agencies. So the agency side is an extension of that flow, not a new page.
+- Shed codes are partly known; the rest come from Delroy or Tae, or get learned from manifests.
+
+**Why the rollout starts with one shipper.**
+- The technology isn't the risk; people are. Shippers in New York need to actually scan every barrel during the Christmas rush.
+- Customs will only make it mandatory once they've seen it working, so one shipper doing it well is the proof.
+
+**Why it was handed over to this chat.**
+- The idea was worked out in a separate chat (it started from a broker conversation and grew).
+- The real build belongs in the Green Lane chat, which knows the codebase, the existing batch, degroupage and C.20 flows, and the history with Delroy, Tae and Customs.
+
 ## The three mock-ups (open them with the artifact tools)
 
 | Page | Who uses it | Link | Slug |
