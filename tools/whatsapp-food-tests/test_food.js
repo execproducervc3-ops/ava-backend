@@ -130,3 +130,12 @@ const run = async (text, chat, slots = [], now = NOW) => f.handle({ text, chat: 
   assert(r.reply.length < 1200);
   console.log('ALL FOOD TESTS PASSED');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
+
+// Natural phrasings count as a hungry ask; shopping and other questions do not.
+(() => {
+  const yes = ["i'm in kingstown, i feel like having a burger", 'i feel like having a burger', 'burger in kingstown', 'I want a burger', 'craving pizza', 'any good roti spots?', 'where can i get a burger'];
+  const no = ['how much is fish at the market', 'ferry fare to bequia', 'what is the price of chicken', 'where can i buy rice', 'hello', 'weather in kingstown'];
+  yes.forEach(t => assert.strictEqual(f.isHungry(t), true, t));
+  no.forEach(t => assert.strictEqual(f.isHungry(t), false, t));
+  console.log('ALL FOOD TESTS PASSED (phrasings)');
+})();

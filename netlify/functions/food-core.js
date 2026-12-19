@@ -142,7 +142,17 @@ function parseHours(text) {
 // ---------------------------------------------------------------- intent ---
 
 const HUNGRY = /\b(hungry|starving|famished|peckish)\b|\bsomething to eat\b|\bwhere (?:can|should|do) (?:i|we) (?:eat|get (?:some )?(?:food|lunch|dinner|breakfast|a bite))\b|\bwhere to eat\b|\bfood near\b|\bi (?:want|need|feel like) (?:some )?(?:food|a bite|to eat)\b|\bwhat(?:'s| is)? (?:good )?to eat\b|\bwhere(?:'s| is) (?:good )?(?:to )?eat\b/i;
-const isHungry = t => HUNGRY.test(String(t || ''));
+const WISH = /\b(?:i(?:'m| am)? (?:feel(?:ing)? like|want|wanna|need|craving|would like|(?:'d|d) like|in the mood for|looking for)|feel(?:ing)? like|craving|in the mood for|any good|best|good (?:place|spot|spots|places) (?:for|to get)|where (?:can|do|should) (?:i|we) (?:get|find|buy)|got any|know (?:a|any) (?:good )?)\b/i;
+const NOT_FOOD_ASK = /\b(?:buy|price|prices|cost|how much|market|grocery|groceries|supermarket|recipe|fresh|wholesale|ferry|bus|taxi|flight)\b/i;
+const isHungry = t => {
+  t = String(t || '');
+  if (HUNGRY.test(t)) return true;
+  if (NOT_FOOD_ASK.test(t)) return false;
+  const a = parseAsk(t);
+  if (!a.craving) return false;
+  if (WISH.test(t)) return true;
+  return !!a.place && t.length <= 60 && !t.includes('?');   // e.g. "burger in Kingstown"
+};
 
 const PLACES = ['kingstown', 'villa', 'calliaqua', 'arnos vale', 'layou', 'barrouallie', 'georgetown', 'chateaubelair', 'bequia', 'port elizabeth', 'canouan', 'mustique', 'union island', 'mayreau', 'questelles', 'sandy bay', 'cane garden', 'stubbs', 'diamond', 'rabacca', 'campden park', 'new montrose', 'indian bay', 'cumberland', 'biabou', 'mesopotamia', 'buccament', 'belair', 'ottley hall', 'murray heights', 'mckies hill'];
 const CRAVINGS = ['chicken', 'fried chicken', 'roti', 'fish', 'seafood', 'lobster', 'pizza', 'burger', 'burgers', 'pasta', 'bake', 'bakes', 'bake and shark', 'shark', 'rice', 'curry', 'vegetarian', 'vegan', 'salad', 'sandwich', 'sandwiches', 'soup', 'breakfast', 'lunch', 'dinner', 'dessert', 'cake', 'ice cream', 'coffee', 'pastry', 'pastries', 'wings', 'steak', 'pork', 'goat', 'conch', 'callaloo', 'breadfruit', 'fries', 'sushi', 'chinese', 'noodles', 'fast food', 'doubles', 'wrap', 'wraps', 'bread', 'juice'];
