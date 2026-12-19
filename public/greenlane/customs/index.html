@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Green Lane · Customs</title>
+<style>
+:root{color-scheme:light;--g:#0b6b4c;--g2:#0f8a62;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--bg:#f5f8f6;--red:#b42318;--redl:#fdecea;--amb:#a15c00;--ambl:#fff4e0;--card:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,system-ui,"Segoe UI",Inter,Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.2;letter-spacing:-.3px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+input,select{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid #7be3b0;outline-offset:2px}
+label{display:block;font-size:14px;font-weight:600;margin:0 0 5px}
+.btn{min-height:44px;padding:10px 16px;border-radius:10px;border:0;background:var(--g);color:#fff;font-weight:650;cursor:pointer;transition:transform .07s,filter .12s}
+.btn:hover{filter:brightness(1.07)}.btn:active{transform:scale(.97)}
+.btn.sec{background:#fff;color:var(--g);border:1px solid var(--g)}.btn.sec:hover{background:var(--gl)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.bar{background:var(--g);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.bar b{font-size:18px}.dot{width:12px;height:12px;border-radius:50%;background:#7be3b0;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+.pill{font-size:12px;font-weight:700;background:rgba(255,255,255,.16);border-radius:999px;padding:3px 9px}
+.who{margin-left:auto;font-size:13px;opacity:.9}
+nav{display:flex;gap:6px;width:100%}
+nav button{flex:1;background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:8px;padding:7px 10px;font-weight:600;cursor:pointer;font-size:14px}
+nav button.on{background:#fff;color:var(--g)}
+@media(min-width:760px){nav{width:auto;margin-left:12px}.who{order:5}}
+main{max-width:880px;margin:0 auto;padding:18px 16px 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{font-size:17px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.note{font-size:13px;color:var(--mut)}
+.view{display:none}.view.on{display:block}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:620px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+.f{margin-bottom:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:var(--ambl);color:var(--amb)}
+.chip.ok{background:var(--gl);color:var(--g)}.chip.bad{background:var(--redl);color:var(--red)}
+.mock{background:var(--ambl);color:var(--amb);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:14px}
+/* scanner */
+.cam{position:relative;aspect-ratio:4/3;max-height:340px;width:100%;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#2c3a34,#0d1512);display:grid;place-items:center}
+.cam .frame{width:56%;aspect-ratio:1;border-radius:16px;position:relative}
+.cam .frame::before,.cam .frame::after{content:"";position:absolute;inset:0;border:3px solid #7be3b0;border-radius:16px;clip-path:polygon(0 0,28% 0,28% 6%,6% 6%,6% 28%,0 28%,0 72%,6% 72%,6% 94%,28% 94%,28% 100%,72% 100%,72% 94%,94% 94%,94% 72%,100% 72%,100% 28%,94% 28%,94% 6%,72% 6%,72% 0,100% 0,100% 100%,0 100%)}
+.cam .line{position:absolute;left:8%;right:8%;height:2px;background:#7be3b0;box-shadow:0 0 12px #7be3b0;animation:sc 2.2s ease-in-out infinite}
+@keyframes sc{0%,100%{top:10%}50%{top:88%}}
+.cam p{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:#cfe9dc;font-size:13px;margin:0}
+.or{display:flex;gap:8px;margin-top:12px}.or input{flex:1;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+.samples{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+/* barrel */
+.head{display:grid;grid-template-columns:110px minmax(0,1fr);gap:14px;align-items:center}
+.num{font-family:ui-monospace,Menlo,monospace;font-size:24px;font-weight:700;color:var(--g)}
+.kv{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 10px;font-size:14px;margin-top:10px}
+.kv span:nth-child(odd){color:var(--mut)}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--mut);text-align:start;padding:6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.hs{font-family:ui-monospace,Menlo,monospace;font-size:13px;color:var(--mut)}
+.tick{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;margin:0;cursor:pointer}
+.tick input{width:22px;min-height:22px;accent-color:var(--g)}
+tr.added td:first-child::after{content:" · added by shipper";color:var(--amb);font-size:12px;font-weight:600}
+.rowact{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+@media(max-width:620px){.head{grid-template-columns:minmax(0,1fr)}.head svg{width:72px;height:72px}#mRows td,#v-manifest th{padding:6px 3px;font-size:13px}}
+td.hs{white-space:nowrap}
+.list .it{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .it:last-child{border:0}
+.list .it .num{font-size:16px}
+.list .it .meta{flex:1;font-size:13px;color:var(--mut)}
+.sum{display:flex;gap:18px;flex-wrap:wrap;font-weight:700;margin:6px 0 12px}
+.sum span{font-weight:400;color:var(--mut);display:block;font-size:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.sent{background:var(--gl);border:1px solid #b9dcc9;border-radius:12px;padding:14px;margin-top:12px;display:none}
+
+.ov{position:fixed;inset:0;background:rgba(10,20,16,.55);display:none;z-index:20;overflow:auto;padding:20px 12px}
+.ov.on{display:block}
+.ovin{max-width:760px;margin:0 auto}
+.ovbar{display:flex;gap:8px;align-items:center;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:12px;position:sticky;top:0}
+.ovbar b{flex:1}
+.c20{background:#fff;color:#111;border-radius:4px;padding:22px;font:13.5px/1.4 "Times New Roman",Times,serif;margin-bottom:14px}
+.c20 .hd{text-align:center}.c20 .hd b{display:block;font-size:15px}.c20 .ttl{font-size:21px;letter-spacing:3px;margin:4px 0 12px}
+.c20 .r{display:flex;gap:8px;border-bottom:1px dotted #888;padding:4px 0}.c20 .r span:first-child{width:150px;flex:none;color:#555}
+.c20 table{margin:10px 0}.c20 td,.c20 th{border:1px solid #777;padding:4px 6px;font:inherit;color:#111;vertical-align:top}.c20 th{font-size:12px;color:#555;background:#f3f5f4}
+.c20 .sig{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px;font-size:12px;color:#444}.c20 .sig div{border-top:1px solid #777;padding-top:4px}
+.c20 .ft{font-size:11px;color:#555;margin-top:10px}
+pre.xml{background:#0f1a16;color:#cfe9dc;border-radius:12px;padding:14px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin:0}
+.lnk{background:none;border:0;color:var(--g);font-weight:600;text-decoration:underline;cursor:pointer;padding:0;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;background:#fafcfb}
+.drop.over{border-color:var(--g);background:var(--gl)}
+.drop input{display:none}
+.sumg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+.sumg div{background:var(--bg);border-radius:10px;padding:10px;font-size:22px;font-weight:700}
+.sumg span{display:block;font-size:12px;font-weight:600;color:var(--mut)}
+@media(max-width:620px){.sumg{grid-template-columns:repeat(2,minmax(0,1fr))}.mt th:nth-child(4),.mt td:nth-child(4){display:none}}
+.mt td{font-size:14px}.mt .ref{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;white-space:nowrap}
+.att{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.why{font-size:11.5px;color:var(--mut)}
+.ex{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer}.ex input{width:20px;min-height:20px;accent-color:var(--red)}
+tr.exam td{background:#fff7f6}
+.tabs2{display:flex;gap:6px;margin-bottom:12px}.tabs2 button{flex:1}
+.ctl{background:#fff;border-radius:4px;padding:20px;color:#111;margin-bottom:14px}
+.ctl h3{font-size:16px;margin-bottom:4px}.ctl td,.ctl th{font-size:13px}
+.hdr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 12px;font-size:14px;margin-bottom:10px}
+.hdr span{display:block;font-size:12px;color:var(--mut)}
+@media(max-width:620px){.hdr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.exb{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.exb .top{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.exb .top b{flex:1;font-size:15px}
+.files{margin:10px 0;border-top:1px solid var(--line)}
+.files div{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.files .fn{flex:1;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;word-break:break-all}
+.files .ty{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px;background:var(--gl);color:var(--g)}
+.files .ty.x{background:#e8eefc;color:#1d4ed8}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.signin{max-width:420px;margin:30px auto}.out{background:none;border:0;color:#fff;text-decoration:underline;cursor:pointer;font-size:13px;margin-left:10px}nav.hide{display:none}
+video.camv{width:100%;max-height:340px;border-radius:14px;background:#0d1512;display:none}
+.pk{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}.pk h3{margin:0 0 6px;font-family:ui-monospace,Menlo,monospace}
+.flag{background:#fff4dc;color:#8a5300;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;margin:6px 0}
+@media print{body *{visibility:hidden}#ov,#ov *{visibility:visible}#ov{position:absolute;inset:0;background:#fff;padding:0}.ovbar{display:none!important}.c20{page-break-after:always}@page{size:legal;margin:12mm}}
+</style>
+<script src="/greenlane/open-entry.js"></script><script src="/greenlane/manifest-xml.js"></script>
+</head><body>
+<div class="bar"><div class="dot"></div><b>Green Lane</b><span class="pill">Customs</span>
+<nav id="nav" class="hide"><button data-v="arr" class="on">Arrivals</button><button data-v="scan">Scan</button></nav>
+<span class="who"><span id="who"></span><button class="out" id="out" style="display:none">Sign out</button></span></div>
+<main>
+<section class="view on" id="v-signin">
+  <div class="card signin">
+    <h2 id="siT">Sign in</h2>
+    <p class="note" style="margin:-4px 0 10px">For Customs officers using Green Lane's barrel register. Your supervisor gives you your login.</p>
+    <div id="siForm"><div class="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username"></div><div class="f"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div></div>
+    <div id="npForm" style="display:none"><div class="f"><label for="np1">New password</label><input id="np1" type="password" autocomplete="new-password"></div><div class="f"><label for="np2">Type it again</label><input id="np2" type="password" autocomplete="new-password"></div></div>
+    <p id="siErr" role="alert" style="color:var(--red);font-weight:600;min-height:1.4em;margin:0 0 8px"></p>
+    <button class="btn" id="siGo" style="width:100%">Sign in</button>
+  </div>
+</section>
+
+<section class="view" id="v-arr">
+  <div class="card">
+    <h2>Upload the manifest</h2>
+    <p class="note" style="margin:-4px 0 12px">The ASYCUDA manifest XML from the shipping line or agent, full cargo or degroupage. Green Lane matches each line to a registered barrel and attaches its contents list and bill of sight.</p>
+    <label class="drop" id="drop" for="file"><input type="file" id="file" accept=".xml,text/xml"><b>Choose the manifest XML</b><br><span class="note">or drop it here</span></label>
+    <p id="aErr" role="alert" style="color:var(--red);font-weight:600;min-height:1.4em;margin:8px 0 0"></p>
+  </div>
+  <div id="res" style="display:none">
+    <div class="card">
+      <h2>Manifest</h2>
+      <div id="hdr" style="font-size:14px;margin-bottom:10px"></div>
+      <div class="sumg" id="sumg"></div>
+      <table class="mt"><thead><tr><th>Line</th><th>B/L</th><th>Consignee</th><th>Marks</th><th>Green Lane</th><th>Examine</th></tr></thead><tbody id="rows"></tbody></table>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><button class="btn sec" id="allAtt" style="flex:1">Bills of sight for matched lines</button></div>
+      <p class="note" style="margin:8px 0 0">Tick Examine to flag a barrel before it lands. A match by name only waits for you to confirm it. Lines with no Green Lane list go through the usual way.</p>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-scan">
+  <div class="card">
+    <h2>Check a barrel at the port</h2>
+    <video class="camv" id="cam" playsinline muted></video>
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sec" id="camGo">Scan a code with the camera</button><span class="note" id="camNote" style="align-self:center"></span></div>
+    <div class="or"><input id="typed" placeholder="Or type the number, GL-…" aria-label="Barrel number" autocomplete="off"><button class="btn" id="find">Open</button></div>
+    <p id="sErr" role="alert" style="color:var(--red);font-weight:600;min-height:1.4em;margin:8px 0 0"></p>
+    <div id="one"></div>
+  </div>
+</section>
+</main>
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-label="Bill of sight"><div class="ovin">
+<div class="ovbar"><b id="ovT"></b><button class="btn sm" id="ovPdf">Print</button><button class="btn sec sm" id="ovX">Close</button></div>
+<div id="ovBody"></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const API='/.netlify/functions/greenlane';
+let SESS=null,WHO=null,MAN=null,HOUSES=[],MATCH={};
+try{SESS=localStorage.getItem('gl-customs-session')}catch(e){}
+async function api(action,body,q=''){
+  let r;try{r=await fetch(`${API}?action=${action}${q}`,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(SESS?{'x-gl-session':SESS}:{})},body:body?JSON.stringify(body):undefined})}
+  catch(e){throw new Error('No connection. Check the internet and try again.')}
+  const j=await r.json().catch(()=>({error:'Something went wrong ('+r.status+')'}));
+  if(r.status===401&&action!=='signin'){signOut(j.error||'Please sign in again.');throw new Error(j.error||'Please sign in again.')}
+  if(!r.ok)throw Object.assign(new Error(j.error||'Something went wrong ('+r.status+')'),{data:j});
+  return j}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2600)}
+function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v!=='scan')camStop();scrollTo({top:0,behavior:'smooth'})}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+
+// ---------- sign in
+let mustChange=false,tmpPw='';
+function signedIn(w){WHO=w;$('who').textContent=(w.orgName||'')+(w.name?' · '+w.name:'');$('out').style.display='';$('nav').classList.remove('hide');go('arr')}
+function signOut(msg){SESS=null;WHO=null;try{localStorage.removeItem('gl-customs-session')}catch(e){}$('nav').classList.add('hide');$('out').style.display='none';$('who').textContent='';mustChange=false;$('siForm').style.display='';$('npForm').style.display='none';$('siT').textContent='Sign in';$('siGo').textContent='Sign in';$('siErr').textContent=msg||'';go('signin')}
+$('out').onclick=async()=>{try{await api('signout',{})}catch(e){}signOut()};
+$('siGo').onclick=async()=>{$('siErr').textContent='';
+  try{
+    if(mustChange){const a=$('np1').value,b=$('np2').value;if(a.length<8){$('siErr').textContent='Choose a password of at least 8 characters.';return}if(a!==b){$('siErr').textContent='The two passwords don\u2019t match.';return}
+      await api('password',{old:tmpPw,new:a});const r=await api('signin',{email:$('em').value.trim(),password:a});SESS=r.token;try{localStorage.setItem('gl-customs-session',SESS)}catch(e){}tmpPw='';mustChange=false;return start()}
+    const r=await api('signin',{email:$('em').value.trim(),password:$('pw').value});SESS=r.token;try{localStorage.setItem('gl-customs-session',SESS)}catch(e){}
+    if(r.user&&r.user.mustChange){mustChange=true;tmpPw=$('pw').value;$('siForm').style.display='none';$('npForm').style.display='';$('siT').textContent='Choose your password';$('siGo').textContent='Save and continue';return}
+    start()}catch(e){$('siErr').textContent=e.message}};
+['em','pw','np1','np2'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('siGo').click()}));
+async function start(){if(!SESS)return signOut();try{const r=await api('login');if(r.who.plan!=='customs'&&r.who.role!=='owner'){signOut('This login isn\u2019t a Customs account.');return}signedIn(r.who)}catch(e){if(SESS)signOut(e.message)}}
+
+// ---------- arrivals: the manifest, matched to registered barrels
+const drop=$('drop');['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,()=>drop.classList.remove('over')));
+drop.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)readFile(f)});
+$('file').onchange=e=>{const f=e.target.files[0];if(f)readFile(f);e.target.value=''};
+async function readFile(f){$('aErr').textContent='';const text=await f.text();const m=ManifestXml.parse(text);
+  if(m.error){$('aErr').textContent=m.error;return}
+  MAN=m;HOUSES=m.houses.map((h,i)=>({...h,key:String(i+1)}));MATCH={};$('res').style.display='block';draw();
+  try{const r=await api('pkgMatch',{houses:HOUSES.map(h=>({key:h.key,bol_reference:h.bol_reference,consignee:h.consignee,marks:h.marks}))});MATCH=r.matches||{};draw();toast(Object.keys(MATCH).length+' of '+HOUSES.length+' lines have a Green Lane list')}
+  catch(e){$('aErr').textContent=e.message}}
+function draw(){const h=MAN.header||{},n=HOUSES.length,m=Object.values(MATCH),sure=m.filter(x=>!x.confirm).length,ask=m.filter(x=>x.confirm).length,ex=m.filter(x=>x.package.exam).length;
+  $('hdr').innerHTML=`<b>${esc(h.carrier||'')}</b> ${esc(h.voyage_or_flight||'')} · ${esc(h.office||'')} · ${esc(h.date||'')}${h.master_ref?' · master '+esc(h.master_ref):''} · ${MAN.kind==='full'?'full cargo':'degroupage'}`;
+  $('sumg').innerHTML=`<div>${n}<span>lines</span></div><div>${sure}<span>with a list</span></div><div>${ask}<span>to confirm</span></div><div>${ex}<span>to examine</span></div>`;
+  $('rows').innerHTML=HOUSES.map(x=>{const mt=MATCH[x.key],p=mt&&mt.package,w=p&&p.weightCheck&&p.weightCheck.flag;
+    return `<tr><td>${esc(x.line_number||x.key)}</td><td class="hs">${esc(x.bol_reference)}</td><td>${esc(x.consignee||'')}</td><td>${esc(x.marks||'')}</td>
+    <td>${p?`<button class="lnk" data-open="${esc(x.key)}">${esc(p.number)}</button> · ${p.items.length} lines${mt.confirm?` <span class="chip">name only</span> <button class="btn sec sm" data-ok="${esc(x.key)}">Confirm</button> <button class="btn sec sm" data-no="${esc(x.key)}">Not this</button>`:''}${w?`<div class="flag">Weighs ${p.weightCheck.measured} lb, list about ${p.weightCheck.expected} lb</div>`:''}`:'<span class="note">Usual process</span>'}</td>
+    <td>${p&&!mt.confirm?`<input type="checkbox" data-ex="${esc(x.key)}" ${p.exam?'checked':''} style="width:22px;height:22px" aria-label="Examine ${esc(p.number)}">`:''}</td></tr>`}).join('')}
+$('rows').addEventListener('click',async e=>{const d=e.target.dataset;
+  if(d.open){const mt=MATCH[d.open];bos([mt.package],HOUSES.find(h=>h.key===d.open),'Bill of sight · '+mt.package.number);return}
+  if(d.ok){const mt=MATCH[d.ok],h=HOUSES.find(x=>x.key===d.ok);try{await api('pkgAttach',{ref:mt.package.id,waybill:h.bol_reference});mt.confirm=false;mt.by='confirmed';draw();toast('Match confirmed')}catch(er){$('aErr').textContent=er.message}return}
+  if(d.no){delete MATCH[d.no];draw()}});
+$('rows').addEventListener('change',async e=>{const k=e.target.dataset.ex;if(!k)return;const p=MATCH[k].package;
+  try{await api('pkgFlag',{ref:p.id,exam:e.target.checked});p.exam=e.target.checked;draw();toast(p.exam?p.number+' flagged for examination':'Flag removed')}catch(er){e.target.checked=!e.target.checked;$('aErr').textContent=er.message}});
+$('allAtt').onclick=()=>{const ks=Object.keys(MATCH).filter(k=>!MATCH[k].confirm);if(!ks.length){toast('No confirmed Green Lane lines yet');return}
+  $('ovT').textContent=ks.length+' bills of sight';$('ovBody').innerHTML=ks.map(k=>c20(MATCH[k].package,HOUSES.find(h=>h.key===k))).join('');$('ov').classList.add('on')};
+
+// ---------- at the port: scan or type a barrel's code
+let stream=null,scanning=false;
+function camStop(){scanning=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('cam').style.display='none'}
+$('camGo').onclick=async()=>{$('sErr').textContent='';
+  if(!('BarcodeDetector' in window)){$('camNote').textContent='This browser can\u2019t read codes with the camera. Type the number instead, or use Chrome on an Android tablet.';return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){$('camNote').textContent='The camera isn\u2019t available. Allow it, or type the number.';return}
+  const v=$('cam');v.srcObject=stream;v.style.display='block';await v.play();scanning=true;$('camNote').textContent='Point at any Green Lane code on the barrel';
+  const det=new BarcodeDetector({formats:['qr_code']});
+  (async function loop(){if(!scanning)return;try{const c=await det.detect(v);const hit=c.find(x=>/^GLB1\*/.test(x.rawValue));if(hit){camStop();$('camNote').textContent='';return lookup(hit.rawValue)}}catch(e){}requestAnimationFrame(loop)})()};
+$('find').onclick=()=>{const v=$('typed').value.trim();if(v)lookup(v)};
+$('typed').addEventListener('keydown',e=>{if(e.key==='Enter')$('find').click()});
+async function lookup(ref){$('sErr').textContent='';$('one').innerHTML='';
+  try{const r=await api('pkgGet',null,'&ref='+encodeURIComponent(ref));const p=r.package;window.ONE=p;
+    $('one').innerHTML=`<div class="pk"><h3>${esc(p.number)}</h3><div>${esc(p.receiver.name)} · ${esc(p.receiver.port)}${p.waybill?' · waybill '+esc(p.waybill):''}${p.shed?' · shed '+esc(p.shed):''}</div>
+     <div class="note">${esc(p.kind)} · ${p.weight??'—'} lb · seal ${esc(p.seal||'—')} · checked by ${esc(p.checkedBy||'—')}</div>
+     ${p.exam?'<div class="flag">Flagged for examination</div>':''}${p.weightCheck&&p.weightCheck.flag?`<div class="flag">Weighs ${p.weightCheck.measured} lb, its list about ${p.weightCheck.expected} lb: ${p.weightCheck.flag==='heavier'?'much heavier':'much lighter'} than listed</div>`:''}
+     <table class="mt" style="margin-top:8px"><thead><tr><th>Item</th><th>Qty</th><th>Tariff</th></tr></thead><tbody>${p.items.map(i=>`<tr><td>${esc(i.item)}${i.addedBy==='shipper'?' <span class="chip">found by shipper</span>':''}</td><td>${esc(i.qty??'')} ${esc(i.unit)}</td><td class="hs">${esc(i.tariff||'—')}</td></tr>`).join('')}</tbody></table>
+     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn sec sm" id="oneBos">Bill of sight</button><button class="btn sec sm" id="oneEx">${p.exam?'Remove exam flag':'Flag for examination'}</button></div></div>`;
+    $('oneBos').onclick=()=>bos([p],null,'Bill of sight · '+p.number);
+    $('oneEx').onclick=async()=>{try{await api('pkgFlag',{ref:p.id,exam:!p.exam});lookup(p.id)}catch(e){$('sErr').textContent=e.message}};
+  }catch(e){$('sErr').textContent=e.message}}
+
+// ---------- the bill of sight (Form C.20) with the manifest's ship and dates where known
+function c20(p,h){const hd=(MAN&&MAN.header)||{};
+ const items=p.items.map(i=>`<tr><td style="width:90px">${esc(i.tariff||'')}</td><td>${esc(i.qty??1)} ${esc(i.unit)} ${esc(String(i.item).toUpperCase())}${i.addedBy==='shipper'?' <i>(found by shipper)</i>':''}</td></tr>`).join('');
+ return `<div class="c20"><div class="hd"><b>SAINT VINCENT AND THE GRENADINES</b>FORM C.20 — CUSTOMS<div class="ttl">BILL OF SIGHT</div></div>
+ <div class="r"><span>No. of Bill of Lading</span><span>${esc((h&&h.bol_reference)||p.waybill||'')}</span></div>
+ <div class="r"><span>Port of Importation</span><span>KINGSTOWN PORT</span></div>
+ <div class="r"><span>Importer's Name</span><span>${esc(p.receiver.name.toUpperCase())}</span></div>
+ <table style="width:100%;border-collapse:collapse"><tr><th>Name of Aircraft or Ship</th><th>Master's Name</th><th>Date of Report</th><th>Port or Place whence arrived</th></tr>
+ <tr><td>${esc(hd.carrier||hd.voyage_or_flight||'')}</td><td>&nbsp;</td><td>${esc(hd.date||'')}</td><td>${esc((h&&(h.departure||h.departure_code))||'')}</td></tr></table>
+ <table style="width:100%;border-collapse:collapse"><tr><th style="width:28%">Marks and Numbers</th><th>Number and Description of Packages, Quantity and Value</th></tr>
+ <tr><td>${esc(((h&&h.marks)||p.marks||'AS ADD').toUpperCase())}<br><br>${esc(p.number)}<br>Seal ${esc(p.seal||'—')}</td><td>1 ${esc(String(p.kind).toUpperCase())} SAID TO CONTAIN:<table style="width:100%;border-collapse:collapse;margin:6px 0 0">${items}</table><div style="margin-top:6px">Gross weight ${esc(p.weight??'—')} lb</div></td></tr></table>
+ <p style="margin:8px 0">I, ______________________ the Importer, or ______________________ Agent of the Importer, of the Goods above-mentioned, do hereby declare that I have not, and that to the best of my knowledge he has not received sufficient Invoice, Bill of Lading, or other advice from which the Quantity, Quality or Value of the Goods above-mentioned, can be ascertained.</p>
+ <div class="sig"><div>Dated ____ day of __________ 20__</div><div>Importer or Agent (1)</div><div>Witness</div><div>Declared before me${WHO?': '+esc(WHO.name||''):''}, for Comptroller of Customs and Excise</div></div>
+ <div class="ft">Contents listed by the sender and checked at loading by ${esc(p.checkedBy||'the shipper')}. Green Lane barrel ${esc(p.number)}.</div></div>`}
+function bos(list,h,title){$('ovT').textContent=title;$('ovBody').innerHTML=list.map(p=>c20(p,h)).join('');$('ov').classList.add('on');$('ovX').focus()}
+$('ovX').onclick=()=>$('ov').classList.remove('on');$('ov').onclick=e=>{if(e.target.id==='ov')$('ov').classList.remove('on')};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('ov').classList.remove('on')});$('ovPdf').onclick=()=>print();
+start();
+</script></body></html>
