@@ -96,6 +96,7 @@ const twiml = (body, mediaUrl) => ({ statusCode: 200, headers: { 'Content-Type':
   body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? `<Message><Body>${xml(body.slice(0, 1600))}</Body>${mediaUrl ? `<Media>${xml(mediaUrl)}</Media>` : ''}</Message>` : '') + '</Response>' });
 
 exports.handler = async (event) => {
+  const t0 = Date.now();                              // Twilio gives up after 15 s in total: the food flow and the chat share that budget
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: '' };
   const token = process.env.TWILIO_AUTH_TOKEN;
   if (!token) { console.error('WhatsApp: TWILIO_AUTH_TOKEN not set'); return { statusCode: 503, body: '' }; }
@@ -149,7 +150,7 @@ exports.handler = async (event) => {
   // Anything this cannot answer honestly falls straight through to the normal AVA chat below.
   try {
     const food = require('./food-core.js');
-    const fr = await Promise.race([food.handle({ text, chat, db: food.makeDb() }), new Promise(res => setTimeout(() => res(null), 8000))]);
+    const fr = await Promise.race([food.handle({ text, chat, db: food.makeDb() }), new Promise(res => setTimeout(() => res(null), 4500))]);
     if (fr && fr.reply) {
       chat.food = fr.food || null;
       chat.msgs.push({ role: 'assistant', content: fr.reply.slice(0, 2000) });
@@ -165,7 +166,7 @@ exports.handler = async (event) => {
   try {
     const ava = require('./ava-chat.js');
     const ask = ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24), channel: 'whatsapp' }) });
-    const r = await Promise.race([ask, new Promise(res => setTimeout(() => res(null), THINK_MS))]);
+    const r = await Promise.race([ask, new Promise(res => setTimeout(() => res(null), Math.max(3000, THINK_MS - (Date.now() - t0))))]);
     if (!r) { console.warn('WhatsApp: AVA took too long'); chat.msgs.pop(); await save({ ...chat, at: now }); return answer("That one's taking me a while. Send it again in a moment and I'll have it. 🦜"); }
     const out = JSON.parse(r.body || '{}');
     reply = out.text || out.error || '';
