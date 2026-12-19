@@ -4,6 +4,7 @@ const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
 const core = require('./agent-core');
 const newsFacts = require('./news-facts.js');
+const { tidy } = require('./brain-drafts.js');   // strips markdown and stray symbols from what goes into AVA's knowledge
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 const CORS = {
@@ -124,7 +125,7 @@ exports.handler = async (event) => {
         await resolveGap(draft.subject);
       } else if (draft.kind === 'finding' && payload.type === 'news_fact') {
         // a lasting fact from the news: becomes a dated entry in "News updates: <category>", which AVA searches
-        await newsFacts.publishNewsFact({ ...payload, subject: draft.subject }, { category: body.category, fact: body.fact, subject: body.subject, confirmed: !!body.confirmed });
+        await newsFacts.publishNewsFact({ ...payload, subject: draft.subject }, { category: body.category, fact: tidy(body.fact != null ? body.fact : payload.fact), subject: tidy(body.subject != null ? body.subject : draft.subject), confirmed: !!body.confirmed });
         published = 1;
       } else {
         // finding: acknowledge only; no data changes

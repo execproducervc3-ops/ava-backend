@@ -12,6 +12,28 @@ const json = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringi
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const DAILY_CAP = 100;
 
+// Her small model tends to paste markdown and lift sentences straight off the page.
+// tidy(): plain text only, one or two clean sentences. copied(): true when the "fact" is the page's own words.
+function tidy(t) {
+  return String(t || '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')            // [text](link) -> text
+    .replace(/https?:\/\/\S+/g, '')                       // bare links (the source is kept separately)
+    .replace(/^\s{0,3}(#{1,6}|[-*•]|\d+[.)])\s+/gm, '')     // headings, bullets, numbered lines
+    .replace(/(\*\*|__|\*|_|`|~~)(\S[^]*?\S|\S)\1/g, '$2') // **bold**, _italic_, `code`
+    .replace(/[*#`>|]+/g, ' ')                               // stray symbols left over
+    .replace(/^(fact|summary|answer|note)\s*:\s*/i, '')    // "Fact: ..." labels
+    .replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
+}
+const words = t => String(t || '').toLowerCase().replace(/[^a-z0-9$%.' ]+/g, ' ').split(/\s+/).filter(Boolean);
+function copied(fact, quote) {
+  const f = words(fact), q = ' ' + words(quote).join(' ') + ' ';
+  if (f.length < 8) return false;
+  let hit = 0, runs = 0;
+  for (let i = 0; i + 4 <= f.length; i++) { runs++; if (q.includes(' ' + f.slice(i, i + 4).join(' ') + ' ')) hit++; }
+  for (let i = 0; i + 10 <= f.length; i++) if (q.includes(' ' + f.slice(i, i + 10).join(' ') + ' ')) return true; // a 10-word stretch lifted whole
+  return runs > 0 && hit / runs > 0.6;                                                                            // or most of it is the page's phrasing
+}
+
 async function keyOk(key) {
   if (!key || key.length < 24) return false;
   const { data } = await supabase.from('agent_drafts').select('payload').eq('agent', 'local_ava').eq('subject', '__key__').maybeSingle();
@@ -21,6 +43,7 @@ async function keyOk(key) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+module.exports.tidy = tidy; module.exports.copied = copied;
 exports.handler = async (event) => {
   const key = (event.headers || {})['x-brain-key'] || (event.headers || {})['X-Brain-Key'];
   if (!(await keyOk(key))) return json(401, { error: 'Local AVA is not connected, or the key is wrong.' });
@@ -37,9 +60,10 @@ exports.handler = async (event) => {
   let room = Math.max(0, DAILY_CAP - (count || 0));
   const out = { added: 0, skipped: [] };
   for (const d of list) {
-    const fact = String(d.fact || '').trim().slice(0, 500), quote = String(d.quote || '').trim().slice(0, 600);
-    const subject = String(d.subject || '').trim().slice(0, 80), url = String(d.source_url || '');
+    const fact = tidy(d.fact).slice(0, 500), quote = String(d.quote || '').trim().slice(0, 600);
+    const subject = tidy(d.subject).slice(0, 80), url = String(d.source_url || '');
     const why = !CATEGORIES.includes(d.category) ? 'category' : fact.length < 20 ? 'fact too short' : quote.length < 30 ? 'no quote'
+      : copied(fact, quote) ? 'copied from the page: say it in your own words'
       : !/^https?:\/\//.test(url) ? 'no source' : !subject ? 'no label' : BLOCK.test(fact) ? 'sensitive topic (politics, crime, deaths)' : !room ? 'daily limit' : null;
     if (why) { out.skipped.push({ subject, why }); continue; }
     const payload = { type: 'news_fact', origin: 'local_ava', category: d.category, fact, subject, quote, sources: [url],
