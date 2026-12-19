@@ -1,12 +1,14 @@
-// AVA on WhatsApp, through Twilio (the WhatsApp Sandbox for testing, a real number later).
-// Twilio posts each incoming WhatsApp message here. Being a background function, Netlify answers Twilio
-// at once (202) and this keeps running, so AVA has time to think; her reply goes back through Twilio's API.
+// AVA on WhatsApp, through Twilio (the free "Try WhatsApp" trial for testing, a real number later).
+// Twilio posts each incoming WhatsApp message here and AVA's answer goes straight back in the reply
+// (TwiML). Twilio's trial refuses free-text messages sent separately through its API (error 21654,
+// "ContentSid Required"), but a direct reply to the person's message is allowed. Twilio waits 15 seconds,
+// so AVA gets 13; most answers take 3 to 6.
 //
-// Needs two Netlify environment variables, from the Twilio console (Account Info):
+// Needs two Netlify environment variables, from the Twilio console (Account settings › API keys and tokens):
 //   TWILIO_ACCOUNT_SID   (starts AC…)
-//   TWILIO_AUTH_TOKEN    (also used to check that each request really comes from Twilio)
-// Webhook to set in Twilio (Messaging › Try it out › WhatsApp sandbox settings, "When a message comes in", POST):
-//   https://askvincy.com/.netlify/functions/whatsapp-background
+//   TWILIO_AUTH_TOKEN    (used to check that each request really comes from Twilio)
+// Webhook to set in Twilio (Try WhatsApp › Receive a message › Custom, HTTP POST):
+//   https://askvincy.com/.netlify/functions/whatsapp
 //
 // Privacy: phone numbers are never stored. The short chat memory (last few turns, forgotten after
 // a day of silence) is kept under a salted hash of the number, in Netlify Blobs.
@@ -15,7 +17,8 @@ const { getStore, connectLambda } = require('@netlify/blobs');
 
 const HISTORY_TURNS = 10;            // messages kept per person (user + AVA)
 const FORGET_AFTER_MS = 24 * 3600e3; // a day of silence starts a fresh chat
-const DAILY_CAP = 60;                // messages per number per day, to keep costs in check
+const DAILY_CAP = 60;
+const THINK_MS = 13000;               // Twilio gives up after 15 seconds                // messages per number per day, to keep costs in check
 const MAX_LEN = 1500;                // WhatsApp via Twilio allows 1,600 characters per message
 
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -55,20 +58,14 @@ function extras(r) {
   return out.filter(Boolean).join('\n\n');
 }
 
-async function sendWhatsApp(from, to, body) {
-  const sid = process.env.TWILIO_ACCOUNT_SID, token = process.env.TWILIO_AUTH_TOKEN;
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
-    method: 'POST',
-    headers: { Authorization: 'Basic ' + Buffer.from(`${sid}:${token}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ From: from, To: to, Body: body }).toString(),
-  });
-  if (!res.ok) console.error('Twilio send failed', res.status, (await res.text()).slice(0, 300));
-}
+const xml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const twiml = body => ({ statusCode: 200, headers: { 'Content-Type': 'text/xml' },
+  body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? `<Message>${xml(body.slice(0, 1600))}</Message>` : '') + '</Response>' });
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: '' };
   const token = process.env.TWILIO_AUTH_TOKEN;
-  if (!token || !process.env.TWILIO_ACCOUNT_SID) { console.error('WhatsApp: Twilio keys not set'); return { statusCode: 503, body: '' }; }
+  if (!token) { console.error('WhatsApp: TWILIO_AUTH_TOKEN not set'); return { statusCode: 503, body: '' }; }
   const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : (event.body || '');
   const params = Object.fromEntries(new URLSearchParams(raw));
   const h = event.headers || {};
@@ -82,25 +79,22 @@ exports.handler = async (event) => {
   const text = String(params.Body || '').trim();
   const media = Number(params.NumMedia || 0);
 
-  if (!text && media) {
-    await sendWhatsApp(to, from, "I can only read typed messages for now. Type your question and I'll help. 🦜");
-    return { statusCode: 200, body: '' };
-  }
-  if (!text) return { statusCode: 200, body: '' };
+  if (!text && media) return twiml("I can only read typed messages for now. Type your question and I'll help. 🦜");
+  if (!text) return twiml('');
 
   // Lambda-style functions must hand Netlify's blob credentials over from the event first.
   // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
   try { connectLambda(event); } catch (e) {}
-  let store = null; try { store = getStore({ name: 'ava-whatsapp', consistency: 'strong' }); } catch (e) { console.error('WhatsApp: no blob storage', e && e.message); }
+  let store = null; try { store = getStore({ name: 'ava-whatsapp' }); } catch (e) { console.error('WhatsApp: no blob storage', e && e.message); }
   const save = async c => { if (store) try { await store.setJSON('chat/' + who, c); } catch (e) { console.error('WhatsApp: could not save chat', e && e.message); } };
   const now = Date.now(), day = new Date().toISOString().slice(0, 10);
   let chat = null; if (store) try { chat = await store.get('chat/' + who, { type: 'json' }); } catch {}
   if (!chat || now - (chat.at || 0) > FORGET_AFTER_MS) chat = { msgs: [] };
   if (chat.day !== day) { chat.day = day; chat.count = 0; }
   if (chat.count >= DAILY_CAP) {
-    if (chat.count === DAILY_CAP) await sendWhatsApp(to, from, "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜");
+    const first = chat.count === DAILY_CAP;
     chat.count++; chat.at = now; await save(chat);
-    return { statusCode: 200, body: '' };
+    return twiml(first ? "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜" : '');
   }
   chat.count = (chat.count || 0) + 1;
   chat.msgs.push({ role: 'user', content: text.slice(0, 2000) });
@@ -108,7 +102,9 @@ exports.handler = async (event) => {
   let reply = '';
   try {
     const ava = require('./ava-chat.js');
-    const r = await ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24) }) });
+    const ask = ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24) }) });
+    const r = await Promise.race([ask, new Promise(res => setTimeout(() => res(null), THINK_MS))]);
+    if (!r) { console.warn('WhatsApp: AVA took too long'); chat.msgs.pop(); await save({ ...chat, at: now }); return twiml("That one's taking me a while. Send it again in a moment and I'll have it. 🦜"); }
     const out = JSON.parse(r.body || '{}');
     reply = out.text || out.error || '';
     const more = extras(out);
@@ -117,13 +113,12 @@ exports.handler = async (event) => {
     console.error('WhatsApp: AVA failed', e && e.message);
   }
   if (!reply.trim()) reply = "Sorry, I couldn't answer that just now. Please try again in a moment. 🦜";
-  await sendWhatsApp(to, from, reply.slice(0, 1600));
 
   chat.msgs.push({ role: 'assistant', content: reply.slice(0, 2000) });
   chat.msgs = chat.msgs.slice(-HISTORY_TURNS);
   chat.at = now;
   await save(chat);
-  return { statusCode: 200, body: '' };
+  return twiml(reply);
 };
 
 exports._test = { validSignature, forWhatsApp, extras };

@@ -230,3 +230,7 @@
 # requests with a challenge; switch back on only once BE FORWARD allows our server or provides a feed.
 # [functions."landed-collect"]
 #   schedule = "*/20 * * * *"
+
+# AVA on WhatsApp: answers inside Twilio's 15-second wait
+[functions."whatsapp"]
+  timeout = 26
