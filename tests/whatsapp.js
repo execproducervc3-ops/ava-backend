@@ -5,7 +5,14 @@ const mem = {}; let blobsDown = false, slow = false;
 require.cache[require.resolve('@netlify/blobs', { paths: [root] })] = { exports: { connectLambda: () => {}, getStore: () => { if (blobsDown) throw new Error('MissingBlobsEnvironmentError'); return { get: async k => mem[k] ? JSON.parse(mem[k]) : null, setJSON: async (k, v) => { mem[k] = JSON.stringify(v); } }; } } };
 const asked = [];
 require.cache[require.resolve(root + 'ava-chat.js')] = { exports: { handler: async ev => { asked.push(JSON.parse(ev.body)); if (slow) await new Promise(r => setTimeout(r, 14000)); return { statusCode: 200, body: JSON.stringify({ text: "**Roti** at [Joe's](https://askvincy.com/b/1) & <more>\n### Prices\n- one", retailResults: [{ product: 'roti', results: [{ item_name: 'Chicken roti', price: 15, retailer: "Joe's" }] }] }) }; } } };
-global.fetch = async () => { throw new Error('no outbound calls expected'); };
+let calls = [], trial = true;
+global.fetch = async (u, o) => {
+  calls.push({ u, o });
+  if (/content\.twilio\.com/.test(u)) return { ok: true, json: async () => ({ sid: 'HXtext' }) };
+  const b = Object.fromEntries(new URLSearchParams(o.body));
+  if (trial && b.Body) return { ok: false, status: 400, json: async () => ({ code: 21654, message: 'ContentSid Required' }) };
+  return { ok: true, json: async () => ({}), text: async () => '' };
+};
 process.env.TWILIO_AUTH_TOKEN = 'secret-token';
 const W = require(root + 'whatsapp.js');
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log('FAIL', m)); };
@@ -30,5 +37,14 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   blobsDown = true; r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550199', Body: 'hi' })); ok(/Roti/.test(msgOf(r) || ''), 'still answers when storage is down');
   blobsDown = false; slow = true; const t0 = Date.now(); r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550188', Body: 'slow one' }));
   ok(/taking me a while/.test(msgOf(r)) && Date.now() - t0 < 14000, 'slow answer gets a holding reply inside Twilio\'s wait');
+  // with the account SID set: plain text first, then the one-line template the trial accepts
+  process.env.TWILIO_ACCOUNT_SID = 'ACtest'; calls = []; slow = false;
+  r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550177', Body: 'roti?' }));
+  const msgs = calls.filter(c => /Messages\.json/.test(c.u)).map(c => Object.fromEntries(new URLSearchParams(c.o.body)));
+  ok(msgOf(r) === null && msgs.length === 2 && msgs[0].Body && msgs[1].ContentSid === 'HXtext' && /Roti/.test(JSON.parse(msgs[1].ContentVariables)['1']) && msgs[1].To === 'whatsapp:+17845550177' && msgs[1].From === p.To, 'trial: falls back to the text template');
+  ok(calls.filter(c => /content\.twilio/.test(c.u)).length === 1, 'template made once');
+  calls = []; await W.handler(ev({ ...p, From: 'whatsapp:+17845550177', Body: 'again' })); ok(!calls.some(c => /content\.twilio/.test(c.u)), 'template remembered');
+  trial = false; calls = []; await W.handler(ev({ ...p, From: 'whatsapp:+17845550166', Body: 'hi' }));
+  ok(calls.length === 1 && Object.fromEntries(new URLSearchParams(calls[0].o.body)).Body, 'full account: plain text, no template');
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

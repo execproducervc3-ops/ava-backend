@@ -59,6 +59,38 @@ function extras(r) {
 }
 
 const xml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Twilio's "Try WhatsApp" trial number won't deliver plain free text, whether in the reply or sent separately
+// (error 21654, "ContentSid Required"). It does deliver a Content template, so AVA's answer goes out through a
+// one-line text template, {{1}}, that this function makes once and remembers. On a full account plain text works,
+// and that is tried first.
+let contentSid = process.env.TWILIO_CONTENT_SID || null;
+const twilioAuth = () => 'Basic ' + Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+async function textTemplate(store) {
+  if (contentSid) return contentSid;
+  if (store) try { const c = await store.get('content-sid', { type: 'json' }); if (c && c.sid) return (contentSid = c.sid); } catch {}
+  const res = await fetch('https://content.twilio.com/v1/Content', {
+    method: 'POST', headers: { Authorization: twilioAuth(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendly_name: 'ava_reply_text', language: 'en', variables: { 1: 'reply' }, types: { 'twilio/text': { body: '{{1}}' } } }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.sid) { console.error('WhatsApp: could not make the text template', res.status, JSON.stringify(j).slice(0, 300)); return null; }
+  contentSid = j.sid;
+  if (store) try { await store.setJSON('content-sid', { sid: j.sid }); } catch {}
+  return contentSid;
+}
+async function send(from, to, body, store) {
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`;
+  const post = params => fetch(url, { method: 'POST', headers: { Authorization: twilioAuth(), 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString() });
+  let res = await post({ From: from, To: to, Body: body });
+  if (res.ok) return true;
+  const err = await res.json().catch(() => ({}));
+  if (err.code !== 21654) { console.error('WhatsApp: Twilio send failed', res.status, JSON.stringify(err).slice(0, 300)); return false; }
+  const sid = await textTemplate(store);
+  if (!sid) return false;
+  res = await post({ From: from, To: to, ContentSid: sid, ContentVariables: JSON.stringify({ 1: body }) });
+  if (!res.ok) { console.error('WhatsApp: template send failed', res.status, (await res.text()).slice(0, 300)); return false; }
+  return true;
+}
 const twiml = body => ({ statusCode: 200, headers: { 'Content-Type': 'text/xml' },
   body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? `<Message>${xml(body.slice(0, 1600))}</Message>` : '') + '</Response>' });
 
@@ -76,16 +108,23 @@ exports.handler = async (event) => {
   const from = params.From, to = params.To;            // "whatsapp:+1784…", "whatsapp:+14155238886"
   if (!from || !to) return { statusCode: 400, body: '' };
   const who = sha('ava-wa-salt:' + from);
+  let store = null;
+  // with the account SID set, replies go through Twilio's API (template fallback for the trial); otherwise in the TwiML reply
+  const answer = async body => {
+    if (!body) return twiml('');
+    if (process.env.TWILIO_ACCOUNT_SID) { await send(to, from, body.slice(0, 1600), store); return twiml(''); }
+    return twiml(body);
+  };
   const text = String(params.Body || '').trim();
   const media = Number(params.NumMedia || 0);
 
-  if (!text && media) return twiml("I can only read typed messages for now. Type your question and I'll help. 🦜");
+  if (!text && media) return answer("I can only read typed messages for now. Type your question and I'll help. 🦜");
   if (!text) return twiml('');
 
   // Lambda-style functions must hand Netlify's blob credentials over from the event first.
   // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
   try { connectLambda(event); } catch (e) {}
-  let store = null; try { store = getStore({ name: 'ava-whatsapp' }); } catch (e) { console.error('WhatsApp: no blob storage', e && e.message); }
+  try { store = getStore({ name: 'ava-whatsapp' }); } catch (e) { console.error('WhatsApp: no blob storage', e && e.message); }
   const save = async c => { if (store) try { await store.setJSON('chat/' + who, c); } catch (e) { console.error('WhatsApp: could not save chat', e && e.message); } };
   const now = Date.now(), day = new Date().toISOString().slice(0, 10);
   let chat = null; if (store) try { chat = await store.get('chat/' + who, { type: 'json' }); } catch {}
@@ -94,7 +133,7 @@ exports.handler = async (event) => {
   if (chat.count >= DAILY_CAP) {
     const first = chat.count === DAILY_CAP;
     chat.count++; chat.at = now; await save(chat);
-    return twiml(first ? "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜" : '');
+    return answer(first ? "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜" : '');
   }
   chat.count = (chat.count || 0) + 1;
   chat.msgs.push({ role: 'user', content: text.slice(0, 2000) });
@@ -104,7 +143,7 @@ exports.handler = async (event) => {
     const ava = require('./ava-chat.js');
     const ask = ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24) }) });
     const r = await Promise.race([ask, new Promise(res => setTimeout(() => res(null), THINK_MS))]);
-    if (!r) { console.warn('WhatsApp: AVA took too long'); chat.msgs.pop(); await save({ ...chat, at: now }); return twiml("That one's taking me a while. Send it again in a moment and I'll have it. 🦜"); }
+    if (!r) { console.warn('WhatsApp: AVA took too long'); chat.msgs.pop(); await save({ ...chat, at: now }); return answer("That one's taking me a while. Send it again in a moment and I'll have it. 🦜"); }
     const out = JSON.parse(r.body || '{}');
     reply = out.text || out.error || '';
     const more = extras(out);
@@ -118,7 +157,7 @@ exports.handler = async (event) => {
   chat.msgs = chat.msgs.slice(-HISTORY_TURNS);
   chat.at = now;
   await save(chat);
-  return twiml(reply);
+  return answer(reply);
 };
 
 exports._test = { validSignature, forWhatsApp, extras };
