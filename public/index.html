@@ -1034,6 +1034,8 @@ function renderDeepDiveCard(list){
 // Plain-text document body -> safe HTML. Everything is escaped first; only
 // headings, bold and paragraph breaks are then re-introduced.
 function renderDocText(body){
+  // no source lines here either: drop "Source: …" lines and any bare web address left on a line of its own
+  body = stripSourceLines(body).split('\n').filter(l => !/^\s*https?:\/\/\S+\s*$/i.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return escapeHtml(String(body || '')).split(/\n{2,}/).map(block => {
     const lines = block.split('\n');
     let out = '';
@@ -1069,7 +1071,7 @@ document.addEventListener('click', async (e) => {
     if(!doc || !doc.body) throw new Error('empty');
     card.querySelectorAll('.deepdivebtn').forEach(b => { b.dataset.open = '0'; });
     const verified = doc.last_verified_at ? ' &middot; verified ' + escapeHtml(new Date(doc.last_verified_at).toLocaleDateString()) : '';
-    host.innerHTML = `<div class="deepdivedoc"><div class="deepdivedoc-cap"><span>Source text from AVA's knowledge base${verified}</span><button type="button" class="deepdivedoc-close">Close</button></div>${renderDocText(doc.body)}</div>`;
+    host.innerHTML = `<div class="deepdivedoc"><div class="deepdivedoc-cap"><span>From AVA's knowledge base${verified}</span><button type="button" class="deepdivedoc-close">Close</button></div>${renderDocText(doc.body)}</div>`;
     btn.dataset.open = '1';
   } catch(err){
     host.innerHTML = '<div class="deepdivecard-lbl" style="margin:8px 0 0">Couldn&rsquo;t load the full text just now &mdash; please try again in a moment.</div>';
