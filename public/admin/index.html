@@ -3690,7 +3690,7 @@ document.addEventListener('click', async (e) => {
     }
     if(t.id === 'trSuggest'){
       t.disabled = true; trSay('Finding the places on the map…', true);
-      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur, set: document.getElementById('trSet').value }); trSay('Added ' + r.added.length + ' stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. ' + (r.more ? '. There are more stops to load: press "Load suggested stops" again to carry on' : '') + '. Press "Check Street View coverage" next, then write each story.', (r.missed.length || r.more) ? 'warn' : true); await loadTours(); } finally { t.disabled = false; }
+      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur, set: document.getElementById('trSet').value }); trSay('Added ' + r.added.length + ' stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + (r.more ? '. There are more stops to load: press "Load suggested stops" again to carry on' : '') + '. Press "Check Street View coverage" next, then write each story.', (r.missed.length || r.more) ? 'warn' : true); await loadTours(); } finally { t.disabled = false; }
       return;
     }
     if(t.id === 'trAdd'){
