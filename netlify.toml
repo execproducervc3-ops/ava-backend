@@ -70,6 +70,9 @@
 [functions."asycuda-watch"]
   schedule = "*/5 * * * *"
 
+[functions."admin-tours"]
+  timeout = 26
+
 [functions."admin-landmarks"]
   timeout = 26
 
