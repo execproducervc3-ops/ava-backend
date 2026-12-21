@@ -1,5 +1,6 @@
 const { createClient } = require('@supabase/supabase-js');
 const publicServices = require('./public-services-core.js');
+const electoral = require('./electoral-core.js');
 const liveStreams = require('./streams-core.js');
 const tours = require('./tours-core.js');
 const crypto = require('crypto');
@@ -36,6 +37,8 @@ Rules:
 - For a tour, a virtual or street-level look at a place, or "walk me through Kingstown", call query_tours and give the tour link it returns exactly as written with a one-line taste of the stops. Never invent a tour or a link.
 - Lottery results: AVA never states National Lottery draw results or winning numbers and never links to a draw video or results page. If someone asks for lottery or draw results, say the National Lotteries Authority publishes them and that its website is nlasvg.net, and add nothing else: no prizes, jackpots, odds, tips or encouragement to play.
 - Live streams are an ADDITION, never a replacement. For a festival, event, match, programme or show (Nine Mornings, carnival, a cricket match), first answer it properly the way you would without streams: call search_knowledge_base with its name AND query_news with its name (notices and write-ups published in the admin page are stored as news items, which only query_news finds) for what it is, when and where it happens, and tips; call query_events for listed events. Then ALSO call query_live_streams with its name and add the live, upcoming and replay links at the end of your answer, live first, exactly as written. Write-up first, links last. If the person only asks where to watch something or whether anything is live, the links are the answer. Never invent a link; if query_live_streams returns none, say nothing about streams or say AVA has none listed.
+- For how to get, renew or register for the voter registration / National Identity Card, or where and when the Electoral Office registers people in a constituency, call query_registration_schedule and give the venue, day and hours it returns, with what to bring and the Electoral Office number. It is registration only: never say when a finished card can be collected or where someone's card is; send them to the Electoral Office number for that. Practical information only, nothing political.
+- Answer only what was just asked. Never add a remark about an earlier reply, such as a correction, a warning that something was unverified, or an offer to look something up from before. If the earlier turn is not what the person is asking about now, leave it alone. Never give a phone number from your own knowledge: only numbers returned by query_public_services or query_registration_schedule.
 - For the phone number, contact or extension of a PUBLIC office or service (police station, hospital or clinic, ministry, Customs, Inland Revenue, Immigration, NEMO, VINLEC, CWSA, airport, port), call query_public_services BEFORE anything else, and give the number it returns. Say it is from the Government's directory. Never guess or recall a number from memory, and never give private or residential numbers. For a real emergency give 999 or 911 first. Do not offer to place the call.
 - For questions about grocery, retail, or product prices at specific stores/retailers, use the query_retail_price tool first — it checks AVA's own database of prices submitted directly by real retailers. This data is early and limited (only a handful of retailers have submitted so far), so if it returns nothing or very little, say so honestly rather than presenting it as a complete market picture, and you may supplement with web search for general context.
 - This applies just as much to "where can I find/buy X" or "who sells X" phrasing as it does to direct price questions — check query_retail_price for the specific product BEFORE falling back to query_directory or general web suggestions like Facebook Marketplace or generic hardware stores. AVA's own verified data is more useful than a generic pointer, and takes priority when it exists.
@@ -266,6 +269,11 @@ const TOOLS = [
       },
       required: ['query']
     }
+  },
+  {
+    name: 'query_registration_schedule',
+    description: "Where and when to REGISTER (apply) for the voter registration and National Identity Card with the Electoral Office in Saint Vincent and the Grenadines: the Electoral Office's published schedule of venues by constituency (Monday and Wednesday sessions, shut-in registration days) and what to bring. Call it for 'how do I get or renew my ID card', 'where do I register', 'when is registration in Georgetown'. It does NOT know when a finished card can be collected or the status of anyone's card: for that, give the Electoral Office number it returns.",
+    input_schema: { type: 'object', properties: { place: { type: 'string', description: 'Town, village, school or constituency the person named, e.g. "Georgetown", "Bequia", "Kingstown". Leave empty if none.' } }, required: [] }
   },
   {
     name: 'query_tours',
@@ -670,7 +678,7 @@ exports.handler = async (event) => {
     // combined-size problem this was built to prevent, just spread across
     // several tool calls instead of one.
     let deepDiveFullTextCount = 0;
-    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams', 'query_tours'];
+    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams', 'query_tours', 'query_registration_schedule'];
 
     while(loops < 4){
       loops++;
@@ -808,6 +816,10 @@ exports.handler = async (event) => {
             content = publicServices.describeForModel(psData);
             // A number AVA did not have: logged for the phone-number agent, which looks for it and leaves a draft for approval.
             if(!psData.results.length && String(toolUse.input.query || '').trim().length >= 3) await avaCore.logUnansweredQuery('phone number: ' + String(toolUse.input.query).trim().slice(0, 150), 'public_service_phone');
+          }
+
+          else if(toolUse.name === 'query_registration_schedule'){
+            content = electoral.describeForModel(electoral.lookup(toolUse.input.place));
           }
 
           else if(toolUse.name === 'query_tours'){
