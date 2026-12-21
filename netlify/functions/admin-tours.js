@@ -36,6 +36,19 @@ const SUGGESTED_BEACHES = [
   ['Rawacou Recreation Park', 'Rawacou Recreation Park, Argyle, Saint Vincent'],
 ];
 
+// Places on roads or at entrances, where Street View is most likely to exist. Positions are looked up when loaded; run "Check Street View coverage" afterwards.
+const SUGGESTED_SIGHTS = [
+  ['Fort Charlotte', 'Fort Charlotte, Kingstown, Saint Vincent'],
+  ['Kingstown Botanic Gardens', 'Botanic Gardens, Kingstown, Saint Vincent'],
+  ['Dorsetshire Hill and Chatoyer Monument', 'Chatoyer Monument, Dorsetshire Hill, Kingstown, Saint Vincent'],
+  ['Montreal Gardens', 'Montreal Gardens, Saint Vincent'],
+  ['Vermont Nature Trail', 'Vermont Nature Trail, Saint Vincent'],
+  ['Layou Petroglyph Park', 'Layou Petroglyph Park, Saint Vincent'],
+  ['Dark View Falls', 'Dark View Falls, Richmond Vale, Saint Vincent'],
+  ['Black Point Tunnel', 'Black Point Tunnel, Saint Vincent'],
+];
+const STOP_SETS = { kingstown: SUGGESTED, beaches: SUGGESTED_BEACHES, sights: SUGGESTED_SIGHTS };
+
 async function checkAuth(pw) {
   const { data } = await supabase.from('admin_auth').select('password_hash').eq('id', 1).maybeSingle();
   const hash = data ? data.password_hash : null;
@@ -143,7 +156,8 @@ exports.handler = async (event) => {
       const { data: have } = await supabase.from('tour_stops').select('name').eq('tour_id', body.tour_id);
       const names = new Set((have || []).map((x) => x.name.toLowerCase()));
       const added = [], missed = [];
-      for (const [name, query] of (body.set === 'beaches' ? SUGGESTED_BEACHES : SUGGESTED)) {
+      const list = STOP_SETS[body.set || 'kingstown']; if (!list) return json(400, { error: 'Unknown set of stops.' });
+      for (const [name, query] of list) {
         if (names.has(name.toLowerCase())) continue;
         let g = null; try { g = await core.geocode(query); } catch (e) { return json(500, { error: e.message }); }
         if (!g) { missed.push(name); continue; }

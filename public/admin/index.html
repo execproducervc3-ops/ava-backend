@@ -236,7 +236,7 @@
     <div id="trKey" class="empty-note" style="display:none; color:#b3261e;">GOOGLE_MAPS_BROWSER_KEY is not set in Netlify yet, so the tour page shows the stops with plain Street View links instead of moving along the street.</div>
     <div style="max-width:320px;"><label>Tour</label><select id="trSel"></select></div>
     <div id="trHead" class="empty-note" style="text-align:left;"></div>
-    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" id="trSuggest">Load suggested Kingstown stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button><button type="button" class="btn-secondary" id="trBeaches">Load suggested beach stops</button><button type="button" class="btn-secondary" id="trCover">Check Street View coverage</button></div>
+    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><select id="trSet" style="padding:6px 8px;" title="Which kind of stops to load"><option value="kingstown">Kingstown town stops</option><option value="beaches">Beaches</option><option value="sights">Tourism sites</option></select><button type="button" class="btn-secondary" id="trSuggest">Load suggested stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button><button type="button" class="btn-secondary" id="trCover">Check Street View coverage</button></div>
     <div id="trStops"></div>
     <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a stop</summary>
       <label>Name</label><input type="text" id="trName" maxlength="120" placeholder="e.g. St. George's Cathedral">
@@ -3604,6 +3604,7 @@ document.addEventListener('click', async (e) => {
 // ---------------------------------------------------------------- Street tours
 const TR_API = '/.netlify/functions/admin-tours';
 let trData = { tours: [] }, trCur = null;
+let trSetFor = null;                                 // the stop-kind dropdown follows the selected tour once, then stays where you leave it
 let trCover = {};                                   // stop id -> result of the last coverage check
 function trCoverBadge(id){
   const c = trCover[id]; if(!c) return '';
@@ -3651,8 +3652,10 @@ async function loadTours(){
   sel.innerHTML = trData.tours.map(t => `<option value="${escapeHtml(t.id)}"${t.id === trCur ? ' selected' : ''}>${escapeHtml(t.title)}</option>`).join('');
   renderTours();
 }
+function trGuessSet(t){ const k = ((t && (t.slug + ' ' + t.title)) || '').toLowerCase(); return /beach/.test(k) ? 'beaches' : /sight|site|tourism|attraction|landmark/.test(k) ? 'sights' : 'kingstown'; }
 function renderTours(){
   const t = trData.tours.find(x => x.id === trCur), box = document.getElementById('trStops'); if(!box) return;
+  const setSel = document.getElementById('trSet'); if(setSel && trSetFor !== trCur){ setSel.value = trGuessSet(t); trSetFor = trCur; }
   if(!t){ document.getElementById('trHead').textContent = 'No tour yet. Create one under "New tour".'; box.innerHTML = ''; return; }
   document.getElementById('trHead').innerHTML = 'Page: <a href="' + escapeHtml(trData.site + '/tour/' + t.slug) + '" target="_blank" rel="noopener">' + escapeHtml(trData.site + '/tour/' + t.slug) + '</a> &middot; ' + t.stops.length + ' stop' + (t.stops.length === 1 ? '' : 's') + (t.active ? '' : ' &middot; hidden') + ' &middot; <a href="#" id="trToggle">' + (t.active ? 'Hide this tour' : 'Show this tour') + '</a>';
   box.innerHTML = t.stops.map((s, i) => `<div style="border-top:1px solid var(--line); padding:10px 0;" data-sid="${escapeHtml(s.id)}">
@@ -3674,11 +3677,6 @@ document.addEventListener('click', async (e) => {
   const t = e.target;
   try{
     if(t.id === 'trToggle'){ e.preventDefault(); const tour = trData.tours.find(x => x.id === trCur); await trApi('update_tour', 'POST', { id: trCur, active: !tour.active }); trSay('Saved.', true); await loadTours(); return; }
-    if(t.id === 'trBeaches'){
-      t.disabled = true; trSay('Finding the beaches on the map…', true);
-      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur, set: 'beaches' }); trSay('Added ' + r.added.length + ' beach stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. Press "Check Street View coverage" next.', !r.missed.length); await loadTours(); } finally { t.disabled = false; }
-      return;
-    }
     if(t.id === 'trCover'){
       t.disabled = true; trSay('Checking each stop with Google…', true);
       try{ const r = await trCheckCoverage(); trSay(r.good + ' of ' + r.total + ' stops have Street View imagery. Stops marked with a cross are skipped by the tour: move them, or delete them.', r.good === r.total); } finally { t.disabled = false; }
@@ -3692,7 +3690,7 @@ document.addEventListener('click', async (e) => {
     }
     if(t.id === 'trSuggest'){
       t.disabled = true; trSay('Finding the places on the map…', true);
-      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur }); trSay('Added ' + r.added.length + ' stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. Now check each one in Street View and write its story.', !r.missed.length); await loadTours(); } finally { t.disabled = false; }
+      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur, set: document.getElementById('trSet').value }); trSay('Added ' + r.added.length + ' stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. Press "Check Street View coverage" next, then write each story.', !r.missed.length); await loadTours(); } finally { t.disabled = false; }
       return;
     }
     if(t.id === 'trAdd'){
