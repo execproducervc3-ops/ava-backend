@@ -106,7 +106,7 @@
   from = "/tour/:slug"
   to = "/tour/index.html"
   status = 200
-  force = true
+  force = false   # real files (walk.js) are served as they are; only unknown /tour/<name> addresses get the page
 
 [[redirects]]
   from = "/job/:token"
