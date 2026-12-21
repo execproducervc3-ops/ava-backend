@@ -214,7 +214,7 @@
       <div style="flex:1; min-width:140px;"><label>Show</label>
         <select id="psFilter"><option value="all">All</option><option value="to_check">To check</option><option value="verified">Verified</option><option value="wrong">Wrong</option><option value="hidden">Hidden</option></select></div>
     </div>
-    <div style="margin:8px 0;"><button type="button" class="btn-secondary" id="psVerifyAllBtn">Verify all that are still To check</button></div>
+    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" id="psSaveAllBtn">Save all changes</button><button type="button" class="btn-secondary" id="psVerifyAllBtn">Verify all that are still To check</button></div>
     <div id="psCount" class="empty-note" style="text-align:left; padding:6px 0;"></div>
     <div id="psList"></div>
     <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a number</summary>
@@ -3598,6 +3598,28 @@ document.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try{ const r = await psApi('seed', 'POST', {}); psSay('Loaded. ' + r.total + ' numbers in the table, all marked To check.', true); await loadPhoneNumbers(); } catch(err){ psSay(err.message); }
     e.target.disabled = false; return;
+  }
+  if(e.target.id === 'psSaveAllBtn'){
+    // Saves every row on screen whose number or check label differs from what is stored. Same rules as each row's Save.
+    const jobs = [];
+    document.querySelectorAll('#psList [data-id]').forEach(row => {
+      const id = row.dataset.id, cur = psRows.find(x => x.id === id); if(!cur) return;
+      const phone = row.querySelector('.psphone').value, checked = row.querySelector('.pscheck').value;
+      const phoneChanged = phone.trim() !== (cur.phone || ''), checkChanged = checked !== cur.checked;
+      if(!phoneChanged && !checkChanged) return;
+      const body = { id };
+      if(phoneChanged){ body.phone = phone; if(checkChanged) body.checked = checked; }   // a changed number goes back to To check unless a label was chosen with it
+      else body.checked = checked;
+      jobs.push(body);
+    });
+    if(!jobs.length){ psSay('Nothing has changed on screen.', true); return; }
+    e.target.disabled = true; let done = 0, failed = '';
+    for(const body of jobs){
+      try{ await psApi('update', 'POST', body); done++; psSay('Saving… ' + done + ' of ' + jobs.length); }
+      catch(err){ failed = err.message; break; }
+    }
+    psSay(failed ? ('Saved ' + done + ' of ' + jobs.length + ', then stopped: ' + failed) : ('Saved ' + done + ' change' + (done === 1 ? '' : 's') + '.'), !failed);
+    await loadPhoneNumbers(); e.target.disabled = false; return;
   }
   if(e.target.id === 'psVerifyAllBtn'){
     const n = psRows.filter(x => x.checked === 'to_check' && x.status !== 'hidden').length;
