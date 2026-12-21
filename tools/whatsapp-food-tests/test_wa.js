@@ -27,7 +27,7 @@ function req(body, from = 'whatsapp:+17845550000') {
 }
 (async () => {
   let r = await wa.handler(req("I'm hungry"));
-  assert.strictEqual(r.statusCode, 200); assert(/<Body>.*Where are you, and what are you in the mood for/s.test(r.body)); assert(!/<Media>/.test(r.body));
+  assert.strictEqual(r.statusCode, 200); assert(/<Message>[^<]*Where are you, and what are you in the mood for/s.test(r.body), r.body); assert(!/<Media>|<Body>/.test(r.body));   // text-only replies use the plain form
   r = await wa.handler(req('Kingstown'));
   assert(/Featured/.test(r.body) && /Sky Lounge/.test(r.body)); assert(/Reply 1 or 2 to see the menu/.test(r.body));
   r = await wa.handler(req('1'));
