@@ -37,6 +37,9 @@ const P = { From: 'whatsapp:+17845550100', To: 'whatsapp:+14155238886', Body: 's
   ok(!calls.some(c => /content\.twilio\.com/.test(c.u)), 'template remembered, not made again');
   calls = []; sendOk = false; r = await W.handler(ev(P));
   const plain = calls.filter(c => /Messages\.json/.test(c.u)).map(c => Object.fromEntries(new URLSearchParams(c.o.body))).find(b => b.Body);
-  ok(plain && /askvincy\.com\/tour\/kingstown/.test(plain.Body), 'button refused: the plain link goes out instead');
+  ok(plain && /askvincy\.com\/tour\/kingstown/.test(plain.Body), 'button refused: the link still goes out');
+  ok(plain && plain.MediaUrl === 'https://askvincy.com/tour/kingstown-photo.jpg', 'button refused: the photo goes as a real picture with the link as its caption');
+  calls = []; await W.handler(ev(P));
+  ok(!calls.some(c => Object.fromEntries(new URLSearchParams(c.o.body || '')).ContentSid), 'after a refusal the button is not tried again straight away');
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();
