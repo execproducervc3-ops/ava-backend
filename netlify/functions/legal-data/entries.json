@@ -884,6 +884,153 @@
    "source_label": "Searchlight editorial, 16 Aug 2019; general practice, to be reviewed",
    "source_url": "https://searchlight.vc/searchlight/editorial/2019/08/16/schools-repairs-maintenance-and-vandalism",
    "reviewed": false
+  },
+  {
+   "kind": "act",
+   "id": "possessory-titles",
+   "title": "Possessory Titles Act",
+   "cap": "328",
+   "keywords": [
+    "possessory title",
+    "adverse possession",
+    "squatter",
+    "occupancy",
+    "occupied land",
+    "lived on land",
+    "land ownership by occupation",
+    "12 years",
+    "twelve years",
+    "claim land",
+    "family land",
+    "possession"
+   ],
+   "summary": "Chapter 328, 'An Act to facilitate the obtaining of title to land by persons claiming through adverse possession' (Act No. 38 of 2004). Adverse possession means factual, exclusive and undisturbed possession of a parcel of land for a continuous period of twelve years or more with the intention to possess it as owner. A person applies to the High Court for a declaration of possessory title; the Act provides for affidavits, a plan, notice and advertisements, and service on adjoining owners. AVA found a High Court decision dismissing an application because the period of possession was interrupted. A rent-paying tenant who stays on cannot claim adverse possession.",
+   "source_label": "FAOLEX text of the Act; Searchlight 'Understanding the Law'; High Court judgment on vLex",
+   "source_url": "https://faolex.fao.org/docs/pdf/stv177133.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "limitation-act",
+   "title": "Limitation Act",
+   "cap": "129",
+   "keywords": [
+    "limitation",
+    "time limit",
+    "statute of barred",
+    "barred",
+    "recover land",
+    "twelve years",
+    "12 years",
+    "deadline to sue",
+    "how long to sue"
+   ],
+   "summary": "Chapter 129 of the Revised Laws, 2009 (cited in a 2019 High Court judgment on adverse possession, sections 17(1) and 19). A Searchlight explainer says it prevents a person recovering land held by another after twelve years from when the right of action accrued. AVA does not hold other time limits: ask a lawyer promptly.",
+   "source_label": "High Court judgment John v McIntosh (2019); Searchlight 2008",
+   "source_url": "https://worldcourts.com/ecsc/eng/decisions/2019.09.17_John_v_Mcintosh.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "land-transfer-deeds",
+   "title": "Registration of Documents Act and transfer of land by deed",
+   "keywords": [
+    "transfer land",
+    "transfer of land",
+    "deed",
+    "conveyance",
+    "buying land",
+    "selling land",
+    "sell land",
+    "buy land",
+    "deed of gift",
+    "gift of land",
+    "stamp duty",
+    "land registry",
+    "re-conveyance",
+    "mortgage cleared",
+    "land transfer",
+    "give land to my child"
+   ],
+   "summary": "Land is transferred by deed under the Registration of Documents Act, and the original deeds are lodged at the Land Registry in the Court House building in Kingstown. A lawyer searches the Land Registry for encumbrances and mortgages (a mortgage needs a re-conveyance to clear it) and drafts the deed. A Searchlight explainer says the deed must be registered within six months of signing. Dated articles report tax on a sale of 10% of the value shared equally by vendor and purchaser (5% each), and a registration fee; a deed of gift must also be registered, with stamp duty on its value unless the relative falls in a prescribed exempt category. A third-party guide says the stamp office will not stamp a deed of sale or mortgage while property tax arrears are outstanding. Foreign buyers need an Alien Land Holding Licence. Fees change: confirm with a lawyer.",
+   "source_label": "Searchlight 'Understanding the Law' series; Expanship; Global Property Guide",
+   "source_url": "https://searchlight.vc/searchlight/understanding-the-law/2006/08/18/transfer-of-land"
+  },
+  {
+   "kind": "case",
+   "id": "case-billingy-possession",
+   "title": "Billingy v Woodley and the other heirs (High Court)",
+   "keywords": [
+    "adverse possession",
+    "possessory title",
+    "interrupted",
+    "dismissed",
+    "heirs",
+    "family land",
+    "yambou"
+   ],
+   "summary": "SVGHPT2010/0007. An application for a declaration of possessory title based on twelve years of adverse possession was dismissed because the period of possession was found to have been interrupted, and a failure under section 8 of the Possessory Titles Act was held to be fatal. Shown only as an example; every case depends on its facts.",
+   "source_label": "vLex, High Court judgment headnote",
+   "source_url": "https://st-vincent.vlex.com/vid/billingy-v-woodley-and-792694169"
+  },
+  {
+   "kind": "act",
+   "id": "intestacy",
+   "title": "Dying without a will (intestacy): Administration of Estates Act",
+   "keywords": [
+    "no will",
+    "without a will",
+    "died without a will",
+    "intestate",
+    "letters of administration",
+    "administrator",
+    "family land",
+    "who gets the land",
+    "siblings",
+    "heirs",
+    "dispute over land",
+    "dispute over will",
+    "contested will",
+    "challenge a will",
+    "probate"
+   ],
+   "summary": "The Administration of Estates Act governs it (chapter number not confirmed), and the High Court deals with inheritance issues. A Searchlight explainer says that where there is no surviving spouse the law requires every sibling to benefit equally from the distribution, and one sibling must be chosen to take out letters of administration to distribute the land. A High Court judgment held that where a parent died intestate and no one took out letters of administration, the property was held on a statutory trust for the children. AVA found nothing specific to SVG about contesting a will: ask a lawyer and the High Court Registry. There are no estate taxes in the islands, per an archived third-party guide.",
+   "source_label": "Searchlight 2013; High Court judgment Joslyn v Joslyn (2015); Global Property Guide (archived)",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2013/12/06/avoiding-squabbles-among-siblings"
+  },
+  {
+   "kind": "guide",
+   "id": "g-land-occupancy",
+   "title": "Owning land by long occupation (adverse possession)",
+   "keywords": [
+    "lived on land for years",
+    "occupied for 12 years",
+    "how to own land i live on",
+    "squat",
+    "possessory",
+    "claim land i occupy"
+   ],
+   "summary": "Under the Possessory Titles Act (Cap 328), twelve years or more of continuous, exclusive, undisturbed possession as owner can support an application to the High Court for a declaration of possessory title, even where someone else holds the paper title. It must be adverse: a rent-paying tenant does not qualify, and interrupted possession can defeat the application. The application involves affidavits, a plan, advertisements and notice to adjoining owners. Get a lawyer; the Possessory Title Unit sits within the High Court.",
+   "source_label": "Possessory Titles Act text; Searchlight; High Court",
+   "source_url": "https://faolex.fao.org/docs/pdf/stv177133.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-no-will",
+   "title": "What happens to land and property when there is no will, or the will is disputed",
+   "keywords": [
+    "no will",
+    "left no will",
+    "father died no will",
+    "mother died land",
+    "contested will",
+    "disputed will",
+    "who inherits land",
+    "siblings fighting over land"
+   ],
+   "summary": "With no will, the Administration of Estates Act applies. Someone must apply to the High Court for letters of administration; where there is no surviving spouse, siblings share equally. Where nobody takes out letters of administration the property can be held on a statutory trust for the children, according to one High Court decision. AVA found nothing on contesting a will and does not give a view on who is entitled in a particular family. See a lawyer, and ask the High Court Registry about the process and fees.",
+   "source_label": "Searchlight 2013; Joslyn v Joslyn (High Court 2015)",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2013/12/06/avoiding-squabbles-among-siblings",
+   "reviewed": false
   }
  ]
 }
