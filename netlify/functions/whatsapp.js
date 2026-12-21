@@ -92,6 +92,35 @@ async function send(from, to, body, store, mediaUrl) {
   if (!res.ok) { console.error('WhatsApp: template send failed', res.status, (await res.text()).slice(0, 300)); return false; }
   return true;
 }
+// A tour answer carries a tappable "Start the tour" button (a Twilio call-to-action message), which WhatsApp
+// opens as a pop-up page over the chat on most phones. The template is made once and remembered, like the text one.
+// If the button cannot be sent for any reason, the ordinary reply with the plain link goes out instead.
+const TOUR_LINK = /https:\/\/askvincy\.com\/tour\/([a-z0-9][a-z0-9-]{0,80})/i;
+let tourSid = process.env.TWILIO_TOUR_CONTENT_SID || null;
+async function tourTemplate(store) {
+  if (tourSid) return tourSid;
+  if (store) try { const c = await store.get('tour-content-sid', { type: 'json' }); if (c && c.sid) return (tourSid = c.sid); } catch {}
+  const res = await fetch('https://content.twilio.com/v1/Content', {
+    method: 'POST', headers: { Authorization: twilioAuth(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ friendly_name: 'ava_tour_button', language: 'en', variables: { 1: 'reply', 2: 'kingstown' },
+      types: { 'twilio/call-to-action': { body: '{{1}}', actions: [{ type: 'URL', title: 'Start the tour', url: 'https://askvincy.com/tour/{{2}}' }] } } }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.sid) { console.error('WhatsApp: could not make the tour button template', res.status, JSON.stringify(j).slice(0, 300)); return null; }
+  tourSid = j.sid;
+  if (store) try { await store.setJSON('tour-content-sid', { sid: j.sid }); } catch {}
+  return tourSid;
+}
+async function sendTourButton(from, to, body, slug, store) {
+  const sid = await tourTemplate(store);
+  if (!sid) return false;
+  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`, {
+    method: 'POST', headers: { Authorization: twilioAuth(), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ From: from, To: to, ContentSid: sid, ContentVariables: JSON.stringify({ 1: body.slice(0, 1000), 2: slug }) }).toString(),
+  });
+  if (!res.ok) { console.error('WhatsApp: tour button send failed', res.status, (await res.text()).slice(0, 300)); return false; }
+  return true;
+}
 const twiml = (body, mediaUrl) => ({ statusCode: 200, headers: { 'Content-Type': 'text/xml' },
   // text-only replies keep the plain <Message>text</Message> form; <Body>+<Media> is used only when a picture goes with the reply
   body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? (mediaUrl ? `<Message><Body>${xml(body.slice(0, 1600))}</Body><Media>${xml(mediaUrl)}</Media></Message>` : `<Message>${xml(body.slice(0, 1600))}</Message>`) : '') + '</Response>' });
@@ -182,7 +211,13 @@ exports.handler = async (event) => {
   chat.msgs = chat.msgs.slice(-HISTORY_TURNS);
   chat.at = now;
   await save(chat);
+  const tour = reply.match(TOUR_LINK);
+  if (tour && process.env.TWILIO_ACCOUNT_SID) {
+    const text = reply.replace(TOUR_LINK, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() || 'Here is the walking tour. Tap the button to start.';
+    const ok = await sendTourButton(to, from, text, tour[1].toLowerCase(), store).catch(e => { console.error('WhatsApp: tour button threw', e && e.message); return false; });
+    if (ok) { console.log('WhatsApp: tour reply sent with button'); return twiml(''); }
+  }
   return answer(reply);
 };
 
-exports._test = { validSignature, forWhatsApp, extras };
+exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton };

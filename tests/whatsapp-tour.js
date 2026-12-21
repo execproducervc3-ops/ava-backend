@@ -1,0 +1,42 @@
+// WhatsApp: a tour answer goes out with a "Start the tour" button; if the button cannot be sent, the plain link still goes out.
+const path = require('path'), crypto = require('crypto');
+const root = path.join(__dirname, '../netlify/functions/');
+const mem = {};
+require.cache[require.resolve('@netlify/blobs', { paths: [root] })] = { exports: { connectLambda: () => {}, getStore: () => ({ get: async k => mem[k] ? JSON.parse(mem[k]) : null, setJSON: async (k, v) => { mem[k] = JSON.stringify(v); } }) } };
+const TEXT = 'Here is a walking tour of Kingstown, stop by stop.\n\nhttps://askvincy.com/tour/kingstown\n\nIt works best on a phone.';
+require.cache[require.resolve(root + 'ava-chat.js')] = { exports: { handler: async () => ({ statusCode: 200, body: JSON.stringify({ text: TEXT }) }) } };
+require.cache[require.resolve(root + 'food-core.js')] = { exports: { handle: async () => null, makeDb: () => ({}) } };
+let calls = [], contentOk = true, sendOk = true;
+global.fetch = async (u, o) => {
+  calls.push({ u, o });
+  if (/content\.twilio\.com/.test(u)) return contentOk ? { ok: true, json: async () => ({ sid: 'HXtour' }) } : { ok: false, status: 400, json: async () => ({ message: 'no' }) };
+  const b = Object.fromEntries(new URLSearchParams(o.body));
+  if (b.ContentSid && !sendOk) return { ok: false, status: 400, text: async () => 'nope', json: async () => ({}) };
+  return { ok: true, json: async () => ({}), text: async () => '' };
+};
+process.env.TWILIO_AUTH_TOKEN = 'secret-token'; process.env.TWILIO_ACCOUNT_SID = 'ACtest';
+const W = require(root + 'whatsapp.js');
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log('FAIL', m)); };
+const url = 'https://askvincy.com/.netlify/functions/whatsapp';
+const sign = p => crypto.createHmac('sha1', 'secret-token').update(url + Object.keys(p).sort().map(k => k + p[k]).join('')).digest('base64');
+const ev = p => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-signature': sign(p) }, body: new URLSearchParams(p).toString() });
+const P = { From: 'whatsapp:+17845550100', To: 'whatsapp:+14155238886', Body: 'show me a tour of kingstown', NumMedia: '0' };
+(async () => {
+  ok(W._test.TOUR_LINK.exec('see https://askvincy.com/tour/kingstown.')[1] === 'kingstown', 'link pattern finds the slug without the full stop');
+  ok(!W._test.TOUR_LINK.test('https://askvincy.com/b/1'), 'other links are not tours');
+  let r = await W.handler(ev(P));
+  const made = calls.find(c => /content\.twilio\.com/.test(c.u));
+  const def = made && JSON.parse(made.o.body);
+  ok(def && def.types['twilio/call-to-action'].actions[0].title === 'Start the tour' && /tour\/\{\{2\}\}$/.test(def.types['twilio/call-to-action'].actions[0].url), 'button template made once with the slug as the variable');
+  const sent = calls.filter(c => /Messages\.json/.test(c.u)).map(c => Object.fromEntries(new URLSearchParams(c.o.body)));
+  ok(sent.length === 1 && sent[0].ContentSid === 'HXtour', 'one message sent with the button template');
+  const vars = JSON.parse(sent[0].ContentVariables);
+  ok(vars[2] === 'kingstown' && !/https:\/\//.test(vars[1]) && /walking tour/.test(vars[1]) && /phone/.test(vars[1]), 'slug passed, link removed from the text');
+  ok(r.statusCode === 200 && !/<Message>/.test(r.body), 'nothing more sent in the reply');
+  calls = []; r = await W.handler(ev(P));
+  ok(!calls.some(c => /content\.twilio\.com/.test(c.u)), 'template remembered, not made again');
+  calls = []; sendOk = false; r = await W.handler(ev(P));
+  const plain = calls.filter(c => /Messages\.json/.test(c.u)).map(c => Object.fromEntries(new URLSearchParams(c.o.body))).find(b => b.Body);
+  ok(plain && /askvincy\.com\/tour\/kingstown/.test(plain.Body), 'button refused: the plain link goes out instead');
+  console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
+})();
