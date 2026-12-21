@@ -112,9 +112,10 @@
     $('next').onclick = async () => { pause(); await arrive(Math.min(tour.stops.length - 1, cur + 1)); };
     $('prev').onclick = async () => { pause(); await arrive(Math.max(0, cur - 1)); };
     $('stops').onclick = async (e) => { const b = e.target.closest('[data-go]'); if (b) { pause(); await arrive(Number(b.dataset.go)); window.scrollTo({ top: 0, behavior: 'smooth' }); } };
+    const lib = await google.maps.importLibrary('streetView');     // loading=async: classes exist only after the library is requested
     const first = tour.stops[0];
-    panorama = new google.maps.StreetViewPanorama($('pano'), { position: { lat: first.lat, lng: first.lng }, pov: { heading: W.arrivalHeading(tour.stops, 0), pitch: 0 }, addressControl: false, fullscreenControl: true, motionTracking: false, showRoadLabels: true });
-    sv = new google.maps.StreetViewService();
+    panorama = new lib.StreetViewPanorama($('pano'), { position: { lat: first.lat, lng: first.lng }, pov: { heading: W.arrivalHeading(tour.stops, 0), pitch: 0 }, addressControl: false, fullscreenControl: true, motionTracking: false, showRoadLabels: true });
+    sv = new lib.StreetViewService();
     $('prev').disabled = true; $('next').disabled = false;
   }
   function noMaps(reason) {
