@@ -68,6 +68,14 @@ exports.handler = async (event) => {
       return json(200, { ok: true, id });
     }
 
+    if (action === 'verify_all') {
+      // Marks every number still "To check" (and not hidden) as Verified in one go. Wrong and hidden rows are left alone.
+      const now = new Date().toISOString();
+      const { data, error } = await supabase.from('public_services').update({ checked: 'verified', checked_at: now, updated_at: now }).eq('checked', 'to_check').eq('status', 'active').select('id');
+      if (error) return json(notReady(error) ? 409 : 500, { error: notReady(error) ? SETUP_MSG : error.message });
+      return json(200, { ok: true, verified: (data || []).length });
+    }
+
     if (!body.id) return json(400, { error: 'Missing id' });
 
     if (action === 'update') {

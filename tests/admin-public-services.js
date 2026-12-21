@@ -19,7 +19,12 @@ function from(name) {
     },
     upsert: async (rows, o) => { if (!tableExists) return missing; for (const r of rows) if (!(o.ignoreDuplicates && table.has(r.id))) table.set(r.id, { ...r }); return { error: null }; },
     insert: async (r) => { if (!tableExists) return missing; table.set(r.id, { ...r }); return { error: null }; },
-    update: (patch) => ({ eq: async (_c, id) => { if (!tableExists) return missing; if (table.has(id)) table.set(id, { ...table.get(id), ...patch }); return { error: null }; } }),
+    update: (patch) => {
+      const f = [];
+      const run = async () => { if (!tableExists) return missing; const hit = [...table.values()].filter((r) => f.every(([c, v]) => r[c] === v)); hit.forEach((r) => table.set(r.id, { ...r, ...patch })); return { error: null, data: hit.map((r) => ({ id: r.id })) }; };
+      const q = { eq: (c, v) => { f.push([c, v]); return q; }, select: () => run(), then: (res) => run().then(res) };
+      return q;
+    },
     delete: () => ({ eq: async (_c, id) => { table.delete(id); return { error: null }; } }),
   };
 }
@@ -69,6 +74,22 @@ const call = async (action, method, body, pw = 'secret-pw') => {
   ok('add refuses an unknown category', (await call('add', 'POST', { name: 'X', phone: '457-1234', category: 'Casino' })).status === 400);
   await call('delete', 'POST', { id: r.id });
   ok('delete works', !table.has(r.id));
+  // verify all: only numbers still To check and not hidden
+  await call('update', 'POST', { id: 'ps020', checked: 'wrong' });
+  await call('update', 'POST', { id: 'ps021', status: 'hidden' });
+  const toCheck = [...table.values()].filter((x) => x.checked === 'to_check' && x.status === 'active').length;
+  r = await call('verify_all', 'POST', {});
+  ok('verify all marks every active To check number', r.status === 200 && r.verified === toCheck && toCheck > 100, JSON.stringify(r));
+  ok('verify all leaves Wrong alone', table.get('ps020').checked === 'wrong');
+  ok('verify all leaves hidden ones alone', table.get('ps021').checked === 'to_check' && table.get('ps021').status === 'hidden');
+  ok('verified rows get a time', table.get('ps030').checked === 'verified' && !!table.get('ps030').checked_at);
+  ok('a second verify all finds nothing', (await call('verify_all', 'POST', {})).verified === 0);
+  ok('verify all needs the password', (await call('verify_all', 'POST', {}, 'nope')).status === 401);
+  // edit details: name, place, note
+  r = await call('update', 'POST', { id: 'ps040', name: 'Edited Office', location: 'New Street', note: '' });
+  ok('edit saves name, place and note', r.status === 200 && table.get('ps040').name === 'Edited Office' && table.get('ps040').location === 'New Street' && table.get('ps040').note === null);
+  ok('edit keeps the number and its Verified state', table.get('ps040').checked === 'verified');
+  ok('an empty name is refused', (await call('update', 'POST', { id: 'ps040', name: '  ' })).status === 400);
   ok('unknown action is refused', (await call('wipe', 'POST', {})).status === 400);
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

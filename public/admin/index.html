@@ -214,6 +214,7 @@
       <div style="flex:1; min-width:140px;"><label>Show</label>
         <select id="psFilter"><option value="all">All</option><option value="to_check">To check</option><option value="verified">Verified</option><option value="wrong">Wrong</option><option value="hidden">Hidden</option></select></div>
     </div>
+    <div style="margin:8px 0;"><button type="button" class="btn-secondary" id="psVerifyAllBtn">Verify all that are still To check</button></div>
     <div id="psCount" class="empty-note" style="text-align:left; padding:6px 0;"></div>
     <div id="psList"></div>
     <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a number</summary>
@@ -3580,7 +3581,14 @@ function renderPhoneNumbers(){
         <select class="pscheck" style="flex:1; min-width:110px; margin:0;"><option value="to_check"${x.checked === 'to_check' ? ' selected' : ''}>To check</option><option value="verified"${x.checked === 'verified' ? ' selected' : ''}>Verified</option><option value="wrong"${x.checked === 'wrong' ? ' selected' : ''}>Wrong</option></select>
         <button type="button" class="btn-secondary psact" data-a="save" style="padding:6px 12px;">Save</button>
         <button type="button" class="btn-secondary psact" data-a="vis" data-to="${x.status === 'hidden' ? 'active' : 'hidden'}" style="padding:6px 12px;">${x.status === 'hidden' ? 'Show' : 'Hide'}</button>
+        <button type="button" class="btn-secondary psact" data-a="edit" style="padding:6px 12px;">Edit</button>
         ${String(x.id).startsWith('x') ? '<button type="button" class="btn-secondary psact" data-a="del" style="padding:6px 12px;">Delete</button>' : ''}
+      </div>
+      <div class="psedit" style="display:none; margin-top:8px; padding:8px 0 0;">
+        <label>Name</label><input type="text" class="psname" value="${escapeHtml(x.name)}" maxlength="160">
+        <label>Place</label><input type="text" class="psloc" value="${escapeHtml(x.location || '')}" maxlength="160" placeholder="e.g. Halifax Street, Kingstown">
+        <label>Note (optional)</label><input type="text" class="psnote" value="${escapeHtml(x.note || '')}" maxlength="300" placeholder="e.g. ask for the records office">
+        <div style="display:flex; gap:6px; margin-top:6px;"><button type="button" class="psact" data-a="savedetails" style="padding:6px 12px;">Save details</button><button type="button" class="btn-secondary psact" data-a="edit" style="padding:6px 12px;">Cancel</button></div>
       </div></div>`).join('') + (rows.length > 200 ? '<div class="empty-note">Showing the first 200. Search to narrow down.</div>' : '') || '<div class="empty-note">Nothing matches.</div>';
 }
 document.addEventListener('input', (e) => { if(e.target.id === 'psQ') renderPhoneNumbers(); });
@@ -3589,6 +3597,14 @@ document.addEventListener('click', async (e) => {
   if(e.target.id === 'psSeedBtn'){
     e.target.disabled = true;
     try{ const r = await psApi('seed', 'POST', {}); psSay('Loaded. ' + r.total + ' numbers in the table, all marked To check.', true); await loadPhoneNumbers(); } catch(err){ psSay(err.message); }
+    e.target.disabled = false; return;
+  }
+  if(e.target.id === 'psVerifyAllBtn'){
+    const n = psRows.filter(x => x.checked === 'to_check' && x.status !== 'hidden').length;
+    if(!n){ psSay('Nothing is waiting to be checked.', true); return; }
+    if(!confirm('Mark all ' + n + ' numbers that are still "To check" as Verified?\n\nVerified tells you (and the weekly re-check) that someone has confirmed the number works. Numbers marked Wrong or Hidden are not touched.')) return;
+    e.target.disabled = true;
+    try{ const r = await psApi('verify_all', 'POST', {}); psSay(r.verified + ' number' + (r.verified === 1 ? '' : 's') + ' marked Verified.', true); await loadPhoneNumbers(); } catch(err){ psSay(err.message); }
     e.target.disabled = false; return;
   }
   if(e.target.id === 'psAddBtn'){
@@ -3601,7 +3617,10 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('.psact'); if(!b) return;
   const row = b.closest('[data-id]'), id = row.dataset.id, cur = psRows.find(x => x.id === id) || {};
   try{
-    if(b.dataset.a === 'save'){
+    if(b.dataset.a === 'edit'){ const box = row.querySelector('.psedit'); box.style.display = box.style.display === 'none' ? 'block' : 'none'; return; }
+    if(b.dataset.a === 'savedetails'){
+      await psApi('update', 'POST', { id, name: row.querySelector('.psname').value, location: row.querySelector('.psloc').value, note: row.querySelector('.psnote').value });
+    } else if(b.dataset.a === 'save'){
       const phone = row.querySelector('.psphone').value, checked = row.querySelector('.pscheck').value;
       const body = { id, checked };
       if(phone.trim() !== (cur.phone || '')) body.phone = phone;   // a changed number is saved as To check unless you picked a state at the same time
