@@ -7,8 +7,9 @@ const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  '
 
 // A database that answers every query with "nothing" (so the bundled numbers are used).
 const mk = () => { const h = { get: (o, k) => (k in o ? o[k] : (() => new Proxy(o, h))) }; return new Proxy({ then: (res) => res({ data: [], error: null, count: 0 }), single: async () => ({ data: null, error: null }), maybeSingle: async () => ({ data: null, error: null }) }, h); };
+const inserts = [];
 const sp = require.resolve('@supabase/supabase-js');
-require.cache[sp] = { id: sp, filename: sp, loaded: true, exports: { createClient: () => ({ from: () => mk(), rpc: async () => ({ data: null, error: null }), storage: { from: () => mk() } }) } };
+require.cache[sp] = { id: sp, filename: sp, loaded: true, exports: { createClient: () => ({ from: (t) => new Proxy(mk(), { get: (o, k) => (k === 'insert' ? (row) => { inserts.push([t, row]); return mk(); } : o[k]) }), rpc: async () => ({ data: null, error: null }), storage: { from: () => mk() } }) } };
 
 const requests = [];
 let script = [];
@@ -47,5 +48,8 @@ const ask = async (text) => {
   await ask('number for the zzzqqq office');
   const none = JSON.stringify(requests[1].messages.slice(-1)[0].content);
   ok('no match tells the model not to guess', none.includes('Do not guess a number'), none.slice(0, 300));
+  const miss = inserts.find(([t, row]) => t === 'unanswered_queries' && row.category_guess === 'public_service_phone');
+  ok('a number AVA could not give is logged for the phone-number agent', miss && miss[1].query_text === 'phone number: zzzqqq office', JSON.stringify(inserts));
+  ok('a number AVA could give is not logged', !inserts.some(([t, row]) => row.query_text === 'phone number: police station Georgetown'));
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed:', e.stack); process.exit(1); });

@@ -206,7 +206,7 @@
 
   <div class="panel">
     <h2>Phone numbers</h2>
-    <div class="empty-note" style="margin-bottom:10px;">Phone numbers of public offices and essential services (police stations, clinics, ministries, Customs, utilities) that AVA gives when someone asks "what's the number for ...?". They came from the Government's public service directory, which has no date, so check each one: mark it <b>Verified</b> when you have called it, or <b>Wrong</b> and AVA stops giving it. Editing a number resets it to "To check". Public offices only: never residential numbers.</div>
+    <div class="empty-note" style="margin-bottom:10px;">Phone numbers of public offices and essential services (police stations, clinics, ministries, Customs, utilities) that AVA gives when someone asks "what's the number for ...?". They came from the Government's public service directory, which has no date, so check each one: mark it <b>Verified</b> when you have called it, or <b>Wrong</b> and AVA stops giving it. Editing a number resets it to "To check". Public offices only: never residential numbers. A weekly agent also looks for numbers AVA is missing or that changed, and leaves them as drafts in <b>Agent drafts</b> for you to approve.</div>
     <div class="empty-note" id="psMsg" style="display:none; margin-bottom:8px;"></div>
     <div id="psSeed" style="display:none; margin:8px 0;"><button type="button" id="psSeedBtn">Load the starter numbers</button></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -427,6 +427,7 @@
       <span style="flex:1;"></span>
       <button class="btn-secondary" id="agentRunGap">Run gap research</button>
       <button class="btn-secondary" id="agentRunDq">Run data check</button>
+      <button class="btn-secondary" id="agentRunPhones">Look for phone numbers</button>
       <button class="btn-secondary" id="agentBrainKey" title="Make the key that lets AVA on your Mac send what she finds here">Connect local AVA</button>
     </div>
     <div id="agentKeyBox" class="empty-note" style="display:none; margin-bottom:10px; white-space:normal;"></div>
@@ -2506,13 +2507,13 @@ async function loadAgentDrafts(){
     return;
   }
   // grouped by topic, biggest group first, so a run of the same kind can be waved through together
-  const topicOf = d => { const p = d.payload || {}; const t = p.category || (d.kind === 'poi' ? 'places' : d.kind === 'reference' ? 'overviews' : 'data checks'); return String(t).replace(/_/g, ' '); };
+  const topicOf = d => { const p = d.payload || {}; const t = p.type === 'phone_number' ? 'phone numbers' : p.category || (d.kind === 'poi' ? 'places' : d.kind === 'reference' ? 'overviews' : 'data checks'); return String(t).replace(/_/g, ' '); };
   const groups = {}; agentDrafts.forEach((d, i) => (groups[topicOf(d)] ||= []).push(i));
   const order = Object.keys(groups).sort((x, y) => groups[y].length - groups[x].length || x.localeCompare(y));
   listEl.innerHTML = order.map(t => `<div class="agentgroup" data-topic="${escapeHtml(t)}"><div style="display:flex; align-items:center; gap:8px; margin:14px 0 6px; font-weight:700; text-transform:capitalize;">${agentStatus === 'pending' ? `<input type="checkbox" class="a-grp" aria-label="Select all ${escapeHtml(t)}" style="width:18px; height:18px; margin:0;">` : ''}${escapeHtml(t)} <span class="reviewreason" style="display:inline; font-weight:400; text-transform:none;">${groups[t].length}</span></div>` + groups[t].map(i => { const d = agentDrafts[i];
     const p = d.payload || {};
     let h = `<div class="agentcard" data-i="${i}">`;
-    h += `<div class="gaprow-meta" style="white-space:normal; margin-bottom:8px;">${agentStatus === 'pending' ? `<input type="checkbox" class="a-sel" aria-label="Select ${escapeHtml(d.subject || 'this draft')}" style="width:18px; height:18px; margin:0 8px 0 0; vertical-align:-3px;">` : ''}${escapeHtml(d.agent === 'local_ava' ? 'Local AVA research' : p.type === 'news_fact' || d.agent === 'news_facts' ? 'From the news' : d.agent === 'gap_research' ? 'Gap research' : 'Data quality')} &middot; ${escapeHtml(d.kind)}${p.severity ? ' &middot; ' + escapeHtml(p.severity) : ''}${p.asked_count ? ' &middot; asked ' + escapeHtml(p.asked_count) + '&times;' : ''} &middot; ${escapeHtml(new Date(d.created_at).toLocaleDateString())}</div>`;
+    h += `<div class="gaprow-meta" style="white-space:normal; margin-bottom:8px;">${agentStatus === 'pending' ? `<input type="checkbox" class="a-sel" aria-label="Select ${escapeHtml(d.subject || 'this draft')}" style="width:18px; height:18px; margin:0 8px 0 0; vertical-align:-3px;">` : ''}${escapeHtml(p.type === 'phone_number' ? 'Phone numbers' : d.agent === 'local_ava' ? 'Local AVA research' : p.type === 'news_fact' || d.agent === 'news_facts' ? 'From the news' : d.agent === 'gap_research' ? 'Gap research' : 'Data quality')} &middot; ${escapeHtml(d.kind)}${p.severity ? ' &middot; ' + escapeHtml(p.severity) : ''}${p.asked_count ? ' &middot; asked ' + escapeHtml(p.asked_count) + '&times;' : ''} &middot; ${escapeHtml(new Date(d.created_at).toLocaleDateString())}</div>`;
     if(d.kind === 'poi'){
       h += `<div class="placement-name" style="margin-bottom:8px;">Question: ${escapeHtml(d.subject)}</div>`;
       (p.places || []).forEach(pl => {
@@ -2535,6 +2536,19 @@ async function loadAgentDrafts(){
           <div class="full"><label>Summary</label><textarea class="a-rsum" style="min-height:140px;">${escapeHtml(p.summary)}</textarea></div>
         </div>${agentLinks(p.sources)}`;
       if(p.notes) h += `<div class="reviewreason" style="margin-top:8px;">Agent notes: ${escapeHtml(p.notes)}</div>`;
+    } else if(p.type === 'phone_number'){
+      const isChange = p.action === 'change';
+      h += `<div class="placement-name" style="margin-bottom:4px;">${isChange ? 'Change a number' : 'New number'}: ${escapeHtml(isChange ? (p.current_name || p.name) : p.name)}</div>
+        <div class="reviewreason">${p.official ? 'From an official gov.vc page' : 'Not a gov.vc page: check it before approving'} &middot; ${escapeHtml(({ miss: 'people asked AVA for this', wanted: 'a public body AVA has no number for', recheck: 'a re-check of a number AVA holds' })[p.why] || '')}</div>
+        ${isChange ? `<div style="font-size:13.5px; margin:6px 0;">AVA holds <b>${escapeHtml(p.current_phone)}</b>. The source now says <b>${escapeHtml(p.phone)}</b>.</div>` : ''}
+        ${p.quote ? `<div style="font-size:13.5px; margin:6px 0 8px; padding:8px 10px; border-left:3px solid var(--line); color:var(--soft);">The page says: &ldquo;${escapeHtml(p.quote)}&rdquo;</div>` : ''}
+        <div class="draftfields">
+          <div><label>Phone</label><input class="a-pphone" value="${escapeHtml(p.phone)}"></div>
+          ${isChange ? '' : `<div><label>Name</label><input class="a-pname" value="${escapeHtml(p.name)}"></div>
+          <div><label>Place</label><input class="a-ploc" value="${escapeHtml(p.location || '')}"></div>
+          <div><label>Island</label><select class="a-pisl">${agentOpts(agentMeta.islands, p.island)}</select></div>
+          <div><label>Type</label><select class="a-pcat">${agentOpts(['Emergency', 'Police', 'Fire', 'Health', 'Government', 'Customs and tax', 'Immigration', 'Airport', 'Port', 'Utility'], p.category)}</select></div>`}
+        </div>${agentLinks(p.sources)}<div class="reviewreason" style="margin-top:6px;">Approving adds it as <b>To check</b> in the Phone numbers tab.</div>`;
     } else if(p.type === 'news_fact'){
       h += `<div class="placement-name" style="margin-bottom:4px;">${escapeHtml(d.subject)}</div>
         <div class="reviewreason">From: ${escapeHtml(p.article_title || 'a news article')}${p.one_source ? ' &middot; one source so far: check it before approving' : ''}</div>
@@ -2553,7 +2567,7 @@ async function loadAgentDrafts(){
     }
     if(agentStatus === 'pending'){
       h += `<div class="reviewactions" style="margin-top:12px; flex-wrap:wrap;">
-        <button class="btn-publish" data-agent-act="approve">${d.kind === 'finding' && p.type !== 'news_fact' ? 'Acknowledge' : 'Approve &amp; publish'}</button>
+        <button class="btn-publish" data-agent-act="approve">${d.kind === 'finding' && p.type !== 'news_fact' && p.type !== 'phone_number' ? 'Acknowledge' : 'Approve &amp; publish'}</button>
         <button class="btn-danger" data-agent-act="reject">${d.kind === 'finding' ? 'Dismiss' : 'Reject'}</button>
         ${d.kind !== 'finding' ? '<button class="btn-danger" data-agent-act="reject_dismiss">Reject &amp; dismiss question</button>' : ''}
       </div>`;
@@ -2584,6 +2598,10 @@ function agentApproveBody(card, d){
     body.category = card.querySelector('.a-rcat').value;
     body.title = card.querySelector('.a-rtitle').value;
     body.summary = card.querySelector('.a-rsum').value;
+  } else if(d.payload && d.payload.type === 'phone_number'){
+    const v = sel => { const el = card.querySelector(sel); return el ? el.value : undefined; };
+    body.edits = { phone: v('.a-pphone'), name: v('.a-pname'), location: v('.a-ploc'), island: v('.a-pisl'), category: v('.a-pcat') };
+    Object.keys(body.edits).forEach(k => body.edits[k] === undefined && delete body.edits[k]);
   } else if(d.payload && d.payload.type === 'news_fact'){
     body.category = card.querySelector('.a-ncat').value;
     body.subject = card.querySelector('.a-nsub').value;
@@ -2662,6 +2680,7 @@ document.getElementById('agentDraftsList').addEventListener('click', async (e) =
     body = b.body;
     if(d.kind === 'poi'){ if(!confirm(`Publish ${body.include_only.length} place(s) to AVA now?`)) return; }
     else if(d.kind === 'reference'){ if(!confirm('Publish this overview to AVA now?')) return; }
+    else if(d.payload && d.payload.type === 'phone_number'){ if(!confirm('Add this number to the Phone numbers list (as To check) now?')) return; }
     else if(d.payload && d.payload.type === 'news_fact'){ if(!confirm('Add this to AVA\'s knowledge now?')) return; }
   } else {
     if(!confirm(act === 'reject_dismiss' ? 'Reject and remove this question from the gaps list?' : 'Reject this draft?')) return;
@@ -2694,6 +2713,7 @@ async function runAgentNow(agent, btn){
 }
 document.getElementById('agentRunGap').addEventListener('click', e => runAgentNow('gap_research', e.currentTarget));
 document.getElementById('agentRunDq').addEventListener('click', e => runAgentNow('data_quality', e.currentTarget));
+document.getElementById('agentRunPhones').addEventListener('click', e => runAgentNow('phone_numbers', e.currentTarget));
 
 // ------------------------------------------------------------- Events ---
 const EVENTS_API = '/.netlify/functions/admin-events';
