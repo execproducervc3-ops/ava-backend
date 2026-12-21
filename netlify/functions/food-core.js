@@ -149,7 +149,7 @@ const isHungry = t => {
   if (HUNGRY.test(t)) return true;
   if (NOT_FOOD_ASK.test(t)) return false;
   const a = parseAsk(t);
-  if (!a.craving) return false;
+  if (!a.craving || !a.known) return false;   // only a dish or food we know starts the food flow: "I want garbage bags" is not a craving
   if (WISH.test(t)) return true;
   return !!a.place && t.length <= 60 && !t.includes('?');   // e.g. "burger in Kingstown"
 };
@@ -167,7 +167,7 @@ function parseAsk(text) {
   if (place) out.place = place;
   const crave = CRAVINGS.filter(c => new RegExp(`\\b${c}\\b`).test(t)).sort((a, b) => b.length - a.length)[0];
   const phrase = /\b(?:craving|in the mood for|fancy|feel like|want some|want a|want)\s+([a-z ]{3,30})$/.exec(t.replace(/\b(in|near|around|at)\b.*$/, '').trim());
-  if (crave) out.craving = crave;
+  if (crave) { out.craving = crave; out.known = true; }
   else if (phrase && !/^(food|something|to eat|a bite|eat)\b/.test(phrase[1].trim())) out.craving = phrase[1].trim();
   if (/\b(surprise me|anything|whatever|any food|don'?t mind)\b/.test(t)) out.surprise = true;
   return out;
