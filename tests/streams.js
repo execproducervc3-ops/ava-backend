@@ -100,6 +100,9 @@ const ytFetch = async (url) => {
   ok('a refused channel feed falls back to the playlist feed after one retry', got.length === 2 && seq503.length === 3 && /channel_id/.test(seq503[0]) && /channel_id/.test(seq503[1]) && /playlist_id=UUvc3tv/.test(seq503[2]), seq503.join(' | '));
   let refused = ''; try { await S.feedChannel(async () => ({ ok: false, status: 503, text: async () => '' }), 'UCvc3tv0000000000000000', async () => {}); } catch (e) { refused = e.message; }
   ok('when YouTube refuses everything the error says so and points at the key', /refused the channel feed \(HTTP 503\)/.test(refused) && /API key/.test(refused));
+  const cut = S.clip('a'.repeat(199) + '\u{1F525} fire', 200);
+  ok('cutting text never leaves half an emoji (the database refuses it as invalid JSON)', cut === 'a'.repeat(199) && JSON.stringify(cut).length === 201 && !/[\uD800-\uDFFF]/.test(cut), JSON.stringify(cut).slice(-12));
+  ok('whole emoji are kept', S.clip('Nine Mornings \u{1F525}\u{1F33A}', 200) === 'Nine Mornings \u{1F525}\u{1F33A}');
   const p = S.parseFeed(FEED);
   ok('the feed is read: ids, titles with entities, dates, thumbnails; junk entries skipped', p.length === 2 && p[0].title === 'Nine Mornings 2026 & the Stubbs caravan' && p[0].description === 'Pre-dawn "fun"' && p[0].thumbnail.includes('hq.jpg') && p[1].url === 'https://www.youtube.com/watch?v=feedvideo02', JSON.stringify(p));
   const keep = T.live_streams.splice(0); T.stream_channels.push({ id: 'c3', name: 'NoId', platform: 'youtube', handle: '@NOID', channel_id: null, auto_publish: true, active: true });
