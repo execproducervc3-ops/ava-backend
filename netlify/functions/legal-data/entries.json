@@ -1,0 +1,1307 @@
+{
+ "updated": "2026-12-21",
+ "note": "kind 'act' and 'office' are plain facts with a source. kind 'guide' and 'procedure' are NEVER shown unless reviewed is true and source_url is set.",
+ "entries": [
+  {
+   "kind": "act",
+   "id": "criminal-code",
+   "title": "Criminal Code",
+   "cap": "171",
+   "keywords": [
+    "criminal",
+    "crime",
+    "offence",
+    "offense",
+    "criminal charge",
+    "arrest",
+    "theft",
+    "assault",
+    "police"
+   ],
+   "summary": "The main criminal law of Saint Vincent and the Grenadines (Chapter 171 of the Revised Laws, 2009). Amended in 2024.",
+   "source_label": "House of Assembly, Acts 2024 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202024.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "public-order",
+   "title": "Public Order Act",
+   "cap": "396",
+   "keywords": [
+    "public order",
+    "protest",
+    "march",
+    "procession",
+    "assembly",
+    "permit",
+    "noise"
+   ],
+   "summary": "Public Order Act, Chapter 396 of the Revised Laws, 2009. Amended in 2024.",
+   "source_label": "House of Assembly, Acts 2024 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202024.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "banking",
+   "title": "Banking Act",
+   "cap": "87",
+   "keywords": [
+    "bank",
+    "banking",
+    "licence",
+    "license"
+   ],
+   "summary": "Banking Act, Chapter 87 of the Revised Laws, 2009. Amended in 2025.",
+   "source_label": "House of Assembly, Acts 2025 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "immigration-restriction",
+   "title": "Immigration (Restriction) Act",
+   "cap": "114",
+   "keywords": [
+    "immigration",
+    "visa",
+    "entry",
+    "residence",
+    "work permit",
+    "foreigner",
+    "alien"
+   ],
+   "summary": "Immigration (Restriction) Act, Chapter 114 of the Revised Laws, 2009. Amended in 2025.",
+   "source_label": "House of Assembly, Acts 2025 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "business-companies",
+   "title": "Business Companies (Amendment and Consolidation) Act",
+   "cap": "149",
+   "keywords": [
+    "company",
+    "companies",
+    "business company",
+    "incorporate",
+    "ibc",
+    "offshore",
+    "struck off",
+    "liquidator",
+    "dissolve"
+   ],
+   "summary": "Chapter 149 of the Revised Laws, 2009. It is the law behind business companies being struck from the register or dissolved, as seen in the Government Gazette.",
+   "source_label": "Government Gazette notices",
+   "source_url": "https://legal.gov.vc/legal/images/PDF/2025Gazettes/Gazette_No49_2025.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "national-insurance",
+   "title": "National Insurance Act",
+   "cap": "296",
+   "keywords": [
+    "nis",
+    "national insurance",
+    "pension",
+    "contribution",
+    "benefit",
+    "funeral grant",
+    "sickness",
+    "maternity"
+   ],
+   "summary": "National Insurance Act, Chapter 296 of the Revised Laws (Issue 1/2009 text). The full Act is published as a PDF by the National Insurance Services.",
+   "source_label": "NIS (nissvg.org)",
+   "source_url": "https://www.nissvg.org/wp-content/uploads/NIS-Act.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "fiscal-incentives",
+   "title": "Fiscal Incentives Act",
+   "cap": "468",
+   "keywords": [
+    "tax holiday",
+    "incentive",
+    "factory",
+    "manufacture",
+    "enterprise"
+   ],
+   "summary": "Fiscal Incentives Act, Chapter 468 of the Revised Laws (Issue 1/2009 text), giving effect to the Agreement on Harmonisation of Fiscal Incentives to Industry.",
+   "source_label": "Customs and Excise Department",
+   "source_url": "http://customs.gov.vc/downloads/fiscal-incentives-act.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "legitimation",
+   "title": "Legitimation Act",
+   "cap": "233",
+   "keywords": [
+    "legitimation",
+    "child born out of wedlock",
+    "born out of wedlock",
+    "paternity",
+    "parents marry"
+   ],
+   "summary": "Legitimation Act, Chapter 233 of the Revised Laws. It amends the law relating to children born out of wedlock.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/wp-content/uploads/sites/58/UNICEF-Database/St-Vincent/Legitimation-Act-Cap-233.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "law-of-minors",
+   "title": "Law of Minors Act",
+   "cap": "232",
+   "keywords": [
+    "minor",
+    "custody",
+    "guardianship",
+    "child",
+    "children",
+    "grandparents",
+    "access"
+   ],
+   "summary": "Law of Minors Act, Chapter 232 of the Revised Laws. Covers custody and maintenance orders for minors, removal of a minor from the country and access by grandparents.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/getattachment/73476e5e-95a1-4a24-bd41-494ad5c529b8/LAW-OF-MINORS-ACT.aspx"
+  },
+  {
+   "kind": "act",
+   "id": "maintenance",
+   "title": "Maintenance Act",
+   "cap": "234",
+   "keywords": [
+    "maintenance",
+    "child support",
+    "child maintenance",
+    "separation",
+    "affiliation",
+    "single woman",
+    "custody"
+   ],
+   "summary": "Maintenance Act, Chapter 234 of the Revised Laws (Act No. 52 of 1989). Makes financial provision for dependants and provision for the custody of children.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www2.cavehill.uwi.edu/lawlibrary/getattachment/043295d1-5b4f-4ab2-bd61-ecb82fb495ee/MAINTENANCE-ACT.aspx"
+  },
+  {
+   "kind": "act",
+   "id": "trade-marks",
+   "title": "Trade Marks Act",
+   "cap": "315",
+   "keywords": [
+    "trademark",
+    "trade mark",
+    "brand",
+    "logo",
+    "register a name",
+    "intellectual property"
+   ],
+   "summary": "Trade Marks Act No. 46 of 2003, Chapter 315. Trade marks are registered through CIPO.",
+   "source_label": "InforMEA / FAOLEX listing",
+   "source_url": "https://www.informea.org/en/countries/vc/party-legislation"
+  },
+  {
+   "kind": "act",
+   "id": "aliens-land-holding",
+   "title": "Aliens (Land Holding Regulation) Act",
+   "cap": "316",
+   "keywords": [
+    "alien",
+    "foreigner buy land",
+    "land licence",
+    "land license",
+    "non-national",
+    "property"
+   ],
+   "summary": "Aliens (Land Holding Regulation) Act, No. 96 of 1926, Chapter 316. The Gazette lists Alien's Land Holding Licenses under the Ministry responsible.",
+   "source_label": "InforMEA / FAOLEX listing",
+   "source_url": "https://www.informea.org/en/countries/vc/party-legislation"
+  },
+  {
+   "kind": "act",
+   "id": "proceeds-of-crime",
+   "title": "Proceeds of Crime Act",
+   "cap": "180",
+   "keywords": [
+    "proceeds of crime",
+    "money laundering",
+    "mutual legal assistance",
+    "confiscation"
+   ],
+   "summary": "Proceeds of Crime Act, Chapter 180. Under its Schedule 3 the Attorney General's Chambers is the Central Authority for Mutual Legal Assistance Requests.",
+   "source_label": "Ministry of Legal Affairs and Justice",
+   "source_url": "https://legal.gov.vc/legal/index.php/18-departments"
+  },
+  {
+   "kind": "act",
+   "id": "port-authority",
+   "title": "Saint Vincent and the Grenadines Port Authority Act",
+   "cap": "362",
+   "keywords": [
+    "port",
+    "port authority",
+    "cargo",
+    "harbour",
+    "harbor"
+   ],
+   "summary": "Port Authority Act, Chapter 362. A 2025 Act provides for restructuring the Port Authority.",
+   "source_label": "House of Assembly, Acts 2025 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"
+  },
+  {
+   "kind": "office",
+   "id": "attorney-general",
+   "title": "Ministry of Legal Affairs and Justice / Attorney General's Chambers",
+   "keywords": [
+    "attorney general",
+    "legal affairs",
+    "ag chambers",
+    "legal advice",
+    "mutual legal assistance",
+    "law revision",
+    "lawyer"
+   ],
+   "summary": "Grandby Street, Kingstown, in the Methodist Building opposite the Seventh Day Adventist Church. Tel (784) 457-2807. PBX (784) 456-1111 ext 4661. Email ag@gov.vc. It prepares legislation for the House of Assembly and publishes the Government Gazette. It does not give personal legal advice to the public.",
+   "source_label": "Ministry of Legal Affairs and Justice website, checked 2026-12-21 (numbers not tested by call)",
+   "source_url": "https://legal.gov.vc/legal/index.php/news/49-government-notices"
+  },
+  {
+   "kind": "office",
+   "id": "house-of-assembly",
+   "title": "Clerk of the House of Assembly",
+   "keywords": [
+    "parliament",
+    "house of assembly",
+    "hansard",
+    "bill",
+    "acts",
+    "clerk",
+    "passed"
+   ],
+   "summary": "Temporary Parliament Building, Calliaqua. Tel (784) 451-2494 or 457-1872. Email parliament.hoa@gov.vc or clerk.hoa@gov.vc. Publishes yearly lists of Acts passed as PDFs at assembly.gov.vc.",
+   "source_label": "House of Assembly website, checked 2026-12-21 (numbers not tested by call)",
+   "source_url": "https://assembly.gov.vc/assembly/index.php/acts-sp-1308988606"
+  },
+  {
+   "kind": "office",
+   "id": "cipo",
+   "title": "Commerce and Intellectual Property Office (CIPO)",
+   "keywords": [
+    "cipo",
+    "company name",
+    "business registration",
+    "register a business",
+    "trademark",
+    "trade mark",
+    "patent",
+    "business search",
+    "name reservation",
+    "external company"
+   ],
+   "summary": "First Floor, Brewster's Building, McCoy Street, Kingstown. Online business search and company-name reservation at cipo.gov.vc. Also the place to check that an intellectual-property name has not already been registered.",
+   "source_label": "CIPO website, checked 2026-12-21",
+   "source_url": "https://cipo.gov.vc/"
+  },
+  {
+   "kind": "office",
+   "id": "high-court-registry",
+   "title": "Registry of the High Court",
+   "keywords": [
+    "high court",
+    "judgment",
+    "judgement",
+    "encumbrance",
+    "court registry",
+    "cause book",
+    "court record",
+    "search court"
+   ],
+   "summary": "The Registry of the High Court is where judgments and encumbrances against a person or property are searched. There is no public online search for it that AVA knows of. Eastern Caribbean Supreme Court judgments are published online by the ECSC.",
+   "source_label": "World Bank Doing Business profile; ECSC",
+   "source_url": "https://archive.doingbusiness.org/content/dam/doingBusiness/country/s/st-vincent-and-the-grenadines/VCT.pdf"
+  },
+  {
+   "kind": "office",
+   "id": "land-registry",
+   "title": "Land Registry",
+   "keywords": [
+    "land registry",
+    "deed",
+    "title deed",
+    "mortgage",
+    "land",
+    "conveyance",
+    "land search"
+   ],
+   "summary": "The Land Registry holds title deeds and mortgages. The original deed is filed there and becomes the record of the land. AVA knows of no online search; searches are done in person. A government project to digitise land records is under way.",
+   "source_label": "Searchlight, Your right to search documents (2018)",
+   "source_url": "https://searchlight.vc/searchlight/understanding-the-law/2018/11/09/your-right-to-search-documents"
+  },
+  {
+   "kind": "office",
+   "id": "gazette",
+   "title": "Government Gazette",
+   "keywords": [
+    "gazette",
+    "notice",
+    "vacancy",
+    "legal notice",
+    "sro",
+    "statutory rules",
+    "published by authority",
+    "land acquisition"
+   ],
+   "summary": "Published by authority, usually on Tuesdays, as PDFs by year at legal.gov.vc. Mostly appointments, vacancies, company strike-off notices, land acquisitions and some new Acts and regulations (SROs).",
+   "source_label": "Ministry of Legal Affairs and Justice",
+   "source_url": "https://legal.gov.vc/legal/images/PDF/2026Gazettes/Gazette_No_20_2026.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "protection-of-employment",
+   "title": "Protection of Employment Act, 2003",
+   "keywords": [
+    "employment",
+    "job",
+    "fired",
+    "dismissal",
+    "dismissed",
+    "terminated",
+    "severance",
+    "redundancy",
+    "pregnant",
+    "maternity",
+    "employee",
+    "employer",
+    "work"
+   ],
+   "summary": "Act No. 20 of 2003. The main law on employment and termination. A World Bank report cites its section 16 for the ban on dismissing pregnant workers. A revision has been discussed for years; AVA has not confirmed whether a newer version is in force. Chapter number not confirmed.",
+   "source_label": "Searchlight; World Bank Women, Business and the Law 2024",
+   "source_url": "https://searchlight.vc/searchlight/understanding-the-law/2007/02/23/protection-of-employment"
+  },
+  {
+   "kind": "act",
+   "id": "wages-councils",
+   "title": "Wages Councils Act, 1953",
+   "keywords": [
+    "minimum wage",
+    "wages",
+    "wage order",
+    "pay",
+    "salary",
+    "domestic worker",
+    "industrial worker",
+    "shop assistant"
+   ],
+   "summary": "Provides for wages councils and the wage orders that set minimum wages for particular kinds of work. Wage Regulation Orders have been issued for domestic workers (2008) and industrial workers (2024). Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "employers-servants",
+   "title": "Employers and Servants Act, 1937",
+   "keywords": [
+    "wages paid",
+    "pay day",
+    "paid in money",
+    "fortnight",
+    "payment of wages"
+   ],
+   "summary": "Requires wages to be paid by the employer only in money, at intervals not exceeding fourteen days. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "trade-unions",
+   "title": "Trade Unions Act, 1950",
+   "keywords": [
+    "union",
+    "trade union",
+    "strike",
+    "collective"
+   ],
+   "summary": "The Trade Unions Act, 1950. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "shop-hours",
+   "title": "Shop (Hours of Opening and Employment) Act, 1942",
+   "keywords": [
+    "shop hours",
+    "opening hours",
+    "shop assistant",
+    "closing time",
+    "overtime"
+   ],
+   "summary": "The Shop (Hours of Opening and Employment) Act, 1942. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "foreign-workers",
+   "title": "Employment of Foreign Nationals and Commonwealth Citizens Act, 1973",
+   "keywords": [
+    "foreign worker",
+    "work permit",
+    "non-national",
+    "commonwealth",
+    "hire foreigner"
+   ],
+   "summary": "Regulates the employment of foreign nationals and Commonwealth citizens in Saint Vincent and the Grenadines. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "employment-women-children",
+   "title": "Employment of Women, Young Persons and Children Act",
+   "keywords": [
+    "child labour",
+    "child labor",
+    "young person",
+    "minimum age",
+    "children working",
+    "night work"
+   ],
+   "summary": "Chapter 209 of the Revised Laws, 2009. Includes a prohibition of employment of a child, offences and penalties, and proof of age.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/getattachment/6e32e97a-fbac-4e61-bad9-2bbcd5479fe3/EMPLOYMENT-OF-WOMEN,-YOUNG-PERSONS-AND-CHILDREN-AC.aspx",
+   "cap": "209"
+  },
+  {
+   "kind": "act",
+   "id": "domestic-violence",
+   "title": "Domestic Violence Act, 2015",
+   "keywords": [
+    "domestic violence",
+    "abuse",
+    "protection order",
+    "occupation order",
+    "abusive partner",
+    "violence at home",
+    "stalking",
+    "harassment"
+   ],
+   "summary": "Act No. 7 of 2015, passed 30 April 2015. It covers protection orders, police powers of entry and arrest. UN Women's portal also lists the older Domestic Violence (Summary Proceedings) Act, 1995; AVA has not confirmed which provisions apply today. For danger now, never use AVA: call the police. Family Court handles these cases.",
+   "source_label": "UN Women Caribbean GBV law portal",
+   "source_url": "https://caribbean.unwomen.org/en/caribbean-gender-portal/st-vincent-and-grenadines"
+  },
+  {
+   "kind": "act",
+   "id": "drugs-misuse",
+   "title": "Drugs (Prevention of Misuse) Act",
+   "keywords": [
+    "drugs",
+    "drug",
+    "marijuana",
+    "cannabis",
+    "possession",
+    "narcotics",
+    "misuse"
+   ],
+   "summary": "Chapter 284 of the Laws of Saint Vincent and the Grenadines, as cited in a 2019 government amendment bill. Amendments were proposed to section 7. AVA does not hold penalties or current wording.",
+   "source_label": "Government of SVG (gov.vc), draft amendment bill",
+   "source_url": "https://www.gov.vc/images/pdf_documents/Drugs-Prevention-of-Misuse-Amendment-Bill-2018KDeditsAlternative.pdf",
+   "cap": "284"
+  },
+  {
+   "kind": "act",
+   "id": "rent-laws",
+   "title": "Recovery of Possession Act, Rent Recovery Act and Rent Restriction Act",
+   "keywords": [
+    "rent",
+    "landlord",
+    "tenant",
+    "eviction",
+    "evict",
+    "lease",
+    "deposit",
+    "arrears",
+    "renting",
+    "house rent",
+    "tenant rights",
+    "landlord and tenant",
+    "rent increase",
+    "rent dispute",
+    "notice to quit",
+    "locked out",
+    "evicted",
+    "kicked out",
+    "landlord"
+   ],
+   "summary": "The Acts a property-guide site lists for landlord and tenant matters: Recovery of Possession Act (Chapter 92), Rent Recovery Act (Chapter 94) and Rent Restriction Act (Chapter 249), all numbered in the 1990 edition, which AVA cannot match to the 2009 numbering. From a Caribbean property-law textbook: the Rent Restriction Act applies to building land and dwelling houses, and Acts of this kind generally limit what rent a landlord can demand and stop a landlord recovering possession except by court order or judgment. From the same property guide: the first rent can be freely agreed, premises can be rented without a written contract, a landlord's recourse is the High Court where the rent is more than EC$100 a month, the court looks at hardship before ordering possession, and the Marshal can levy on goods for rent arrears. AVA could not find the text of the Rent Restriction Act, so it cannot say what the rent limits are, whether there is a rent board or tribunal, or what notice periods apply. Those need the Act itself or a lawyer.",
+   "source_label": "Global Property Guide (third party); Commonwealth Caribbean Property Law (textbook); vLex Caribbean",
+   "source_url": "https://www.globalpropertyguide.com/Caribbean/St-Vincent-and-Grenadines/Landlord-and-Tenant"
+  },
+  {
+   "kind": "act",
+   "id": "consumer-protection",
+   "title": "Consumer Protection Act, No. 12 of 2020",
+   "keywords": [
+    "consumer",
+    "refund",
+    "faulty",
+    "warranty",
+    "complaint",
+    "shop refund",
+    "rights as a customer",
+    "no refund",
+    "no-refund sign",
+    "consumer rights",
+    "consumer protection act",
+    "faulty goods",
+    "defective product",
+    "unfair contract",
+    "consumer affairs",
+    "consumer complaint",
+    "return",
+    "exchange",
+    "replace",
+    "defective",
+    "subscription",
+    "cancel",
+    "rescind",
+    "online shopping",
+    "price",
+    "overcharged",
+    "tribunal",
+    "consumer department",
+    "mediation"
+   ],
+   "summary": "Consumer Protection Act, No. 12 of 2020 (assented 31 August 2020; 13 parts). Read from the Act's text. COMMENCEMENT: section 1 says the Act starts on a day the Governor-General appoints by Proclamation in the Gazette, different provisions may start on different days, and any provision not started within 24 months of assent starts the day after that period ends (about the end of August 2022). Whether and when it was proclaimed earlier is not confirmed; a lawyer or the Consumer Affairs Department can confirm. It does not apply to contracts made before it came into operation. WHO: it applies to everyone in trade or business; the Minister can exempt categories by order. Consumers have the Act's rights in relation to public utilities (section 5); the Department may act on a utility after consulting the utility's regulator. COMPLAINTS: a consumer who says they were adversely affected can complain to the Consumer Department, orally (including by phone) or in writing; it must be in writing if you are considering litigation or further action (sections 10 and 12). Grounds include unfair trade practices or terms, defective goods, deficient services, being charged more than the displayed or agreed price, and unsafe goods (section 11). The Department will only investigate if you first complained to the supplier and did not get reasonable redress; it can refuse if the matter is trivial, frivolous, filed more than two years after the cause of action (unless the Director accepts a good reason for delay), or better dealt with elsewhere (section 13). A parent or guardian can complain for a minor. You cannot take the same complaint to both the Tribunal and a court (section 10). SETTLEMENT: conciliation or mediation arranged by the Department is optional; mediator fees are shared equally; a settlement is binding and can be enforced in court (sections 27 to 30). If the supplier does not satisfy or respond to the Department's findings, or mediation fails, the Department may refer the complaint to the Consumer Protection Tribunal (section 26). The Tribunal can only award compensatory damages and costs; both sides may appear or be represented by a lawyer; hearings are normally public; ignoring a Tribunal order is an offence with a fine up to $10,000 or two years in prison; appeal to the High Court is within 21 days of the order (sections 35 to 39). RIGHTS: a supplier must replace or repair defective goods and cover costs; goods that are materially different from how they were described can be returned and, if not fixed after a reasonable time, the supplier must give back the value, with no restocking fee. Goods returned for being defective in a material particular from their description must be replaced within 14 days or refunded at the consumer's choice; failing to do so is an offence with a $5,000 fine (section 71). You are NOT entitled to a refund just because you changed your mind about goods that match what you asked for (sections 71 and 72). Where there is no express warranty, an implied warranty of six months on parts and labour applies, and goods and services must be of reasonably acceptable quality (sections 66 and 67). For distance, direct or electronic sales you can rescind within 14 business days of delivery, or within 5 business days if no goods are delivered, and the supplier must return payment within 5 business days; you can rescind within six months if the supplier broke the Act or was unlicensed; you can cancel a continuing or subscription service on 30 days' written notice without penalty (section 51). Unsolicited goods or services need not be paid for and payment made can be demanded back in writing within one year, to be refunded within 10 days (section 44). Cancellation charges for reservations must be reasonable (section 50). The Minister said in March 2026 that a 'no-refund' sign is often a violation of the Act; the text above shows refunds are required in the situations listed, not on every return. Text was read from a scanned PDF and may have small reading errors; penalties and time limits not listed here are not given. General information, not legal advice.",
+   "source_label": "Consumer Protection Act No. 12 of 2020 (text from the NTRC PDF supplied by Rohan); Minister's statement, ONE News SVG, March 2026",
+   "source_url": "http://ntrc.vc/setup/docs/legislations/CONSUMER%20PROTECTION%20ACT%202020.pdf",
+   "cap": "Act No. 12 of 2020"
+  },
+  {
+   "kind": "act",
+   "id": "married-womens-property",
+   "title": "Married Women's Property Act",
+   "keywords": [
+    "married woman",
+    "property",
+    "wife",
+    "own land",
+    "marriage property"
+   ],
+   "summary": "Cited by the World Bank's Women, Business and the Law 2024 report (articles 3 and 4) for women's ownership of property. Chapter number not confirmed.",
+   "source_label": "World Bank, Women Business and the Law 2024",
+   "source_url": "https://www.worldbank.org/content/dam/sites/wbl/documents/pilot/2024-nov-14/WBL24_2-0_St-vincent-and-the-grenadines.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "administration-of-estates",
+   "title": "Administration of Estates Act",
+   "keywords": [
+    "inherit",
+    "inheritance",
+    "estate",
+    "will",
+    "died",
+    "death",
+    "intestate",
+    "executor",
+    "probate",
+    "family land"
+   ],
+   "summary": "Cited by the World Bank's Women, Business and the Law 2024 report (article 62) on inheritance by sons and daughters. For wills and probate, see a lawyer and the High Court Registry. Chapter number not confirmed.",
+   "source_label": "World Bank, Women Business and the Law 2024",
+   "source_url": "https://www.worldbank.org/content/dam/sites/wbl/documents/pilot/2024-nov-14/WBL24_2-0_St-vincent-and-the-grenadines.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "education-act",
+   "title": "Education Act, 2005",
+   "keywords": [
+    "school",
+    "education",
+    "student",
+    "teacher",
+    "truant",
+    "attendance"
+   ],
+   "summary": "The Education Act, 2005. Chapter number not confirmed.",
+   "source_label": "LawCodex (lists Acts published as PDFs by government sites)",
+   "source_url": "https://github.com/LawCodex/vc"
+  },
+  {
+   "kind": "guide",
+   "id": "g-driving-licence",
+   "title": "Driver's licence basics",
+   "keywords": [
+    "driver's licence",
+    "drivers license",
+    "driving licence",
+    "licence renewal",
+    "renew licence",
+    "driving permit",
+    "visitor driving",
+    "international permit",
+    "unlicensed",
+    "uninsured"
+   ],
+   "summary": "A driver's licence can be renewed thirty days before your birth date and paid on or before it. Driving an uninsured or unlicensed vehicle can result in suspension of the driver's licence. Visitors can get a temporary driving permit. Holders of an international driving permit from a signatory country, or a valid permit from another Commonwealth West Indian country, are exempt from needing an SVG permit, but a foreign international permit must first be registered with the Licensing Authority, and it only covers the vehicle class it covers abroad.",
+   "source_label": "Government of SVG (gov.vc) driver's licence page and Ministry of Finance FAQ",
+   "source_url": "https://finance.gov.vc/finance/index.php/frequently-asked-questions/248-what-is-the-procedure-in-acquiring-a-temporary-vincentian-drivers-license",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-workers-basics",
+   "title": "Workers: pay, funeral leave, pregnancy",
+   "keywords": [
+    "pay day",
+    "funeral leave",
+    "compassionate leave",
+    "paid in money",
+    "pregnant dismissed",
+    "fired pregnant",
+    "industrial worker"
+   ],
+   "summary": "Wages must be paid in money at intervals not exceeding fourteen days (Employers and Servants Act, 1937). Under the Industrial Workers wage order, an employee should be granted three days' compassionate leave for a funeral in SVG and up to five for a funeral overseas. A World Bank report says dismissing pregnant workers is prohibited (Protection of Employment Act, section 16). Contact the Department of Labour for your own situation.",
+   "source_label": "Department of Labour (dol.gov.vc); World Bank WBL 2024",
+   "source_url": "https://dol.gov.vc/dol/images/pdf/DOLBrochures/Industrial_Workers.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-business-name",
+   "title": "Registering or checking a business name",
+   "keywords": [
+    "register a business",
+    "business name",
+    "name search",
+    "company name",
+    "reserve name",
+    "business search",
+    "start a business"
+   ],
+   "summary": "CIPO runs an online business search and company-name reservation. A 2020 World Bank profile says a request for name search and reservation (Form 26) carries a fee of XCD 25 payable to CIPO; confirm the current fee with CIPO. Records beyond the basic search are held behind certified extracts.",
+   "source_label": "CIPO website; World Bank Doing Business profile (2020)",
+   "source_url": "https://cipo.gov.vc/",
+   "reviewed": false
+  },
+  {
+   "kind": "act",
+   "id": "telecommunications-act",
+   "title": "Telecommunications Act and Dispute Resolution Regulations",
+   "cap": "418",
+   "keywords": [
+    "flow",
+    "digicel",
+    "telecom",
+    "telecommunications",
+    "phone bill",
+    "internet",
+    "broadband",
+    "mobile",
+    "data plan",
+    "credit",
+    "cable",
+    "overcharged",
+    "disconnected phone",
+    "cell",
+    "wifi",
+    "wi-fi"
+   ],
+   "summary": "Telecommunications Act, Chapter 418 of the Revised Laws, 2009, which sets up the NTRC. The Telecommunications (Dispute Resolution) Regulations, 2007 let the NTRC handle consumer disputes with providers. Providers must keep NTRC complaint forms readily available.",
+   "source_label": "NTRC annual report 2023; Searchlight reports on the NTRC",
+   "source_url": "https://ntrc.vc/docs/annual%20report/NTRC_Annual_Report_2023_Public.pdf"
+  },
+  {
+   "kind": "office",
+   "id": "ntrc",
+   "title": "National Telecommunications Regulatory Commission (NTRC)",
+   "keywords": [
+    "ntrc",
+    "complaint",
+    "flow",
+    "digicel",
+    "telecom complaint",
+    "file a complaint",
+    "bad service",
+    "unaccountable charges",
+    "disconnections",
+    "internet complaint",
+    "phone complaint"
+   ],
+   "summary": "The regulator for phone, mobile and internet services (Flow, Digicel and others). Step 1: file a Statement of Complaint (Form 1) directly with the provider; forms are at the provider's office, at the NTRC office in Kingstown, or downloadable from ntrc.vc. The provider must send a confirmation of receipt within 3 business days and must make reasonable efforts to resolve it within 30 days; the 30 days run from the date the complaint is filed, not from when the fault happened. Step 2: if it is still unresolved after 30 days, either party may apply to the NTRC on the Application for Assistance form (Form 2), filed in triplicate, one copy to the NTRC, one to ECTEL in St. Lucia and one to the provider. NTRC office: 2nd Floor, NIS Building, Upper Bay Street, P.O. Box 2368, Kingstown. Phone and WhatsApp (784) 457-2279. Email ntrc@ntrc.vc. The NTRC has directed Flow (Cable & Wireless) to stop sending automated final disconnection notices (from June 2016) and instead have an actual employee speak directly to the account holder, with a record kept of who was spoken to.",
+   "source_label": "NTRC File Complaint page; NTRC Directives and Notification for Disconnection pages; contact details (number not tested by call)",
+   "source_url": "https://www.ntrc.vc/?p=1202"
+  },
+  {
+   "kind": "act",
+   "id": "electricity-supply-act",
+   "title": "Electricity Supply Act",
+   "keywords": [
+    "vinlec",
+    "electricity",
+    "electric bill",
+    "light bill",
+    "disconnect",
+    "disconnection",
+    "deposit",
+    "meter",
+    "estimated bill",
+    "power cut",
+    "outage",
+    "arrears",
+    "reconnect",
+    "billing"
+   ],
+   "summary": "The law under which VINLEC supplies electricity. VINLEC's own Customer Services page says the electricity supply is subject to disconnection after the due date for unpaid sums (current charges and/or arrears) WITHOUT prior notification, so a notice before cut-off should not be assumed. VINLEC's page also says a customer's own request for disconnection of service is done on the stated date provided one week's clear notice is given. AVA did not find an independent electricity complaints regulator comparable to the NTRC; electricity disputes do not go to the NTRC, and a complaint starts with VINLEC itself. Chapter number not confirmed. VINLEC's service charge page lists a reconnection charge of $20.00 plus $3.00 VAT for service disconnected for non-payment, and says reconnection cannot be guaranteed within 48 hours and outstanding balances must be paid first. Its security deposit rules: a deposit may be required for new service, and an increase may be required after disconnection for non-payment; the deposit shall not exceed two months' estimated gross bill; interest is 2% a year; the company must explain why a deposit is required. In August 2026 the Prime Minister directed VINLEC to show 'grace' and not disconnect struggling customers on the old timeframes; no new rules were published. VINLEC contact: Paul's Avenue, Kingstown, phone (784) 456-1701, emergency line (784) 456-1540, email vinlec@vinlec.com; complaints and service request forms at vinlec.com/customer-complaints.",
+   "source_label": "VINLEC Customer Services, Service Charge and Security Deposit, and Contact Us pages; St Vincent Times, Aug 2026",
+   "source_url": "https://www.vinlec.com/contents/service-charge-and-security-deposit"
+  },
+  {
+   "kind": "guide",
+   "id": "g-utility-complaints",
+   "title": "Problems with Flow, Digicel or VINLEC",
+   "keywords": [
+    "complain",
+    "complaint",
+    "overcharged",
+    "wrong bill",
+    "disconnected",
+    "cut off",
+    "bad service",
+    "utility"
+   ],
+   "summary": "Phone, mobile and internet (Flow, Digicel): file Form 1 with the provider and keep a copy; they must confirm receipt within 3 business days and try to resolve it within 30 days of filing. If it is unresolved after 30 days, apply to the NTRC on Form 2, in triplicate (NTRC, ECTEL in St. Lucia and the provider). Electricity (VINLEC): electricity disputes do not go to the NTRC. VINLEC's own terms say supply can be disconnected after the due date for unpaid sums without prior notification, (the Prime Minister asked VINLEC in August 2026 to show grace to struggling customers, but no new rule was published), so pay or contact VINLEC before the due date if a bill is wrong. VINLEC said in October 2025 that estimated billing was a short-term measure and accounts would be adjusted when actual readings are available. Keep your bills, receipts and dates, and ask for the reason in writing. Flow: the NTRC has directed that a real person, not an automated message, must speak to the account holder before a final disconnection. VINLEC reconnection after non-payment is $20.00 plus $3.00 VAT and a security deposit increase may be required. Consumers also have rights in relation to public utilities under the Consumer Protection Act No. 12 of 2020 (section 5); the Consumer Department may act on a utility after consulting its regulator. AVA could not confirm that the Act has been proclaimed.",
+   "source_label": "NTRC File Complaint page; VINLEC Customer Services page; VINLEC statement via One News 2025, to be reviewed",
+   "source_url": "https://www.ntrc.vc/?p=1202",
+   "reviewed": false
+  },
+  {
+   "kind": "case",
+   "id": "case-webb-fire",
+   "title": "Webb and Webb v Eustace Auto Supplies Ltd and Quammie (High Court, 2017)",
+   "keywords": [
+    "fire",
+    "neighbour",
+    "neighbor",
+    "property damage",
+    "damage to property",
+    "negligence",
+    "vicarious",
+    "burnt",
+    "spread"
+   ],
+   "summary": "VC 2017 HC 35. A High Court claim about damage to property by a fire that spread from the adjoining property, argued on negligence, vicarious liability and the rule in Rylands v Fletcher. The claims were dismissed. Shown only as an example that such claims go to the High Court and can fail; every case depends on its facts.",
+   "source_label": "vLex, High Court judgment headnote",
+   "source_url": "https://st-vincent.vlex.com/vid/webb-and-webb-v-792564881"
+  },
+  {
+   "kind": "case",
+   "id": "case-stapleton-vehicle",
+   "title": "Stapleton v Chambers and Williams (High Court, 2015)",
+   "keywords": [
+    "negligence",
+    "vehicle",
+    "employer",
+    "vicarious",
+    "injury",
+    "accident",
+    "bus",
+    "brakes",
+    "public liability",
+    "injured"
+   ],
+   "summary": "VC 2015 HC 5. A High Court claim about a fall and injuries involving a vehicle, on whether the vehicle's owner and employer was vicariously liable for the driver's negligence. Judgment was entered for the claimant. Shown only as an example; every case depends on its facts.",
+   "source_label": "vLex, High Court judgment headnote",
+   "source_url": "https://st-vincent.vlex.com/vid/stapleton-v-chambers-and-792902557"
+  },
+  {
+   "kind": "office",
+   "id": "gov-property-damage",
+   "title": "Damage to government property (walls, bridges, railings)",
+   "keywords": [
+    "government property",
+    "guard rail",
+    "railing",
+    "wall",
+    "bridge",
+    "crash into",
+    "damaged government",
+    "public property",
+    "casson hill"
+   ],
+   "summary": "Government has said it is seeking compensation from drivers who damage government property such as walls, bridges and railings (Casson Hill is a frequent example).",
+   "source_label": "Searchlight, 22 November 2022",
+   "source_url": "https://www.searchlight.vc/news/2022/11/22/drivers-damage-government-property-will-pay-compensation-pm-gonsalves"
+  },
+  {
+   "kind": "procedure",
+   "id": "p-pre-action",
+   "title": "Before suing: pre-action protocols",
+   "keywords": [
+    "sue",
+    "lawsuit",
+    "claim form",
+    "pre-action",
+    "demand letter",
+    "court claim",
+    "compensation claim",
+    "limitation period"
+   ],
+   "summary": "The Eastern Caribbean Supreme Court's practice direction on pre-action protocols was published in the Government Gazette of 2 January 2024. Its stated aims include encouraging early exchange of full information about the prospective claim. It also notes that where the limitation period is about to expire, the claimant should give as much written notice as possible. AVA does not hold the limitation periods: ask a lawyer promptly, because time limits can bar a claim.",
+   "source_label": "Government Gazette No. 1 of 2024",
+   "source_url": "https://legal.gov.vc/legal/images/PDF/2024Gazettes/Gazette_No_1_2024.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-damage-liability",
+   "title": "Damage to your property and public liability: how claims work",
+   "keywords": [
+    "damage",
+    "damaged my",
+    "compensation",
+    "public liability",
+    "who pays",
+    "liable",
+    "insurance claim",
+    "property damage",
+    "accident"
+   ],
+   "summary": "AVA did not find an Occupiers' Liability Act or a Crown Proceedings Act for SVG. Claims for damage and injury appear to be brought in the High Court on negligence, vicarious liability and similar common-law grounds, as in the published judgments. Keep photos, receipts, dates, witness names and police or insurer reference numbers. Tell your insurer early. A lawyer can tell you the time limit and the right defendant; for personal injury or damage claims against a business, VINLEC or government, the Attorney General's Chambers does not advise you.",
+   "source_label": "High Court judgments on vLex; Gazette No. 1 of 2024",
+   "source_url": "https://st-vincent.vlex.com/vid/webb-and-webb-v-792564881",
+   "reviewed": false
+  },
+  {
+   "kind": "act",
+   "id": "education-school-damage",
+   "title": "Education Act, 2005: damage to school property and student discipline",
+   "keywords": [
+    "school",
+    "students",
+    "pupils",
+    "school kids",
+    "school children",
+    "throwing",
+    "throwing stones",
+    "stones",
+    "school compound",
+    "vandalism",
+    "vandalise",
+    "student damage",
+    "principal",
+    "suspend",
+    "suspension",
+    "damage by students"
+   ],
+   "summary": "A senior Ministry of Education officer said in 2017 that section 145 of the Education Act sets out the consequences of damaging school property, with a fine of up to EC$500 for students under 16 on conviction. Principals may suspend a student for up to 10 school days for gross misconduct that is a risk or danger to staff or other students. Damage to public property is also a criminal offence; a teenager was charged with Damage to Property for damaging a secondary school's property in 2023. AVA found nothing in these sources about damage caused by students to people or property OUTSIDE the school, or about who pays for it.",
+   "source_label": "Searchlight 2017 and 2018; Searchlight court report 2023",
+   "source_url": "https://www.searchlight.vc/features/2017/08/04/students-on-video-tossing-around-school-furniture/"
+  },
+  {
+   "kind": "guide",
+   "id": "g-school-kids-damage",
+   "title": "Students damaging neighbouring property or vehicles from a school compound",
+   "keywords": [
+    "school kids",
+    "students throwing",
+    "throwing from school",
+    "stones from school",
+    "items thrown",
+    "damaged my car from school",
+    "school damaged my vehicle",
+    "school compound",
+    "neighbour school",
+    "school next to my house"
+   ],
+   "summary": "AVA does not know who is legally responsible when students cause damage outside the school, whether the student, parent, the school or the Ministry. A 2019 Searchlight editorial said there is no clear system to hold parents financially responsible for damage their children do and that school regulations are unclear. What people commonly do: photograph the damage and the place it came from with dates and times; tell the principal in writing and keep a copy; write to the Ministry of Education (Chief Education Officer) if it continues; make a police report if property is damaged; tell your insurer; and ask a lawyer about claiming and time limits, since a claim against a government school is a claim against the Government.",
+   "source_label": "Searchlight editorial, 16 Aug 2019; general practice, to be reviewed",
+   "source_url": "https://searchlight.vc/searchlight/editorial/2019/08/16/schools-repairs-maintenance-and-vandalism",
+   "reviewed": false
+  },
+  {
+   "kind": "act",
+   "id": "possessory-titles",
+   "title": "Possessory Titles Act",
+   "cap": "328",
+   "keywords": [
+    "possessory title",
+    "adverse possession",
+    "squatter",
+    "occupancy",
+    "occupied land",
+    "lived on land",
+    "land ownership by occupation",
+    "12 years",
+    "twelve years",
+    "claim land",
+    "family land",
+    "possession",
+    "lived on",
+    "living on this land",
+    "occupy",
+    "occupying",
+    "occupied",
+    "years on the land",
+    "years on this land",
+    "own the land i"
+   ],
+   "summary": "Chapter 328, 'An Act to facilitate the obtaining of title to land by persons claiming through adverse possession' (Act No. 38 of 2004). Adverse possession means factual, exclusive and undisturbed possession of a parcel of land for a continuous period of twelve years or more with the intention to possess it as owner. A person applies to the High Court for a declaration of possessory title; the Act provides for affidavits, a plan, notice and advertisements, and service on adjoining owners. AVA found a High Court decision dismissing an application because the period of possession was interrupted. A rent-paying tenant who stays on cannot claim adverse possession.",
+   "source_label": "FAOLEX text of the Act; Searchlight 'Understanding the Law'; High Court judgment on vLex",
+   "source_url": "https://faolex.fao.org/docs/pdf/stv177133.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "limitation-act",
+   "title": "Limitation Act",
+   "cap": "129",
+   "keywords": [
+    "limitation",
+    "time limit",
+    "statute of barred",
+    "barred",
+    "recover land",
+    "twelve years",
+    "12 years",
+    "deadline to sue",
+    "how long to sue"
+   ],
+   "summary": "Chapter 129 of the Revised Laws, 2009 (cited in a 2019 High Court judgment on adverse possession, sections 17(1) and 19). A Searchlight explainer says it prevents a person recovering land held by another after twelve years from when the right of action accrued. AVA does not hold other time limits: ask a lawyer promptly.",
+   "source_label": "High Court judgment John v McIntosh (2019); Searchlight 2008",
+   "source_url": "https://worldcourts.com/ecsc/eng/decisions/2019.09.17_John_v_Mcintosh.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "land-transfer-deeds",
+   "title": "Registration of Documents Act and transfer of land by deed",
+   "keywords": [
+    "transfer land",
+    "transfer of land",
+    "deed",
+    "conveyance",
+    "buying land",
+    "selling land",
+    "sell land",
+    "buy land",
+    "deed of gift",
+    "gift of land",
+    "stamp duty",
+    "land registry",
+    "re-conveyance",
+    "mortgage cleared",
+    "land transfer",
+    "give land to my child"
+   ],
+   "summary": "Land is transferred by deed under the Registration of Documents Act, and the original deeds are lodged at the Land Registry in the Court House building in Kingstown. A lawyer searches the Land Registry for encumbrances and mortgages (a mortgage needs a re-conveyance to clear it) and drafts the deed. A Searchlight explainer says the deed must be registered within six months of signing. Dated articles report tax on a sale of 10% of the value shared equally by vendor and purchaser (5% each), and a registration fee; a deed of gift must also be registered, with stamp duty on its value unless the relative falls in a prescribed exempt category. A third-party guide says the stamp office will not stamp a deed of sale or mortgage while property tax arrears are outstanding. Foreign buyers need an Alien Land Holding Licence. Fees change: confirm with a lawyer.",
+   "source_label": "Searchlight 'Understanding the Law' series; Expanship; Global Property Guide",
+   "source_url": "https://searchlight.vc/searchlight/understanding-the-law/2006/08/18/transfer-of-land"
+  },
+  {
+   "kind": "case",
+   "id": "case-billingy-possession",
+   "title": "Billingy v Woodley and the other heirs (High Court)",
+   "keywords": [
+    "adverse possession",
+    "possessory title",
+    "interrupted",
+    "dismissed",
+    "heirs",
+    "family land",
+    "yambou"
+   ],
+   "summary": "SVGHPT2010/0007. An application for a declaration of possessory title based on twelve years of adverse possession was dismissed because the period of possession was found to have been interrupted, and a failure under section 8 of the Possessory Titles Act was held to be fatal. Shown only as an example; every case depends on its facts.",
+   "source_label": "vLex, High Court judgment headnote",
+   "source_url": "https://st-vincent.vlex.com/vid/billingy-v-woodley-and-792694169"
+  },
+  {
+   "kind": "act",
+   "id": "intestacy",
+   "title": "Dying without a will (intestacy): Administration of Estates Act",
+   "keywords": [
+    "no will",
+    "without a will",
+    "died without a will",
+    "intestate",
+    "letters of administration",
+    "administrator",
+    "family land",
+    "who gets the land",
+    "siblings",
+    "heirs",
+    "dispute over land",
+    "dispute over will",
+    "contested will",
+    "challenge a will",
+    "probate"
+   ],
+   "summary": "The Administration of Estates Act governs it (chapter number not confirmed), and the High Court deals with inheritance issues. A Searchlight explainer says that where there is no surviving spouse the law requires every sibling to benefit equally from the distribution, and one sibling must be chosen to take out letters of administration to distribute the land. A High Court judgment held that where a parent died intestate and no one took out letters of administration, the property was held on a statutory trust for the children. AVA found nothing specific to SVG about contesting a will: ask a lawyer and the High Court Registry. There are no estate taxes in the islands, per an archived third-party guide.",
+   "source_label": "Searchlight 2013; High Court judgment Joslyn v Joslyn (2015); Global Property Guide (archived)",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2013/12/06/avoiding-squabbles-among-siblings"
+  },
+  {
+   "kind": "guide",
+   "id": "g-land-occupancy",
+   "title": "Owning land by long occupation (adverse possession)",
+   "keywords": [
+    "lived on land for years",
+    "occupied for 12 years",
+    "how to own land i live on",
+    "squat",
+    "possessory",
+    "claim land i occupy",
+    "lived on",
+    "living on this land",
+    "occupy",
+    "occupying",
+    "occupied",
+    "years on the land",
+    "years on this land",
+    "own the land i"
+   ],
+   "summary": "Under the Possessory Titles Act (Cap 328), twelve years or more of continuous, exclusive, undisturbed possession as owner can support an application to the High Court for a declaration of possessory title, even where someone else holds the paper title. It must be adverse: a rent-paying tenant does not qualify, and interrupted possession can defeat the application. The application involves affidavits, a plan, advertisements and notice to adjoining owners. Get a lawyer; the Possessory Title Unit sits within the High Court.",
+   "source_label": "Possessory Titles Act text; Searchlight; High Court",
+   "source_url": "https://faolex.fao.org/docs/pdf/stv177133.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-no-will",
+   "title": "What happens to land and property when there is no will, or the will is disputed",
+   "keywords": [
+    "no will",
+    "left no will",
+    "father died no will",
+    "mother died land",
+    "contested will",
+    "disputed will",
+    "who inherits land",
+    "siblings fighting over land"
+   ],
+   "summary": "With no will, the Administration of Estates Act applies. Someone must apply to the High Court for letters of administration; where there is no surviving spouse, siblings share equally. Where nobody takes out letters of administration the property can be held on a statutory trust for the children, according to one High Court decision. AVA found nothing on contesting a will and does not give a view on who is entitled in a particular family. See a lawyer, and ask the High Court Registry about the process and fees.",
+   "source_label": "Searchlight 2013; Joslyn v Joslyn (High Court 2015)",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2013/12/06/avoiding-squabbles-among-siblings",
+   "reviewed": false
+  },
+  {
+   "kind": "act",
+   "id": "employment-injury",
+   "title": "Workplace injury: NIS Employment Injury Benefit and the Notification Act",
+   "keywords": [
+    "injured at work",
+    "injury at work",
+    "work injury",
+    "workplace injury",
+    "accident at work",
+    "hurt on the job",
+    "injured on the job",
+    "employment injury",
+    "injury benefit",
+    "industrial accident",
+    "occupational disease",
+    "workers compensation",
+    "workmen's compensation",
+    "disablement",
+    "job accident"
+   ],
+   "summary": "Employment injury is covered through the National Insurance Services under the National Insurance (Employment Injury Benefits) Regulations, 1997 (SRO 6 of 1997, made under the National Insurance Act). They set out entitlement to and rate of Injury Benefit, eligibility, how to claim, duration, and a schedule of occupational diseases. A NIS explainer says employees must report the accident immediately to their employer or someone in authority. Employers report occupational injuries to the Department of Labour under the Accidents and Occupational Diseases (Notification) Act, 1952. The Factories Act also applies. The Occupational Safety and Health Act 2017 was passed, but AVA could not confirm it is in force. AVA found nothing on suing an employer for a workplace injury: ask a lawyer.",
+   "source_label": "ILO NATLEX; Searchlight NIS explainer 2006; ILO news June 2026",
+   "source_url": "https://natlex.ilo.org/dyn/natlex2/r/natlex/fe/details?p3_isn=48232"
+  },
+  {
+   "kind": "act",
+   "id": "environmental-health",
+   "title": "Environmental Health Services Act, 1991, and pollution rules",
+   "keywords": [
+    "environmental health",
+    "pollution",
+    "polluted",
+    "grey water",
+    "gray water",
+    "sewage",
+    "sewage on beach",
+    "beach water",
+    "bathing water",
+    "villa beach",
+    "contaminated water",
+    "ear infection",
+    "water quality",
+    "effluent",
+    "health hazard",
+    "nuisance",
+    "stench"
+   ],
+   "summary": "The Environmental Health Services Act, 1991 (No. 14 of 1991) regulates activities that may affect public health and the environment. It sets up an Environmental Health Division in the Public Health Department with a Chief Environmental Health Officer, who is the person to whom complaints of nuisances and pollution go. The National Parks, Rivers and Beaches Authority runs a Water Quality Monitoring Programme (since 2013) and has helped update the Environmental Management (Pollution) Regulations, 2009 and the Environmental Protection (Effluent Limitation) Regulations, 2009. A waste-management summary says the regulator for waste management is the Public Health Department in the Ministry of Health. AVA found no SVG case or rule on compensation for illness from polluted bathing water, and no bathing-water results: ask the Environmental Health Division and a lawyer.",
+   "source_label": "ILO NATLEX; NPRBA monitoring programme; logistics cluster summary",
+   "source_url": "https://natlex.ilo.org/dyn/natlex2/r/natlex/fe/details?p3_isn=87936"
+  },
+  {
+   "kind": "act",
+   "id": "cwsa-sewage",
+   "title": "Central Water and Sewerage Authority (CWSA) sewerage regulations",
+   "keywords": [
+    "cwsa",
+    "sewer",
+    "sewerage",
+    "sewage",
+    "water authority",
+    "drain",
+    "effluent",
+    "pollution of water"
+   ],
+   "summary": "Statutory Rules and Orders 1991 No. 30 under the Central Water and Sewerage Authority Act, 1991 deal with sewers, including steps to prevent the escape of sewage or pollution of any water.",
+   "source_label": "FAOLEX copy of SRO 1991 No. 30",
+   "source_url": "https://faolex.fao.org/docs/pdf/stv48942.pdf"
+  },
+  {
+   "kind": "case",
+   "id": "case-bascombe-claim",
+   "title": "Estate of Patrice Bascombe v Attorney General and others (High Court claim 302 of 2007)",
+   "keywords": [
+    "medical negligence",
+    "malpractice",
+    "hospital negligence",
+    "doctor negligence",
+    "misdiagnosis",
+    "wrongful death",
+    "sue hospital",
+    "sue doctor",
+    "milton cato",
+    "mcmh",
+    "nurses",
+    "misdiagnos",
+    "sue the hospital",
+    "sue the doctor",
+    "negligent doctor",
+    "negligent nurse",
+    "hospital negligence",
+    "wrongly diagnos"
+   ],
+   "summary": "In 2007 the estate of Patrice Bascombe sued the Attorney General, the Milton Cato Memorial Hospital, two doctors, two senior nurses and a nursing assistant in the High Court over alleged negligence in care. AVA does not know the outcome. Shown only as an example that such claims are brought in the High Court against the Attorney General and the individuals concerned.",
+   "source_label": "Searchlight, 14 September 2007",
+   "source_url": "https://www.searchlight.vc/front-page/2007/09/14/patrices-estate-brings-law-suit"
+  },
+  {
+   "kind": "office",
+   "id": "medical-negligence-practice",
+   "title": "Medical negligence claims: what published sources say",
+   "keywords": [
+    "medical negligence",
+    "malpractice",
+    "misdiagnosis",
+    "wrong diagnosis",
+    "botched",
+    "surgery",
+    "medical records",
+    "patient rights",
+    "complain about doctor",
+    "complain about hospital",
+    "hospital complaint",
+    "chief medical officer",
+    "medical report",
+    "wrong medication",
+    "misdiagnos",
+    "sue the hospital",
+    "sue the doctor",
+    "negligent doctor",
+    "negligent nurse",
+    "hospital negligence",
+    "wrongly diagnos"
+   ],
+   "summary": "A local attorney said in 2015 that such cases need corroborating evidence, usually another doctor testifying about what the doctor did wrong, and that professionals are reluctant to testify against colleagues. A patient asks for their medical records or report directly from the hospital where treated. The Ministry of Health website publishes a patient bill of rights for the Milton Cato Memorial Hospital. Press reports show complaints being made to the hospital and to the Office of the Chief Medical Officer. AVA found no published complaints procedure for a medical board or council, and no time limits: ask a lawyer promptly.",
+   "source_label": "Searchlight 2015, 2018; IRB Canada 2011; health.gov.vc",
+   "source_url": "https://searchlight.vc/searchlight/front-page/2015/12/29/more-professionals-should-be-sued-for-negligence-lawyer"
+  },
+  {
+   "kind": "guide",
+   "id": "g-work-injury",
+   "title": "If you are hurt at work",
+   "keywords": [
+    "hurt at work",
+    "injured at work",
+    "work accident",
+    "accident on the job"
+   ],
+   "summary": "Report the accident to your employer or a person in authority immediately, in writing if you can. Get medical treatment and keep every receipt and medical report. Ask your employer to help with the NIS Employment Injury claim, and contact the National Insurance Services. The Department of Labour receives employers' accident reports and runs the Labour Inspectorate. For compensation beyond NIS benefits, ask a lawyer about time limits.",
+   "source_label": "NIS and Department of Labour sources, to be reviewed",
+   "source_url": "https://natlex.ilo.org/dyn/natlex2/r/natlex/fe/details?p3_isn=48232",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-polluted-water-illness",
+   "title": "Getting sick from polluted water (for example grey water at a beach)",
+   "keywords": [
+    "got sick from beach",
+    "sick from sea water",
+    "ear infection beach",
+    "sewage beach sick"
+   ],
+   "summary": "See a doctor and keep the diagnosis and receipts. Photograph and note the date, time and place of the pollution, and the source if visible. Report it in writing to the Environmental Health Division of the Public Health Department. If it continues, the Ministry responsible for health and the environment can be copied. AVA found no rule on compensation and no bathing-water results: a lawyer can advise who could be responsible and the time limit.",
+   "source_label": "Environmental Health Services Act summary, to be reviewed",
+   "source_url": "https://natlex.ilo.org/dyn/natlex2/r/natlex/fe/details?p3_isn=87936",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-medical-negligence",
+   "title": "If you think you were misdiagnosed or treated negligently",
+   "keywords": [
+    "misdiagnosed",
+    "wrongly diagnosed",
+    "botched treatment",
+    "medical mistake",
+    "doctor made a mistake"
+   ],
+   "summary": "Ask the hospital or clinic in writing for your medical records and report. Write down dates, names and what was said. Consider a second medical opinion. A complaint can be made to the hospital and to the Office of the Chief Medical Officer. For compensation, ask a lawyer promptly about time limits: claims have been brought in the High Court against the Attorney General and the individuals concerned, and usually need another medical professional's opinion.",
+   "source_label": "Searchlight; health.gov.vc, to be reviewed",
+   "source_url": "https://searchlight.vc/searchlight/front-page/2015/12/29/more-professionals-should-be-sued-for-negligence-lawyer",
+   "reviewed": false
+  },
+  {
+   "kind": "case",
+   "id": "case-ashton-leacock",
+   "title": "Levi Ashton v Kenute Leacock (High Court, SVG, Civil Suit No. 14 of 1999)",
+   "keywords": [
+    "forcible eviction",
+    "landlord threw out",
+    "belongings outside",
+    "verbal notice",
+    "notice to quit",
+    "evict without court",
+    "locked out",
+    "landlord force",
+    "tenant evicted",
+    "thrown out of house",
+    "locked me out",
+    "changed the locks",
+    "put me out",
+    "put out of the house"
+   ],
+   "summary": "High Court case (Mitchell J, heard September 2000). A landlord gave verbal notice to leave, then came with two others, threatened to break down the place and removed the tenants' belongings. The court held that a landlord may not use force to evict a tenant without a court order, that a tenant is protected even if in breach of the tenancy, and that the landlord became a trespasser by using force. The verbal notice had no legal basis because no lawful notice to quit had been served. The court said the police have a duty to prevent a threatened breach of the peace. Damages awarded: $6,099.78 special, $5,000 general and $5,000 exemplary, plus costs. This is one decided case, not a full statement of the law.",
+   "source_label": "Eastern Caribbean Supreme Court judgment",
+   "source_url": "https://www.eccourts.org/wp-content/files_mf/25.09.00leviashtonvkenuteleacock.pdf"
+  },
+  {
+   "kind": "guide",
+   "id": "g-tenants-landlords",
+   "title": "Renting: tenants, landlords and disputes",
+   "keywords": [
+    "tenant",
+    "tenants",
+    "landlord",
+    "renting",
+    "rent dispute",
+    "eviction",
+    "evict",
+    "notice to quit",
+    "rent increase",
+    "deposit",
+    "locked out",
+    "landlord rights",
+    "tenant rights"
+   ],
+   "summary": "Landlords and tenants are covered by the Rent Restriction Act and related Acts (see the Acts listed). One decided High Court case holds that a landlord may not use force to evict a tenant or throw out belongings without a court order, even where the tenant is in breach, and that a verbal notice to leave is not lawful notice. Practical points: keep your lease or any written record of rent, receipts and messages; get any notice in writing; do not withhold or pay in cash without a receipt. Disputes can be taken to the High Court Registry or the Magistrate's Court; the Attorney General's Chambers does not advise the public. A lawyer or the Legal Aid clinic can advise on your own situation. AVA cannot tell you notice periods, rent limits or fees because it does not hold the Act texts.",
+   "source_label": "Ashton v Leacock (ECSC); Global Property Guide for the Acts, to be reviewed by a lawyer",
+   "source_url": "https://www.eccourts.org/wp-content/files_mf/25.09.00leviashtonvkenuteleacock.pdf",
+   "reviewed": false
+  }
+ ]
+}
