@@ -53,6 +53,10 @@
 [functions."agent-phone-numbers"]
   schedule = "@weekly"
 
+# Checks the watched YouTube channels for live, upcoming and finished streams. Two cheap API calls per channel.
+[functions."agent-streams"]
+  schedule = "*/15 * * * *"
+
 [functions."agent-data-quality"]
   schedule = "@weekly"
 
