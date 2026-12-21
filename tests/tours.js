@@ -33,7 +33,7 @@ const W = require('../public/tour/walk.js');
 const C = require('../netlify/functions/tours-core.js');
 
 // geocoding: a pretend Places answer
-const PLACES = { 'St George': { lat: 13.1568, lng: -61.2246, name: "St. George's Cathedral" }, 'Cruise': { lat: 13.1546, lng: -61.2327, name: 'Cruise Terminal' }, 'Paris': { lat: 48.85, lng: 2.35, name: 'Paris' }, 'Villa Beach': { lat: 13.1297, lng: -61.1975, name: 'Villa Beach' }, 'Indian Bay': { lat: 13.1305, lng: -61.2020, name: 'Indian Bay Beach' } };
+const PLACES = { 'St George': { lat: 13.1568, lng: -61.2246, name: "St. George's Cathedral" }, 'Cruise': { lat: 13.1546, lng: -61.2327, name: 'Cruise Terminal' }, 'Paris': { lat: 48.85, lng: 2.35, name: 'Paris' }, 'Villa Beach': { lat: 13.1297, lng: -61.1975, name: 'Villa Beach' }, 'Indian Bay': { lat: 13.1305, lng: -61.2020, name: 'Indian Bay Beach' }, 'Fort Charlotte': { lat: 13.1650, lng: -61.2420, name: 'Fort Charlotte' }, 'Dark View': { lat: 13.2200, lng: -61.2400, name: 'Dark View Falls' } };
 global.fetch = async (url) => {
   const input = new URL(url).searchParams.get('input'); const k = Object.keys(PLACES).find((p) => input.includes(p));
   return { ok: true, json: async () => ({ candidates: k ? [{ name: PLACES[k].name, formatted_address: 'Kingstown', geometry: { location: { lat: PLACES[k].lat, lng: PLACES[k].lng } } }] : [] }) };
@@ -120,6 +120,11 @@ global.fetch = async (url) => {
   delete process.env.GOOGLE_MAPS_BROWSER_KEY; const lk2 = await call('list', null, 'GET');
   ok('without the key the list says so', lk2.has_maps_key === false && !lk2.maps_key);
   await call('delete_tour', { id: tb.id });
+  const ts = (await call('add_tour', { title: 'Tourism sites' })) && T.tours.find((x) => x.slug === 'tourism-sites');
+  const ss = await call('suggest', { tour_id: ts.id, set: 'sights' });
+  ok('the sights set loads the sights it can find, not the Kingstown or beach stops', ss.status === 200 && ss.added.includes('Fort Charlotte') && ss.added.includes('Dark View Falls') && !ss.added.includes('Villa Beach') && !ss.added.some((n) => /Cruise/.test(n)), JSON.stringify(ss));
+  ok('an unknown set is refused', (await call('suggest', { tour_id: ts.id, set: 'nonsense' })).status === 400);
+  await call('delete_tour', { id: ts.id });
 
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed:', e.stack); process.exit(1); });
