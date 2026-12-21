@@ -13,6 +13,7 @@ const { z } = require('zod');
 const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 
 const ava = require('./ava-core.js');
+const publicServices = require('./public-services-core.js');
 
 function asToolResult(data) {
   return { content: [{ type: "text", text: JSON.stringify(data) }] };
@@ -97,6 +98,24 @@ function getServer() {
       business_name: z.string().optional().describe("If a specific business was named, pass it here to filter to just that one, e.g. 'Sky Lounge'"),
     },
     async ({ category, island, business_name }) => asToolResult(await ava.queryDirectory(category, island, business_name))
+  );
+
+  server.tool(
+    "query_public_services",
+    "Phone numbers for PUBLIC offices and essential services in Saint Vincent and the Grenadines: police (HQ, every station, crime hotline), fire service, Coast Guard, NEMO, hospitals and community clinics, ministries, Customs and Excise, Inland Revenue, Passport and Immigration, airports, ports, VINLEC, CWSA. From the Government's public service directory, which is undated, so the numbers are worth a quick check if a call does not connect. Public offices only: no private or residential numbers, and it cannot tell who owns a number. If nothing matches, say AVA does not have it; never guess a number. For a real emergency the numbers are 999 or 911.",
+    {
+      query: z.string().describe("The office or service in plain words, e.g. 'NEMO', 'police station Georgetown', 'passport office', 'customs Bequia', 'water authority'"),
+      island: z.string().optional().describe("Optional island to narrow to, e.g. 'Bequia' or 'Union Island'"),
+    },
+    async ({ query, island }) => {
+      const res = await publicServices.lookup(query, island);
+      return asToolResult({
+        results: res.results.map((r) => ({ name: r.name, location: r.location || null, island: r.island, phone: r.phone, category: r.category, note: r.note || null })),
+        total: res.total,
+        source: "Government of Saint Vincent and the Grenadines public service directory (undated)",
+        note: res.results.length ? undefined : (res.note || "No match in AVA's list of public-service numbers."),
+      });
+    }
   );
 
   server.tool(
