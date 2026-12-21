@@ -47,17 +47,12 @@ const SUGGESTED_SIGHTS = [
   ['Dark View Falls', 'Dark View Falls, Richmond Vale, Saint Vincent'],
   ['Black Point Tunnel', 'Black Point Tunnel, Saint Vincent'],
 ];
-// The whole island of St Vincent, listed roughly south to north up the leeward coast, round the north, then down the windward side.
+// St Vincent split into two tours. Kingstown's own streets stay in the Kingstown set.
 // Positions are looked up when loaded; run "Put in walking order" and "Check Street View coverage" afterwards. Loading is done in
 // batches if it runs long: press the button again and it carries on where it stopped.
-const SUGGESTED_ISLAND = [
+const SUGGESTED_LEEWARD = [
   ['Fort Charlotte', 'Fort Charlotte, Kingstown, Saint Vincent'],
   ['Kingstown Cruise Ship Terminal', 'Cruise Ship Terminal, Kingstown'],
-  ['Heritage Square', 'Heritage Square, Kingstown'],
-  ['St. George\'s Cathedral', 'St George\'s Cathedral, Kingstown'],
-  ['St. Mary\'s Cathedral', 'St Mary\'s Roman Catholic Cathedral, Kingstown'],
-  ['Kingstown Public Market', 'Kingstown Market Square'],
-  ['Court House and Parliament', 'Court House Kingstown Saint Vincent'],
   ['Kingstown Botanic Gardens', 'Botanic Gardens, Kingstown, Saint Vincent'],
   ['Dorsetshire Hill and Chatoyer Monument', 'Chatoyer Monument, Dorsetshire Hill, Kingstown, Saint Vincent'],
   ['Arnos Vale Playing Field', 'Arnos Vale Playing Field, Saint Vincent'],
@@ -67,6 +62,7 @@ const SUGGESTED_ISLAND = [
   ['Blue Lagoon', 'Blue Lagoon, Saint Vincent'],
   ['Questelles Bay Beach', 'Questelles Beach, Saint Vincent'],
   ['Buccament Bay Beach', 'Buccament Bay Beach, Saint Vincent'],
+  ['Vermont Nature Trail', 'Vermont Nature Trail, Saint Vincent'],
   ['Layou', 'Layou, Saint Vincent'],
   ['Layou Petroglyph Park', 'Layou Petroglyph Park, Saint Vincent'],
   ['Barrouallie', 'Barrouallie, Saint Vincent'],
@@ -77,25 +73,27 @@ const SUGGESTED_ISLAND = [
   ['Chateaubelair', 'Chateaubelair, Saint Vincent'],
   ['Fitz Hughes', 'Fitz Hughes, Saint Vincent'],
   ['Soufriere', 'Soufriere, Saint Vincent'],
-  ['Orange Hill', 'Orange Hill, Saint Vincent'],
-  ['Spring Village', 'Spring Village, Saint Vincent'],
-  ['Owia Salt Pond', 'Owia Salt Pond, Saint Vincent'],
-  ['Sandy Bay', 'Sandy Bay, Saint Vincent'],
-  ['Fancy', 'Fancy, Saint Vincent'],
-  ['Rabacca', 'Rabacca, Saint Vincent'],
-  ['Georgetown', 'Georgetown, Saint Vincent'],
-  ['Colonarie', 'Colonarie, Saint Vincent'],
-  ['Byera', 'Byera, Saint Vincent'],
-  ['Black Point Tunnel', 'Black Point Tunnel, Saint Vincent'],
+];
+const SUGGESTED_WINDWARD = [
+  ['Stubbs', 'Stubbs, Saint Vincent'],
   ['Mesopotamia', 'Mesopotamia, Saint Vincent'],
   ['Montreal Gardens', 'Montreal Gardens, Saint Vincent'],
-  ['Vermont Nature Trail', 'Vermont Nature Trail, Saint Vincent'],
+  ['Black Point Tunnel', 'Black Point Tunnel, Saint Vincent'],
   ['Argyle International Airport', 'Argyle International Airport, Saint Vincent'],
   ['Rawacou Recreation Park', 'Rawacou Recreation Park, Argyle, Saint Vincent'],
-  ['Stubbs', 'Stubbs, Saint Vincent'],
-  ['Carnegie Library', 'Kingstown Public Library, Saint Vincent'],
+  ['Biabou', 'Biabou, Saint Vincent'],
+  ['Rose Hall', 'Rose Hall, Saint Vincent'],
+  ['Colonarie', 'Colonarie, Saint Vincent'],
+  ['Byera', 'Byera, Saint Vincent'],
+  ['Georgetown', 'Georgetown, Saint Vincent'],
+  ['Rabacca', 'Rabacca, Saint Vincent'],
+  ['Orange Hill', 'Orange Hill, Saint Vincent'],
+  ['Spring Village', 'Spring Village, Saint Vincent'],
+  ['Sandy Bay', 'Sandy Bay, Saint Vincent'],
+  ['Owia Salt Pond', 'Owia Salt Pond, Saint Vincent'],
+  ['Fancy', 'Fancy, Saint Vincent'],
 ];
-const STOP_SETS = { kingstown: SUGGESTED, beaches: SUGGESTED_BEACHES, sights: SUGGESTED_SIGHTS, island: SUGGESTED_ISLAND };
+const STOP_SETS = { kingstown: SUGGESTED, beaches: SUGGESTED_BEACHES, sights: SUGGESTED_SIGHTS, leeward: SUGGESTED_LEEWARD, windward: SUGGESTED_WINDWARD };
 
 async function checkAuth(pw) {
   const { data } = await supabase.from('admin_auth').select('password_hash').eq('id', 1).maybeSingle();
