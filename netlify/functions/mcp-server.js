@@ -14,6 +14,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 
 const ava = require('./ava-core.js');
 const publicServices = require('./public-services-core.js');
+const liveStreams = require('./streams-core.js');
 
 function asToolResult(data) {
   return { content: [{ type: "text", text: JSON.stringify(data) }] };
@@ -115,6 +116,17 @@ function getServer() {
         source: "Government of Saint Vincent and the Grenadines public service directory (undated)",
         note: res.results.length ? undefined : (res.note || "No match in AVA's list of public-service numbers."),
       });
+    }
+  );
+
+  server.tool(
+    "query_live_streams",
+    "Live streams and replays AVA knows about for Saint Vincent and the Grenadines: what is live now, what is scheduled, and past streams (replays) of an event. From YouTube channels AVA watches (VC3TV, APISVG and others) and links added by hand, including Facebook. With no query it returns what is live and coming up; with a topic such as 'nine mornings' it also returns replays. Links are real and must be given exactly as returned; if none are returned, say none are listed.",
+    { query: z.string().optional().describe("Event or topic, e.g. 'nine mornings', 'carnival'. Leave out for what is live now.") },
+    async ({ query }) => {
+      const res = await liveStreams.lookup(query);
+      const pick = (r) => ({ title: r.title, url: r.url, platform: r.platform, channel: r.channel_name || null, starts_at: r.starts_at || null });
+      return asToolResult({ live: res.live.map(pick), upcoming: res.upcoming.map(pick), replays: res.past.map(pick), note: res.total ? undefined : "No streams are listed for that. Do not guess a link." });
     }
   );
 

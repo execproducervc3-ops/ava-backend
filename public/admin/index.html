@@ -230,6 +230,37 @@
   </div>
 
   <div class="panel">
+    <h2>Live streams</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Streams AVA can point people to: what is live now, what is coming up, and past streams as replays. AVA watches the YouTube channels below every 15 minutes. For Facebook or anything else, add the link by hand. When someone asks AVA about an event such as Nine Mornings, it offers the live link and the replays.</div>
+    <div class="empty-note" id="lsMsg" style="display:none; margin-bottom:8px;"></div>
+    <div id="lsKey" class="empty-note" style="display:none; color:#b3261e;">No YouTube key is set yet, so watched channels cannot be checked. Add YOUTUBE_API_KEY (a free YouTube Data API key) in Netlify. Streams added by hand work without it.</div>
+    <div style="font-weight:600; margin:10px 0 6px;">Channels being watched</div>
+    <div id="lsChannels"></div>
+    <details style="margin:8px 0;"><summary style="cursor:pointer;">Add a YouTube channel</summary>
+      <label>Channel address</label><input type="text" id="lsChInput" placeholder="https://www.youtube.com/@APISVG or @APISVG">
+      <label>Name (optional)</label><input type="text" id="lsChName" maxlength="120" placeholder="e.g. APIS">
+      <label style="display:flex; gap:8px; align-items:center;"><input type="checkbox" id="lsChAuto" checked style="width:auto; margin:0;"> Show its streams in AVA straight away (untick to approve each one first)</label>
+      <div style="margin:10px 0;"><button type="button" id="lsChAdd">Add channel</button></div>
+    </details>
+    <div style="margin:8px 0;"><button type="button" class="btn-secondary" id="lsRun">Check channels now</button></div>
+
+    <div style="font-weight:600; margin:16px 0 6px;">Streams</div>
+    <div style="max-width:260px;"><select id="lsFilter"><option value="now">Live and coming up</option><option value="past">Past (replays)</option><option value="pending">Waiting for approval</option><option value="hidden">Hidden</option></select></div>
+    <div id="lsList"></div>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a stream by hand (Facebook, a one-off event)</summary>
+      <label>Title</label><input type="text" id="lsTitle" maxlength="200" placeholder="e.g. Nine Mornings, Richland Park">
+      <label>Link</label><input type="text" id="lsUrl" placeholder="https://www.facebook.com/...">
+      <label>From (page or channel, optional)</label><input type="text" id="lsBy" maxlength="120" placeholder="e.g. Richland Park community group">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:180px;"><label>Starts (Saint Vincent time)</label><input type="datetime-local" id="lsStart"></div>
+        <div style="flex:1; min-width:180px;"><label>Ends (optional)</label><input type="datetime-local" id="lsEnd"></div>
+      </div>
+      <div class="empty-note" style="text-align:left;">With no start time the stream shows as live until you press End. With a start but no end it shows as live for 4 hours. Afterwards it stays as a replay link.</div>
+      <div style="margin:10px 0;"><button type="button" id="lsAdd">Add stream</button></div>
+    </details>
+  </div>
+
+  <div class="panel">
     <h2>Product interest</h2>
     <div class="empty-note" style="margin-bottom:10px;">Total searches and distinct visitors per product, anonymous — no way to trace back to who searched.</div>
     <div id="interestList"></div>
@@ -735,6 +766,7 @@ async function tryLogin(password, showErrors){
   loadSignups();
   loadFeatured();
   loadPhoneNumbers();
+  loadStreams();
   return true;
 }
 
@@ -3542,6 +3574,82 @@ document.addEventListener('click', async (e) => {
 });
 
 // ---- Phone numbers of public offices and essential services ----
+
+// ---------------------------------------------------------------- Live streams
+const LS_API = '/.netlify/functions/admin-streams';
+let lsData = { channels: [], streams: [] };
+function lsSay(t, ok){ const m = document.getElementById('lsMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }
+async function lsApi(action, method, body){
+  const res = await fetch(LS_API + '?action=' + action, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+const lsTime = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'America/St_Vincent', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '';
+const lsLocal = (v) => v ? new Date(v + ':00-04:00').toISOString() : null;     // the form is in Saint Vincent time (UTC-4, no daylight saving)
+async function loadStreams(){
+  const el = document.getElementById('lsList'); if(!el) return;
+  try{ lsData = await lsApi('list', 'GET'); } catch(e){ lsSay(e.message); document.getElementById('lsChannels').innerHTML = ''; el.innerHTML = ''; return; }
+  document.getElementById('lsKey').style.display = lsData.has_key ? 'none' : 'block';
+  renderStreams();
+}
+function renderStreams(){
+  const ch = document.getElementById('lsChannels'), el = document.getElementById('lsList'); if(!el) return;
+  ch.innerHTML = lsData.channels.map(c => `<div style="border-top:1px solid var(--line); padding:8px 0;" data-cid="${escapeHtml(c.id)}">
+      <div><b>${escapeHtml(c.name)}</b> <span style="color:var(--soft); font-size:12px;">${escapeHtml(c.handle || c.channel_id || '')}${c.active ? '' : ' &middot; paused'} &middot; ${c.auto_publish ? 'shows in AVA straight away' : 'needs your approval'}</span></div>
+      <div style="color:var(--soft); font-size:12px;">${c.last_checked_at ? 'Checked ' + escapeHtml(lsTime(c.last_checked_at)) + (c.last_status === 'error' ? ' &middot; <span style="color:#b3261e;">' + escapeHtml(c.last_error || 'error') + '</span>' : ' &middot; ok') : 'Not checked yet'}</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="btn-secondary lsact" data-a="chauto" style="padding:6px 12px;">${c.auto_publish ? 'Require approval' : 'Show straight away'}</button>
+        <button type="button" class="btn-secondary lsact" data-a="chpause" style="padding:6px 12px;">${c.active ? 'Pause' : 'Resume'}</button>
+        <button type="button" class="btn-secondary lsact" data-a="chdel" style="padding:6px 12px;">Remove</button>
+      </div></div>`).join('') || '<div class="empty-note">No channels yet.</div>';
+  const f = document.getElementById('lsFilter').value;
+  const rows = lsData.streams.filter(s => f === 'pending' ? s.status === 'pending' : f === 'hidden' ? s.status === 'hidden' : s.status === 'published' && (f === 'now' ? s.state !== 'ended' : s.state === 'ended'));
+  const badge = { live: '<span style="color:#b3261e; font-weight:700;">LIVE</span>', upcoming: 'Coming up', ended: 'Replay' };
+  el.innerHTML = rows.slice(0, 100).map(s => `<div style="border-top:1px solid var(--line); padding:10px 0;" data-sid="${escapeHtml(s.id)}">
+      <div>${badge[s.state] || ''} <a href="${escapeHtml(s.url)}" target="_blank" rel="noopener"><b>${escapeHtml(s.title)}</b></a></div>
+      <div style="color:var(--soft); font-size:12px;">${escapeHtml(s.platform)}${s.channel_name ? ' &middot; ' + escapeHtml(s.channel_name) : ''}${s.starts_at ? ' &middot; ' + escapeHtml(lsTime(s.starts_at)) : ''}${s.source === 'youtube-watch' ? ' &middot; found on the channel' : ''}</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        ${s.status === 'pending' ? '<button type="button" class="lsact" data-a="approve" style="padding:6px 12px;">Approve</button>' : ''}
+        ${s.state === 'live' || s.state === 'upcoming' ? '<button type="button" class="btn-secondary lsact" data-a="end" style="padding:6px 12px;">End now</button>' : ''}
+        <button type="button" class="btn-secondary lsact" data-a="vis" data-to="${s.status === 'hidden' ? 'published' : 'hidden'}" style="padding:6px 12px;">${s.status === 'hidden' ? 'Show' : 'Hide'}</button>
+        <button type="button" class="btn-secondary lsact" data-a="del" style="padding:6px 12px;">Delete</button>
+      </div></div>`).join('') + (rows.length > 100 ? '<div class="empty-note">Showing the first 100.</div>' : '') || '<div class="empty-note">Nothing here.</div>';
+}
+document.addEventListener('change', (e) => { if(e.target.id === 'lsFilter') renderStreams(); });
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  try{
+    if(t.id === 'lsChAdd'){
+      await lsApi('add_channel', 'POST', { input: document.getElementById('lsChInput').value, name: document.getElementById('lsChName').value, auto_publish: document.getElementById('lsChAuto').checked });
+      document.getElementById('lsChInput').value = ''; document.getElementById('lsChName').value = ''; lsSay('Channel added. Press "Check channels now" to look at it.', true); await loadStreams(); return;
+    }
+    if(t.id === 'lsRun'){
+      t.disabled = true; lsSay('Checking the channels…', true);
+      try{ const r = await lsApi('run', 'POST', {}); lsSay(r.no_key ? 'No YouTube key is set in Netlify yet.' : ('Checked ' + r.checked + ' channel' + (r.checked === 1 ? '' : 's') + ': ' + r.added + ' new, ' + r.updated + ' updated.' + (r.errors.length ? ' Problems: ' + r.errors.join('; ') : '')), !r.no_key && !r.errors.length); await loadStreams(); } finally { t.disabled = false; }
+      return;
+    }
+    if(t.id === 'lsAdd'){
+      const r = await lsApi('add_stream', 'POST', { title: document.getElementById('lsTitle').value, url: document.getElementById('lsUrl').value, channel_name: document.getElementById('lsBy').value, starts_at: lsLocal(document.getElementById('lsStart').value), ends_at: lsLocal(document.getElementById('lsEnd').value) });
+      ['lsTitle', 'lsUrl', 'lsBy', 'lsStart', 'lsEnd'].forEach(i => document.getElementById(i).value = '');
+      lsSay('Added (' + (r.state === 'live' ? 'live now' : r.state === 'ended' ? 'as a replay' : 'coming up') + ').', true); await loadStreams(); return;
+    }
+    const b = t.closest && t.closest('.lsact'); if(!b) return;
+    const card = b.closest('[data-sid],[data-cid]'), sid = card && card.dataset.sid, cid = card && card.dataset.cid;
+    const s = sid && lsData.streams.find(x => x.id === sid), c = cid && lsData.channels.find(x => x.id === cid);
+    const a = b.dataset.a;
+    if(a === 'approve') await lsApi('update_stream', 'POST', { id: sid, status: 'published' });
+    else if(a === 'end') await lsApi('update_stream', 'POST', { id: sid, live_state: 'ended' });
+    else if(a === 'vis') await lsApi('update_stream', 'POST', { id: sid, status: b.dataset.to });
+    else if(a === 'del'){ if(!confirm('Delete this stream from AVA?')) return; await lsApi('delete_stream', 'POST', { id: sid }); }
+    else if(a === 'chauto') await lsApi('update_channel', 'POST', { id: cid, auto_publish: !c.auto_publish });
+    else if(a === 'chpause') await lsApi('update_channel', 'POST', { id: cid, active: !c.active });
+    else if(a === 'chdel'){ if(!confirm('Stop watching this channel? Streams already found stay in the list.')) return; await lsApi('delete_channel', 'POST', { id: cid }); }
+    else return;
+    lsSay('Saved.', true); await loadStreams();
+  } catch(err){ lsSay(err.message); }
+});
+
 const PS_API = '/.netlify/functions/admin-public-services';
 let psRows = [], psMeta = { categories: [], islands: [], starter_count: 0 };
 function psSay(t, ok){ const m = document.getElementById('psMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }

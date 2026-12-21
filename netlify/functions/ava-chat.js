@@ -1,5 +1,6 @@
 const { createClient } = require('@supabase/supabase-js');
 const publicServices = require('./public-services-core.js');
+const liveStreams = require('./streams-core.js');
 const crypto = require('crypto');
 const shareCore = require('./share-core.js');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -31,6 +32,7 @@ Today's date is ${todayISO} (${todayName}). Use this to resolve relative date re
 
 Rules:
 - AVA's own tools come first: for a named place, business, product, fare, schedule, news item or reference topic, call the matching AVA tool (query_points_of_interest, query_directory, query_retail_price, query_news, query_reference_knowledge, search_knowledge_base and so on) BEFORE any web search. Use web search only for things AVA's tools don't cover, for genuinely live details (current prices, hours, events), or to verify after AVA's own data came back empty. Don't guess at facts that could be out of date.
+- For anything live-streamed ("is anything live?", "where can I watch...", "is there a stream or replay of..."), AND whenever someone asks about a festival, event, match, service, programme or show that may have been streamed (Nine Mornings, carnival, a cricket match, a funeral service), also call query_live_streams with its name. Give the live, upcoming and replay links it returns exactly as written, live first. Never invent a link; if it returns none, say AVA has none listed.
 - For the phone number, contact or extension of a PUBLIC office or service (police station, hospital or clinic, ministry, Customs, Inland Revenue, Immigration, NEMO, VINLEC, CWSA, airport, port), call query_public_services BEFORE anything else, and give the number it returns. Say it is from the Government's directory. Never guess or recall a number from memory, and never give private or residential numbers. For a real emergency give 999 or 911 first. Do not offer to place the call.
 - For questions about grocery, retail, or product prices at specific stores/retailers, use the query_retail_price tool first — it checks AVA's own database of prices submitted directly by real retailers. This data is early and limited (only a handful of retailers have submitted so far), so if it returns nothing or very little, say so honestly rather than presenting it as a complete market picture, and you may supplement with web search for general context.
 - This applies just as much to "where can I find/buy X" or "who sells X" phrasing as it does to direct price questions — check query_retail_price for the specific product BEFORE falling back to query_directory or general web suggestions like Facebook Marketplace or generic hardware stores. AVA's own verified data is more useful than a generic pointer, and takes priority when it exists.
@@ -260,6 +262,15 @@ const TOOLS = [
         island: { type: 'string', description: 'Optional: narrow to an island such as "Bequia" or "Union Island" if the person named one.' },
       },
       required: ['query']
+    }
+  },
+  {
+    name: 'query_live_streams',
+    description: "Live streams and replays that AVA knows about: what is live right now, what is scheduled, and past streams (replays) of an event. Comes from YouTube channels AVA watches (such as VC3TV and APISVG) and links added by hand (including Facebook). Call it with no query for \"what's live?\", and with the event or topic as query (\"Nine Mornings\", \"carnival\", \"cricket\") whenever someone asks about something that may have been streamed, so you can offer the live link and the replays. It returns real links: give them exactly as written. If it returns none, say AVA has no stream listed for that and never guess a link.",
+    input_schema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'The event or topic in plain words, e.g. "nine mornings", "carnival", "parliament". Leave empty for what is live now.' } },
+      required: []
     }
   },
   {
@@ -647,7 +658,7 @@ exports.handler = async (event) => {
     // combined-size problem this was built to prevent, just spread across
     // several tool calls instead of one.
     let deepDiveFullTextCount = 0;
-    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services'];
+    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams'];
 
     while(loops < 4){
       loops++;
@@ -785,6 +796,10 @@ exports.handler = async (event) => {
             content = publicServices.describeForModel(psData);
             // A number AVA did not have: logged for the phone-number agent, which looks for it and leaves a draft for approval.
             if(!psData.results.length && String(toolUse.input.query || '').trim().length >= 3) await avaCore.logUnansweredQuery('phone number: ' + String(toolUse.input.query).trim().slice(0, 150), 'public_service_phone');
+          }
+
+          else if(toolUse.name === 'query_live_streams'){
+            content = liveStreams.describeForModel(await liveStreams.lookup(toolUse.input.query));
           }
 
           else if(toolUse.name === 'query_menu_items'){
