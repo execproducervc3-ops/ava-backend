@@ -94,6 +94,12 @@ const ytFetch = async (url) => {
     <entry><yt:videoId>bad</yt:videoId><title>ignored: not a video id</title></entry></feed>`;
   const feedCalls = [];
   const feedFetch = async (url) => { feedCalls.push(url); return url.includes('UCvc3tv') ? { ok: true, text: async () => FEED } : { ok: false, status: 404, text: async () => '' }; };
+  // YouTube refusing the first address but serving the second, and refusing everything
+  const seq503 = []; const flaky = async (url) => { seq503.push(url); return /playlist_id/.test(url) ? { ok: true, text: async () => FEED } : { ok: false, status: 503, text: async () => '' }; };
+  const got = await S.feedChannel(flaky, 'UCvc3tv0000000000000000', async () => {});
+  ok('a refused channel feed falls back to the playlist feed after one retry', got.length === 2 && seq503.length === 3 && /channel_id/.test(seq503[0]) && /channel_id/.test(seq503[1]) && /playlist_id=UUvc3tv/.test(seq503[2]), seq503.join(' | '));
+  let refused = ''; try { await S.feedChannel(async () => ({ ok: false, status: 503, text: async () => '' }), 'UCvc3tv0000000000000000', async () => {}); } catch (e) { refused = e.message; }
+  ok('when YouTube refuses everything the error says so and points at the key', /refused the channel feed \(HTTP 503\)/.test(refused) && /API key/.test(refused));
   const p = S.parseFeed(FEED);
   ok('the feed is read: ids, titles with entities, dates, thumbnails; junk entries skipped', p.length === 2 && p[0].title === 'Nine Mornings 2026 & the Stubbs caravan' && p[0].description === 'Pre-dawn "fun"' && p[0].thumbnail.includes('hq.jpg') && p[1].url === 'https://www.youtube.com/watch?v=feedvideo02', JSON.stringify(p));
   const keep = T.live_streams.splice(0); T.stream_channels.push({ id: 'c3', name: 'NoId', platform: 'youtube', handle: '@NOID', channel_id: null, auto_publish: true, active: true });
