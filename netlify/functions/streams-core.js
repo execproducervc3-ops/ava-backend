@@ -78,8 +78,31 @@ async function scanChannel(fetchFn, key, channelId, uploads) {
   return out;
 }
 
+// Without a YouTube key: the channel's public feed lists its recent videos (title, link, date), but it does not say
+// whether one is live, coming up or finished, so these are kept as plain videos (live_state 'ended', source 'youtube-feed').
+const unxml = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
+function parseFeed(xml) {
+  const out = [];
+  for (const m of String(xml || '').matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const e = m[1], pick = (re) => { const x = e.match(re); return x ? unxml(x[1]).trim() : ''; };
+    const id = pick(/<yt:videoId>([^<]+)<\/yt:videoId>/);
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id)) continue;
+    out.push({
+      video_id: id, title: clip(pick(/<title>([\s\S]*?)<\/title>/), 200), description: clip(pick(/<media:description>([\s\S]*?)<\/media:description>/), 1200),
+      url: watchUrl(id), live_state: 'ended', starts_at: pick(/<published>([^<]+)<\/published>/) || null, ends_at: null,
+      thumbnail: (e.match(/<media:thumbnail[^>]*url="([^"]+)"/) || [])[1] || null,
+    });
+  }
+  return out.filter((v) => v.title).slice(0, 15);
+}
+async function feedChannel(fetchFn, channelId) {
+  const res = await fetchFn('https://www.youtube.com/feeds/videos.xml?channel_id=' + encodeURIComponent(channelId));
+  if (!res.ok) throw new Error('The channel feed answered HTTP ' + res.status);
+  return parseFeed(await res.text());
+}
+
 // Saves what a scan found. Existing rows keep their title and status (so a hidden or edited stream stays that way); their state and times update.
-async function syncChannel(db, ch, found, now) {
+async function syncChannel(db, ch, found, now, source) {
   const stamp = new Date(now || Date.now()).toISOString();
   const { data: have } = await db.from('live_streams').select('id, url, status').eq('channel_ref', ch.id);
   const byUrl = new Map((have || []).map((r) => [r.url, r]));
@@ -87,20 +110,21 @@ async function syncChannel(db, ch, found, now) {
   for (const s of found) {
     const row = byUrl.get(s.url);
     if (row) {
+      if (source === 'youtube-feed') continue;     // the feed knows nothing new about a video already saved (and must not undo a live/ended state the API found)
       const { error } = await db.from('live_streams').update({ live_state: s.live_state, starts_at: s.starts_at, ends_at: s.ends_at, thumbnail: s.thumbnail, updated_at: stamp }).eq('id', row.id);
       if (error) throw error; updated++;
     } else {
       const { error } = await db.from('live_streams').insert({
         title: s.title, description: s.description || null, url: s.url, platform: 'youtube', channel_name: ch.name, channel_ref: ch.id, video_id: s.video_id,
         thumbnail: s.thumbnail, live_state: s.live_state, starts_at: s.starts_at, ends_at: s.ends_at,
-        status: ch.auto_publish === false ? 'pending' : 'published', source: 'youtube-watch', created_at: stamp, updated_at: stamp,
+        status: ch.auto_publish === false ? 'pending' : 'published', source: source || 'youtube-watch', created_at: stamp, updated_at: stamp,
       });
       if (error) { if (error.code === '23505') continue; throw error; } added++;
     }
   }
   // A stream that was live or coming up but is no longer on the channel (deleted, made private) stops being shown as live.
   const seen = new Set(found.map((s) => s.url));
-  for (const r of have || []) {
+  for (const r of source === 'youtube-feed' ? [] : (have || [])) {
     if (!seen.has(r.url)) await db.from('live_streams').update({ live_state: 'ended', updated_at: stamp }).eq('id', r.id).in('live_state', ['live', 'upcoming']);
   }
   return { added, updated };
@@ -114,8 +138,19 @@ async function runStreamWatcher(opts) {
   if (error) throw error;
   const summary = { checked: 0, added: 0, updated: 0, errors: [], no_key: false };
   if (!key) {
-    summary.no_key = true;
-    for (const c of chans || []) await db.from('stream_channels').update({ last_checked_at: new Date().toISOString(), last_status: 'error', last_error: 'No YOUTUBE_API_KEY is set in Netlify yet' }).eq('id', c.id);
+    summary.no_key = true; summary.mode = 'feed';
+    for (const c of chans || []) {
+      const patch = { last_checked_at: new Date().toISOString() };
+      try {
+        if (!c.channel_id) throw new Error('Needs the channel address in the form youtube.com/channel/UC... (without a key a @handle cannot be looked up)');
+        const found = await feedChannel(fetchFn, c.channel_id);
+        const r = await syncChannel(db, c, found, opts.now, 'youtube-feed');
+        patch.last_status = 'ok'; patch.last_error = null; summary.checked++; summary.added += r.added;
+      } catch (e) {
+        patch.last_status = 'error'; patch.last_error = String(e.message).slice(0, 300); summary.errors.push(c.name + ': ' + patch.last_error);
+      }
+      await db.from('stream_channels').update(patch).eq('id', c.id);
+    }
     return summary;
   }
   for (const c of (chans || []).slice(0, opts.limit || 40)) {
@@ -189,21 +224,22 @@ function describeForModel(res) {
     const by = r.channel_name ? ' by ' + r.channel_name : '';
     if (kind === 'live') return `- LIVE NOW: "${r.title}"${by}${where}: ${r.url}`;
     if (kind === 'upcoming') return `- Coming up: "${r.title}"${by}${where}, ${when(r.starts_at)} (Saint Vincent time): ${r.url}`;
+    if (r.source === 'youtube-feed') return `- Video: "${r.title}"${by}${where}, ${ymd(r.starts_at)}: ${r.url}`;
     return `- Replay: "${r.title}"${by}${where}, ${ymd(r.starts_at)}: ${r.url}`;
   };
   const parts = [];
   if (res.live.length) parts.push('Live right now:\n' + res.live.map((r) => line(r, 'live')).join('\n'));
   if (res.upcoming.length) parts.push('Scheduled:\n' + res.upcoming.map((r) => line(r, 'upcoming')).join('\n'));
-  if (res.past.length) parts.push('Past streams (replays):\n' + res.past.map((r) => line(r, 'past')).join('\n'));
+  if (res.past.length) parts.push('Past streams and videos:\n' + res.past.map((r) => line(r, 'past')).join('\n'));
   if (!parts.length) {
     return res.topic
       ? 'AVA has no live, scheduled or past streams listed for that. Say so plainly and do not guess or invent a link. Streams only appear here if AVA was told about them or a watched YouTube channel streamed them, so it may still exist elsewhere.'
       : 'Nothing is live or scheduled in AVA right now. Say so plainly and do not guess or invent a link. AVA only knows streams from channels it watches and ones it was told about.';
   }
-  return parts.join('\n\n') + '\n\nGive the person these links exactly as written, with live ones first, then upcoming, then replays. Never invent, shorten or change a link, and do not add streams that are not listed. A "Replay" link opens the recording of a stream that has ended. AVA lists only streams it knows about.';
+  return parts.join('\n\n') + '\n\nGive the person these links exactly as written, with live ones first, then upcoming, then replays. Never invent, shorten or change a link, and do not add streams that are not listed. A "Replay" link opens the recording of a stream that has ended. A "Video" is a video from a watched channel: it may be a recording of a stream or an ordinary video, so call it a video, not a confirmed stream. AVA lists only streams it knows about.';
 }
 
 module.exports = {
-  tokens, norm, youtubeId, platformOf, safeUrl, watchUrl, channelRef, resolveChannel, scanChannel, syncChannel, runStreamWatcher,
+  parseFeed, feedChannel, tokens, norm, youtubeId, platformOf, safeUrl, watchUrl, channelRef, resolveChannel, scanChannel, syncChannel, runStreamWatcher,
   stateNow, lookup, describeForModel, when, clip, getDb, PAST_DAYS, DEFAULT_WINDOW_H,
 };

@@ -1,8 +1,8 @@
 -- Live streams: channels AVA watches, and the streams found (live now, coming up, and past replays).
 -- Run once in the Supabase SQL editor. Safe to run again.
 --
--- Also add YOUTUBE_API_KEY (a free YouTube Data API v3 key from Google Cloud) as a Netlify environment variable.
--- Without it the YouTube checker reports "no key" and everything else (adding streams by hand) still works.
+-- YOUTUBE_API_KEY (optional, a free YouTube Data API v3 key) in Netlify turns on live / upcoming / finished detection.
+-- Without it AVA reads each channel's public feed instead: recent videos are listed, but not marked live. Adding streams by hand always works.
 create table if not exists stream_channels (
   id              uuid primary key default gen_random_uuid(),
   name            text not null,
@@ -44,6 +44,9 @@ alter table live_streams enable row level security;
 
 -- The first channels to watch (VC3TV's channel id is filled in by the first check).
 insert into stream_channels (name, platform, handle, channel_id, auto_publish) values
-  ('VC3TV', 'youtube', '@VC3TV', null, true),
+  ('VC3TV', 'youtube', '@VC3TV', 'UC63ykv_AymNwunhYTlk3W4w', true),
   ('APISVG', 'youtube', '@APISVG', 'UCnSUlj13EVE449biHplmLlw', true)
 on conflict do nothing;
+
+-- If VC3TV was added before its channel id was known:
+update stream_channels set channel_id = 'UC63ykv_AymNwunhYTlk3W4w' where lower(handle) = '@vc3tv' and channel_id is null;
