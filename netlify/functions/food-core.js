@@ -149,13 +149,14 @@ const isHungry = t => {
   if (HUNGRY.test(t)) return true;
   if (NOT_FOOD_ASK.test(t)) return false;
   const a = parseAsk(t);
-  if (!a.craving) return false;
+  if (!a.craving || !a.known) return false;   // only a dish or food we know starts the food flow: "I want garbage bags" is not a craving
   if (WISH.test(t)) return true;
   return !!a.place && t.length <= 60 && !t.includes('?');   // e.g. "burger in Kingstown"
 };
 
 const PLACES = ['kingstown', 'villa', 'calliaqua', 'arnos vale', 'layou', 'barrouallie', 'georgetown', 'chateaubelair', 'bequia', 'port elizabeth', 'canouan', 'mustique', 'union island', 'mayreau', 'questelles', 'sandy bay', 'cane garden', 'stubbs', 'diamond', 'rabacca', 'campden park', 'new montrose', 'indian bay', 'cumberland', 'biabou', 'mesopotamia', 'buccament', 'belair', 'ottley hall', 'murray heights', 'mckies hill'];
 const CRAVINGS = ['chicken', 'fried chicken', 'roti', 'fish', 'seafood', 'lobster', 'pizza', 'burger', 'burgers', 'pasta', 'bake', 'bakes', 'bake and shark', 'shark', 'rice', 'curry', 'vegetarian', 'vegan', 'salad', 'sandwich', 'sandwiches', 'soup', 'breakfast', 'lunch', 'dinner', 'dessert', 'cake', 'ice cream', 'coffee', 'pastry', 'pastries', 'wings', 'steak', 'pork', 'goat', 'conch', 'callaloo', 'breadfruit', 'fries', 'sushi', 'chinese', 'noodles', 'fast food', 'doubles', 'wrap', 'wraps', 'bread', 'juice'];
+const CRAVING_WORDS = new Set(CRAVINGS.join(' ').split(' '));
 const STOP = new Set(['and', 'the', 'with', 'of', 'a', 'an', 'in', 'on', 'for', 'some', 'any', 'where', 'can', 'get', 'buy', 'eat', 'find', 'i', 'to']);
 const stem = w => (w.length > 3 ? w.replace(/(es|s)$/, '') : w);
 const tokens = s => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w)).map(stem);
@@ -167,7 +168,12 @@ function parseAsk(text) {
   if (place) out.place = place;
   const crave = CRAVINGS.filter(c => new RegExp(`\\b${c}\\b`).test(t)).sort((a, b) => b.length - a.length)[0];
   const phrase = /\b(?:craving|in the mood for|fancy|feel like|want some|want a|want)\s+([a-z ]{3,30})$/.exec(t.replace(/\b(in|near|around|at)\b.*$/, '').trim());
-  if (crave) out.craving = crave;
+  if (crave) {
+    out.craving = crave; out.known = true;
+    // "chicken pasta" is one dish, not "chicken": when every word of the asked phrase is a food word we know, keep the whole phrase
+    const words = phrase ? phrase[1].trim().split(' ') : [];
+    if (words.length > 1 && words.every(w => CRAVING_WORDS.has(w))) out.craving = words.join(' ');
+  }
   else if (phrase && !/^(food|something|to eat|a bite|eat)\b/.test(phrase[1].trim())) out.craving = phrase[1].trim();
   if (/\b(surprise me|anything|whatever|any food|don'?t mind)\b/.test(t)) out.surprise = true;
   return out;
