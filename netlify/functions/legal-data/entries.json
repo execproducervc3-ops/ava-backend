@@ -694,9 +694,9 @@
     "internet complaint",
     "phone complaint"
    ],
-   "summary": "The regulator for phone, mobile and internet services (Flow, Digicel and others). Complaint forms are at the provider's office, at the NTRC office in Kingstown, or on ntrc.vc. The NTRC says an issue such as frequent disconnections, unaccountable charges or poor quality of service should first be brought to the provider. P.O. Box 2368, Richmond Hill, Kingstown. Phone and WhatsApp (784) 457-2279. Email ntrc@ntrc.vc. Past tribunal decisions on Flow and Digicel disputes are published on its site.",
-   "source_label": "NTRC website, checked 2026-12-21 (number not tested by call)",
-   "source_url": "https://www.ntrc.vc/consumer/"
+   "summary": "The regulator for phone, mobile and internet services (Flow, Digicel and others). Step 1: file a Statement of Complaint (Form 1) directly with the provider; forms are at the provider's office, at the NTRC office in Kingstown, or downloadable from ntrc.vc. The provider must send a confirmation of receipt within 3 business days and must make reasonable efforts to resolve it within 30 days; the 30 days run from the date the complaint is filed, not from when the fault happened. Step 2: if it is still unresolved after 30 days, either party may apply to the NTRC on the Application for Assistance form (Form 2), filed in triplicate, one copy to the NTRC, one to ECTEL in St. Lucia and one to the provider. NTRC office: 2nd Floor, NIS Building, Upper Bay Street, P.O. Box 2368, Kingstown. Phone and WhatsApp (784) 457-2279. Email ntrc@ntrc.vc.",
+   "source_label": "NTRC File Complaint page; NTRC contact details (number not tested by call)",
+   "source_url": "https://www.ntrc.vc/?p=1202"
   },
   {
    "kind": "act",
@@ -718,9 +718,9 @@
     "reconnect",
     "billing"
    ],
-   "summary": "The law under which VINLEC supplies electricity. In 2020 the Prime Minister said section 13 lets VINLEC charge a deposit of at most two months of what is owed on an ongoing basis. AVA did not find an independent electricity complaints regulator comparable to the NTRC; a complaint starts with VINLEC itself. Chapter number not confirmed.",
-   "source_label": "Searchlight, 16 June 2020",
-   "source_url": "https://www.searchlight.vc/news/2020/06/16/pm-blasts-vinlec-over-security-deposit/"
+   "summary": "The law under which VINLEC supplies electricity. VINLEC's own Customer Services page says the electricity supply is subject to disconnection after the due date for unpaid sums (current charges and/or arrears) WITHOUT prior notification, so a notice before cut-off should not be assumed. VINLEC's page also says a customer's own request for disconnection of service is done on the stated date provided one week's clear notice is given. In 2020 the Prime Minister said section 13 lets VINLEC charge a deposit of at most two months of what is owed on an ongoing basis. AVA did not find an independent electricity complaints regulator comparable to the NTRC; electricity disputes do not go to the NTRC, and a complaint starts with VINLEC itself. Chapter number not confirmed.",
+   "source_label": "VINLEC Customer Services page; Searchlight, 16 June 2020",
+   "source_url": "https://www.vinlec.com/contents/customer-services"
   },
   {
    "kind": "guide",
@@ -736,9 +736,9 @@
     "bad service",
     "utility"
    ],
-   "summary": "Phone, mobile and internet: take it to the provider first; if it isn't resolved, use the NTRC complaint form (from the provider, the NTRC office in Kingstown, or ntrc.vc). Electricity (VINLEC): VINLEC has said it is its practice to notify customers of impending disconnection, though it may not always be able to. In 2023 its disconnection drive covered customers with two or more months in arrears. In October 2025 it said estimated billing was a short-term measure and accounts would be adjusted when actual readings are available. Keep your receipts and dates, and ask for the reason in writing.",
-   "source_label": "NTRC; Searchlight 2023; VINLEC statement via One News 2025",
-   "source_url": "https://www.ntrc.vc/consumer/",
+   "summary": "Phone, mobile and internet (Flow, Digicel): file Form 1 with the provider and keep a copy; they must confirm receipt within 3 business days and try to resolve it within 30 days of filing. If it is unresolved after 30 days, apply to the NTRC on Form 2, in triplicate (NTRC, ECTEL in St. Lucia and the provider). Electricity (VINLEC): electricity disputes do not go to the NTRC. VINLEC's own terms say supply can be disconnected after the due date for unpaid sums without prior notification, so pay or contact VINLEC before the due date if a bill is wrong. VINLEC said in October 2025 that estimated billing was a short-term measure and accounts would be adjusted when actual readings are available. Keep your bills, receipts and dates, and ask for the reason in writing.",
+   "source_label": "NTRC File Complaint page; VINLEC Customer Services page; VINLEC statement via One News 2025, to be reviewed",
+   "source_url": "https://www.ntrc.vc/?p=1202",
    "reviewed": false
   },
   {
