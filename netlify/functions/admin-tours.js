@@ -47,7 +47,26 @@ const SUGGESTED_SIGHTS = [
   ['Dark View Falls', 'Dark View Falls, Richmond Vale, Saint Vincent'],
   ['Black Point Tunnel', 'Black Point Tunnel, Saint Vincent'],
 ];
-const STOP_SETS = { kingstown: SUGGESTED, beaches: SUGGESTED_BEACHES, sights: SUGGESTED_SIGHTS };
+// The whole island, in a loop: Kingstown, up the leeward coast, round the north, down the windward side to Argyle and back.
+// Positions are looked up when loaded; run "Put in walking order" and "Check Street View coverage" afterwards.
+const SUGGESTED_ISLAND = [
+  ['Fort Charlotte', 'Fort Charlotte, Kingstown, Saint Vincent'],
+  ['Kingstown Botanic Gardens', 'Botanic Gardens, Kingstown, Saint Vincent'],
+  ['Villa Beach', 'Villa Beach, Saint Vincent'],
+  ['Buccament Bay Beach', 'Buccament Bay Beach, Saint Vincent'],
+  ['Layou Petroglyph Park', 'Layou Petroglyph Park, Saint Vincent'],
+  ['Barrouallie', 'Barrouallie, Saint Vincent'],
+  ['Wallilabou Bay', 'Wallilabou Bay, Saint Vincent'],
+  ['Chateaubelair', 'Chateaubelair, Saint Vincent'],
+  ['Richmond Beach', 'Richmond Beach, Saint Vincent'],
+  ['Dark View Falls', 'Dark View Falls, Richmond Vale, Saint Vincent'],
+  ['Georgetown', 'Georgetown, Saint Vincent'],
+  ['Black Point Tunnel', 'Black Point Tunnel, Saint Vincent'],
+  ['Montreal Gardens', 'Montreal Gardens, Saint Vincent'],
+  ['Argyle International Airport', 'Argyle International Airport, Saint Vincent'],
+  ['Rawacou Recreation Park', 'Rawacou Recreation Park, Argyle, Saint Vincent'],
+];
+const STOP_SETS = { kingstown: SUGGESTED, beaches: SUGGESTED_BEACHES, sights: SUGGESTED_SIGHTS, island: SUGGESTED_ISLAND };
 
 async function checkAuth(pw) {
   const { data } = await supabase.from('admin_auth').select('password_hash').eq('id', 1).maybeSingle();
