@@ -25,6 +25,17 @@ const SUGGESTED = [
   ['Fort Charlotte', 'Fort Charlotte, Kingstown'],
 ];
 
+// Mainland beaches, roughly south to north along the leeward coast, then the east. Taken from published beach guides; the map position of each is looked up when loaded.
+const SUGGESTED_BEACHES = [
+  ['Villa Beach', 'Villa Beach, Saint Vincent'],
+  ['Indian Bay Beach', 'Indian Bay Beach, Saint Vincent'],
+  ['Questelles Bay Beach', 'Questelles Beach, Saint Vincent'],
+  ['Buccament Bay Beach', 'Buccament Bay Beach, Saint Vincent'],
+  ['Wallilabou Bay', 'Wallilabou Bay, Saint Vincent'],
+  ['Richmond Beach', 'Richmond Beach, Saint Vincent'],
+  ['Rawacou Recreation Park', 'Rawacou Recreation Park, Argyle, Saint Vincent'],
+];
+
 async function checkAuth(pw) {
   const { data } = await supabase.from('admin_auth').select('password_hash').eq('id', 1).maybeSingle();
   const hash = data ? data.password_hash : null;
@@ -50,7 +61,7 @@ exports.handler = async (event) => {
       ]);
       if (t.error) return fail(t.error);
       if (s.error) return fail(s.error);
-      return json(200, { tours: (t.data || []).map((x) => Object.assign({}, x, { stops: (s.data || []).filter((st) => st.tour_id === x.id).sort((a, b) => a.position - b.position).map((st) => Object.assign({}, st, { link: core.streetViewUrl(st) })) })), site: core.SITE, has_maps_key: !!process.env.GOOGLE_MAPS_BROWSER_KEY });
+      return json(200, { tours: (t.data || []).map((x) => Object.assign({}, x, { stops: (s.data || []).filter((st) => st.tour_id === x.id).sort((a, b) => a.position - b.position).map((st) => Object.assign({}, st, { link: core.streetViewUrl(st) })) })), site: core.SITE, has_maps_key: !!process.env.GOOGLE_MAPS_BROWSER_KEY, maps_key: process.env.GOOGLE_MAPS_BROWSER_KEY || null });
     }
     if (event.httpMethod !== 'POST') return json(400, { error: 'Unknown action' });
     const body = JSON.parse(event.body || '{}');
@@ -132,7 +143,7 @@ exports.handler = async (event) => {
       const { data: have } = await supabase.from('tour_stops').select('name').eq('tour_id', body.tour_id);
       const names = new Set((have || []).map((x) => x.name.toLowerCase()));
       const added = [], missed = [];
-      for (const [name, query] of SUGGESTED) {
+      for (const [name, query] of (body.set === 'beaches' ? SUGGESTED_BEACHES : SUGGESTED)) {
         if (names.has(name.toLowerCase())) continue;
         let g = null; try { g = await core.geocode(query); } catch (e) { return json(500, { error: e.message }); }
         if (!g) { missed.push(name); continue; }
