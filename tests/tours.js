@@ -33,7 +33,7 @@ const W = require('../public/tour/walk.js');
 const C = require('../netlify/functions/tours-core.js');
 
 // geocoding: a pretend Places answer
-const PLACES = { 'St George': { lat: 13.1568, lng: -61.2246, name: "St. George's Cathedral" }, 'Cruise': { lat: 13.1546, lng: -61.2327, name: 'Cruise Terminal' }, 'Paris': { lat: 48.85, lng: 2.35, name: 'Paris' } };
+const PLACES = { 'St George': { lat: 13.1568, lng: -61.2246, name: "St. George's Cathedral" }, 'Cruise': { lat: 13.1546, lng: -61.2327, name: 'Cruise Terminal' }, 'Paris': { lat: 48.85, lng: 2.35, name: 'Paris' }, 'Villa Beach': { lat: 13.1297, lng: -61.1975, name: 'Villa Beach' }, 'Indian Bay': { lat: 13.1305, lng: -61.2020, name: 'Indian Bay Beach' } };
 global.fetch = async (url) => {
   const input = new URL(url).searchParams.get('input'); const k = Object.keys(PLACES).find((p) => input.includes(p));
   return { ok: true, json: async () => ({ candidates: k ? [{ name: PLACES[k].name, formatted_address: 'Kingstown', geometry: { location: { lat: PLACES[k].lat, lng: PLACES[k].lng } } }] : [] }) };
@@ -109,6 +109,17 @@ global.fetch = async (url) => {
   const ar = await call('auto_order', { tour_id: t2.id });
   ok('the admin re-orders the saved stops', ar.ok && ar.order.join('') === 'ABCDE' && T.tour_stops.filter((x) => x.tour_id === t2.id).sort((a, b) => a.position - b.position).map((x) => x.name).join('') === 'ABCDE');
   ok('re-order needs a tour', (await call('auto_order', {})).status === 400);
+
+  // ---- beaches and coverage
+  const tb = (await call('add_tour', { title: 'St. Vincent beaches' })) && T.tours.find((x) => x.slug === 'st-vincent-beaches');
+  const bs = await call('suggest', { tour_id: tb.id, set: 'beaches' });
+  ok('the beach list loads the beaches it can find and reports the rest', bs.status === 200 && bs.added.includes('Villa Beach') && bs.added.includes('Indian Bay Beach') && bs.missed.length >= 1 && !T.tour_stops.some((x) => x.tour_id === tb.id && /Cruise/.test(x.name)), JSON.stringify(bs));
+  process.env.GOOGLE_MAPS_BROWSER_KEY = 'browser-key';
+  const lk = await call('list', null, 'GET');
+  ok('the admin list carries the browser key for the coverage check, and says whether it is set', lk.has_maps_key === true && lk.maps_key === 'browser-key');
+  delete process.env.GOOGLE_MAPS_BROWSER_KEY; const lk2 = await call('list', null, 'GET');
+  ok('without the key the list says so', lk2.has_maps_key === false && !lk2.maps_key);
+  await call('delete_tour', { id: tb.id });
 
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed:', e.stack); process.exit(1); });

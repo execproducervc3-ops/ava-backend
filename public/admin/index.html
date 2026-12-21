@@ -236,7 +236,7 @@
     <div id="trKey" class="empty-note" style="display:none; color:#b3261e;">GOOGLE_MAPS_BROWSER_KEY is not set in Netlify yet, so the tour page shows the stops with plain Street View links instead of moving along the street.</div>
     <div style="max-width:320px;"><label>Tour</label><select id="trSel"></select></div>
     <div id="trHead" class="empty-note" style="text-align:left;"></div>
-    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" id="trSuggest">Load suggested Kingstown stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button></div>
+    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" id="trSuggest">Load suggested Kingstown stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button><button type="button" class="btn-secondary" id="trBeaches">Load suggested beach stops</button><button type="button" class="btn-secondary" id="trCover">Check Street View coverage</button></div>
     <div id="trStops"></div>
     <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a stop</summary>
       <label>Name</label><input type="text" id="trName" maxlength="120" placeholder="e.g. St. George's Cathedral">
@@ -3604,6 +3604,38 @@ document.addEventListener('click', async (e) => {
 // ---------------------------------------------------------------- Street tours
 const TR_API = '/.netlify/functions/admin-tours';
 let trData = { tours: [] }, trCur = null;
+let trCover = {};                                   // stop id -> result of the last coverage check
+function trCoverBadge(id){
+  const c = trCover[id]; if(!c) return '';
+  return c.ok ? '<span style="color:#1b7f3b; font-weight:600;">&#10003; ' + escapeHtml(c.text) + '</span>' : '<span style="color:#b3261e; font-weight:600;">&#10007; ' + escapeHtml(c.text) + '</span>';
+}
+function trLoadMaps(key){
+  if(window.google && window.google.maps && window.google.maps.importLibrary) return window.google.maps.importLibrary('streetView');
+  return new Promise((resolve, reject) => {
+    window.gm_authFailure = () => reject(new Error('Google Maps refused this page. The browser key may not allow the admin address (askvincy.com).'));
+    window.__trMapsReady = () => window.google.maps.importLibrary('streetView').then(resolve, reject);
+    const sc = document.createElement('script'); sc.async = true;
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&loading=async&callback=__trMapsReady';
+    sc.onerror = () => reject(new Error('Google Maps could not be loaded.')); document.head.appendChild(sc);
+  });
+}
+function trMetres(a, b){ const R = 6371000, r = (d) => d * Math.PI / 180, x = r(b.lng - a.lng) * Math.cos(r((a.lat + b.lat) / 2)), y = r(b.lat - a.lat); return Math.round(R * Math.sqrt(x * x + y * y)); }
+async function trCheckCoverage(){
+  const t = trData.tours.find(x => x.id === trCur); if(!t || !t.stops.length) throw new Error('This tour has no stops yet.');
+  if(!trData.maps_key) throw new Error('GOOGLE_MAPS_BROWSER_KEY is not set in Netlify, so coverage cannot be checked.');
+  const lib = await trLoadMaps(trData.maps_key), sv = new lib.StreetViewService();
+  let good = 0;
+  for(const s of t.stops){
+    const res = await new Promise((resolve) => sv.getPanorama({ location: { lat: s.lat, lng: s.lng }, radius: 80, source: window.google.maps.StreetViewSource.OUTDOOR }, (d, st) => resolve(st === 'OK' ? d : null)));
+    if(res && res.location && res.location.latLng){
+      const here = { lat: res.location.latLng.lat(), lng: res.location.latLng.lng() }, m = trMetres(s, here), own = /google/i.test(res.copyright || '');
+      trCover[s.id] = { ok: true, text: 'Imagery ' + m + ' m away' + (own ? '' : ' (not Google: a visitor photo)') }; good++;
+    } else trCover[s.id] = { ok: false, text: 'No imagery within 80 m. The tour skips this stop' };
+  }
+  renderTours();
+  return { good, total: t.stops.length };
+}
+
 function trSay(t, ok){ const m = document.getElementById('trMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }
 async function trApi(action, method, body){
   const res = await fetch(TR_API + '?action=' + action, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
@@ -3625,7 +3657,7 @@ function renderTours(){
   document.getElementById('trHead').innerHTML = 'Page: <a href="' + escapeHtml(trData.site + '/tour/' + t.slug) + '" target="_blank" rel="noopener">' + escapeHtml(trData.site + '/tour/' + t.slug) + '</a> &middot; ' + t.stops.length + ' stop' + (t.stops.length === 1 ? '' : 's') + (t.active ? '' : ' &middot; hidden') + ' &middot; <a href="#" id="trToggle">' + (t.active ? 'Hide this tour' : 'Show this tour') + '</a>';
   box.innerHTML = t.stops.map((s, i) => `<div style="border-top:1px solid var(--line); padding:10px 0;" data-sid="${escapeHtml(s.id)}">
       <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
-        <div style="flex:3; min-width:180px;"><label>${i + 1}. Name</label><input type="text" class="trname" value="${escapeHtml(s.name)}" maxlength="120"></div>
+        <div style="flex:3; min-width:180px;"><label>${i + 1}. Name ${trCoverBadge(s.id)}</label><input type="text" class="trname" value="${escapeHtml(s.name)}" maxlength="120"></div>
         <div style="flex:1; min-width:100px;"><label>Facing</label><input type="text" class="trhead" value="${s.heading == null ? '' : escapeHtml(String(s.heading))}" placeholder="auto"></div>
       </div>
       <label>Story</label><textarea class="trstory" rows="3" maxlength="1500">${escapeHtml(s.story || '')}</textarea>
@@ -3642,6 +3674,16 @@ document.addEventListener('click', async (e) => {
   const t = e.target;
   try{
     if(t.id === 'trToggle'){ e.preventDefault(); const tour = trData.tours.find(x => x.id === trCur); await trApi('update_tour', 'POST', { id: trCur, active: !tour.active }); trSay('Saved.', true); await loadTours(); return; }
+    if(t.id === 'trBeaches'){
+      t.disabled = true; trSay('Finding the beaches on the map…', true);
+      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur, set: 'beaches' }); trSay('Added ' + r.added.length + ' beach stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. Press "Check Street View coverage" next.', !r.missed.length); await loadTours(); } finally { t.disabled = false; }
+      return;
+    }
+    if(t.id === 'trCover'){
+      t.disabled = true; trSay('Checking each stop with Google…', true);
+      try{ const r = await trCheckCoverage(); trSay(r.good + ' of ' + r.total + ' stops have Street View imagery. Stops marked with a cross are skipped by the tour: move them, or delete them.', r.good === r.total); } finally { t.disabled = false; }
+      return;
+    }
     if(t.id === 'trOrder'){
       if(!confirm('Re-order the stops into a walking route? Stop 1 stays first. You can still move any stop up or down afterwards.')) return;
       t.disabled = true;
