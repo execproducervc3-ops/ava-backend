@@ -30,7 +30,7 @@ t('pending guide never returned', !names('how do I renew my driver licence').inc
 t('rent', names('can my landlord evict me').includes('rent-laws'));
 t('fired', names('I was fired while pregnant').includes('protection-of-employment'));
 t('inheritance', names('who inherits when my father dies').includes('administration-of-estates'));
-t('consumer act says commencement unconfirmed', /could not confirm whether the Act has been proclaimed/.test(L.load().entries.find(e => e.id === 'consumer-protection').summary));
+t('consumer act says commencement unconfirmed', /Whether and when it was proclaimed earlier is not confirmed/.test(L.load().entries.find(e => e.id === 'consumer-protection').summary));
 t('unique ids', new Set(all.map(e => e.id)).size === all.length);
 
 const m = L.describeForModel(L.lookup('maintenance act'));
