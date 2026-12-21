@@ -118,6 +118,15 @@ exports.handler = async (event) => {
       return error ? fail(error) : json(200, { ok: true });
     }
 
+    if (action === 'auto_order') {
+      if (!body.tour_id) return json(400, { error: 'Missing tour' });
+      const { data: all, error } = await supabase.from('tour_stops').select('*').eq('tour_id', body.tour_id).order('position', { ascending: true });
+      if (error) return fail(error);
+      const ordered = core.walkingOrder(all || []);
+      for (let k = 0; k < ordered.length; k++) if (ordered[k].position !== k + 1) { const { error: e2 } = await supabase.from('tour_stops').update({ position: k + 1 }).eq('id', ordered[k].id); if (e2) return fail(e2); }
+      return json(200, { ok: true, order: ordered.map((x) => x.name) });
+    }
+
     if (action === 'suggest') {
       if (!body.tour_id) return json(400, { error: 'Missing tour' });
       const { data: have } = await supabase.from('tour_stops').select('name').eq('tour_id', body.tour_id);
