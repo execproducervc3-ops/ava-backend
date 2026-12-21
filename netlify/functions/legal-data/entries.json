@@ -519,7 +519,16 @@
     "deposit",
     "arrears",
     "renting",
-    "house rent"
+    "house rent",
+    "tenant rights",
+    "landlord and tenant",
+    "rent increase",
+    "rent dispute",
+    "notice to quit",
+    "locked out",
+    "evicted",
+    "kicked out",
+    "landlord"
    ],
    "summary": "The Acts a property-guide site lists for landlord and tenant matters. Its chapter numbers (92, 94, 249) are from the 1990 edition, which AVA cannot match to the 2009 numbering, so no chapter is given. The Marshal can levy on goods for rent arrears, per that site.",
    "source_label": "Global Property Guide (third party)",
@@ -1221,6 +1230,50 @@
    "summary": "Ask the hospital or clinic in writing for your medical records and report. Write down dates, names and what was said. Consider a second medical opinion. A complaint can be made to the hospital and to the Office of the Chief Medical Officer. For compensation, ask a lawyer promptly about time limits: claims have been brought in the High Court against the Attorney General and the individuals concerned, and usually need another medical professional's opinion.",
    "source_label": "Searchlight; health.gov.vc, to be reviewed",
    "source_url": "https://searchlight.vc/searchlight/front-page/2015/12/29/more-professionals-should-be-sued-for-negligence-lawyer",
+   "reviewed": false
+  },
+  {
+   "kind": "case",
+   "id": "case-ashton-leacock",
+   "title": "Levi Ashton v Kenute Leacock (High Court, SVG, Civil Suit No. 14 of 1999)",
+   "keywords": [
+    "forcible eviction",
+    "landlord threw out",
+    "belongings outside",
+    "verbal notice",
+    "notice to quit",
+    "evict without court",
+    "locked out",
+    "landlord force",
+    "tenant evicted",
+    "thrown out of house"
+   ],
+   "summary": "High Court case (Mitchell J, heard September 2000). A landlord gave verbal notice to leave, then came with two others, threatened to break down the place and removed the tenants' belongings. The court held that a landlord may not use force to evict a tenant without a court order, that a tenant is protected even if in breach of the tenancy, and that the landlord became a trespasser by using force. The verbal notice had no legal basis because no lawful notice to quit had been served. The court said the police have a duty to prevent a threatened breach of the peace. Damages awarded: $6,099.78 special, $5,000 general and $5,000 exemplary, plus costs. This is one decided case, not a full statement of the law.",
+   "source_label": "Eastern Caribbean Supreme Court judgment",
+   "source_url": "https://www.eccourts.org/wp-content/files_mf/25.09.00leviashtonvkenuteleacock.pdf"
+  },
+  {
+   "kind": "guide",
+   "id": "g-tenants-landlords",
+   "title": "Renting: tenants, landlords and disputes",
+   "keywords": [
+    "tenant",
+    "tenants",
+    "landlord",
+    "renting",
+    "rent dispute",
+    "eviction",
+    "evict",
+    "notice to quit",
+    "rent increase",
+    "deposit",
+    "locked out",
+    "landlord rights",
+    "tenant rights"
+   ],
+   "summary": "Landlords and tenants are covered by the Rent Restriction Act and related Acts (see the Acts listed). One decided High Court case holds that a landlord may not use force to evict a tenant or throw out belongings without a court order, even where the tenant is in breach, and that a verbal notice to leave is not lawful notice. Practical points: keep your lease or any written record of rent, receipts and messages; get any notice in writing; do not withhold or pay in cash without a receipt. Disputes can be taken to the High Court Registry or the Magistrate's Court; the Attorney General's Chambers does not advise the public. A lawyer or the Legal Aid clinic can advise on your own situation. AVA cannot tell you notice periods, rent limits or fees because it does not hold the Act texts.",
+   "source_label": "Ashton v Leacock (ECSC); Global Property Guide for the Acts, to be reviewed by a lawyer",
+   "source_url": "https://www.eccourts.org/wp-content/files_mf/25.09.00leviashtonvkenuteleacock.pdf",
    "reviewed": false
   }
  ]
