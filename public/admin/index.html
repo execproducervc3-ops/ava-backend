@@ -205,6 +205,30 @@
   </div>
 
   <div class="panel">
+    <h2>Phone numbers</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Phone numbers of public offices and essential services (police stations, clinics, ministries, Customs, utilities) that AVA gives when someone asks "what's the number for ...?". They came from the Government's public service directory, which has no date, so check each one: mark it <b>Verified</b> when you have called it, or <b>Wrong</b> and AVA stops giving it. Editing a number resets it to "To check". Public offices only: never residential numbers.</div>
+    <div class="empty-note" id="psMsg" style="display:none; margin-bottom:8px;"></div>
+    <div id="psSeed" style="display:none; margin:8px 0;"><button type="button" id="psSeedBtn">Load the starter numbers</button></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div style="flex:2; min-width:160px;"><label>Search</label><input type="text" id="psQ" placeholder="Name, place or number" autocomplete="off"></div>
+      <div style="flex:1; min-width:140px;"><label>Show</label>
+        <select id="psFilter"><option value="all">All</option><option value="to_check">To check</option><option value="verified">Verified</option><option value="wrong">Wrong</option><option value="hidden">Hidden</option></select></div>
+    </div>
+    <div id="psCount" class="empty-note" style="text-align:left; padding:6px 0;"></div>
+    <div id="psList"></div>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a number</summary>
+      <label>Name</label><input type="text" id="psNewName" maxlength="160" placeholder="e.g. Police Station, Kingstown Central">
+      <label>Place (optional)</label><input type="text" id="psNewLoc" maxlength="160" placeholder="e.g. Halifax Street, Kingstown">
+      <label>Phone</label><input type="text" id="psNewPhone" maxlength="120" placeholder="e.g. 456-1234 or 456-1111 ext. 300">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:140px;"><label>Type</label><select id="psNewCat"></select></div>
+        <div style="flex:1; min-width:140px;"><label>Island</label><select id="psNewIsl"></select></div>
+      </div>
+      <div style="margin:10px 0;"><button type="button" id="psAddBtn">Add number</button></div>
+    </details>
+  </div>
+
+  <div class="panel">
     <h2>Product interest</h2>
     <div class="empty-note" style="margin-bottom:10px;">Total searches and distinct visitors per product, anonymous — no way to trace back to who searched.</div>
     <div id="interestList"></div>
@@ -708,6 +732,7 @@ async function tryLogin(password, showErrors){
   loadEmptyBusinesses();
   loadSignups();
   loadFeatured();
+  loadPhoneNumbers();
   return true;
 }
 
@@ -3493,6 +3518,79 @@ document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('.ffact'); if(!b) return;
   if(b.dataset.a === 'delete' && !confirm('Delete this featured spot and its counts?')) return;
   try{ await ffApi(b.dataset.a, 'POST', { id: b.dataset.id, active: b.dataset.on === '1' }); loadFeatured(); } catch(err){ ffSay(err.message); }
+});
+
+// ---- Phone numbers of public offices and essential services ----
+const PS_API = '/.netlify/functions/admin-public-services';
+let psRows = [], psMeta = { categories: [], islands: [], starter_count: 0 };
+function psSay(t, ok){ const m = document.getElementById('psMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }
+async function psApi(action, method, body){
+  const res = await fetch(PS_API + '?action=' + action, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+async function loadPhoneNumbers(){
+  const el = document.getElementById('psList'); if(!el) return;
+  try{
+    const r = await psApi('list', 'GET');
+    psRows = r.rows || []; psMeta = r;
+    const fill = (id, arr) => { const sel = document.getElementById(id); if(sel && !sel.options.length) sel.innerHTML = arr.map(x => '<option>' + escapeHtml(x) + '</option>').join(''); };
+    fill('psNewCat', r.categories || []); fill('psNewIsl', r.islands || []);
+    document.getElementById('psSeed').style.display = psRows.length ? 'none' : 'block';
+    setTabCount('Phone numbers', psRows.filter(x => x.checked === 'to_check' && x.status === 'active').length);
+    renderPhoneNumbers();
+  } catch(e){ el.innerHTML = '<div class="empty-note">' + escapeHtml(e.message) + '</div>'; }
+}
+function renderPhoneNumbers(){
+  const el = document.getElementById('psList'); if(!el) return;
+  const q = (document.getElementById('psQ').value || '').toLowerCase().trim();
+  const f = document.getElementById('psFilter').value;
+  const rows = psRows.filter(x => {
+    if(f === 'hidden' ? x.status !== 'hidden' : (f !== 'all' && x.checked !== f)) return false;
+    return !q || [x.name, x.location, x.phone, x.category, x.island].join(' ').toLowerCase().includes(q);
+  });
+  const n = k => psRows.filter(x => x.checked === k).length;
+  document.getElementById('psCount').textContent = psRows.length ? (rows.length + ' shown of ' + psRows.length + ' · to check ' + n('to_check') + ' · verified ' + n('verified') + ' · wrong ' + n('wrong') + ' · hidden ' + psRows.filter(x => x.status === 'hidden').length) : 'No numbers in the table yet.';
+  el.innerHTML = rows.slice(0, 200).map(x => `<div style="border-top:1px solid var(--line); padding:10px 0;" data-id="${escapeHtml(x.id)}">
+      <div><b>${escapeHtml(x.name)}</b> <span style="color:var(--soft); font-size:12px;">${escapeHtml(x.category)} &middot; ${escapeHtml(x.island)}${x.location ? ' &middot; ' + escapeHtml(x.location) : ''}${x.status === 'hidden' ? ' &middot; hidden' : ''}</span></div>
+      ${x.note ? '<div style="color:var(--soft); font-size:12px;">' + escapeHtml(x.note) + '</div>' : ''}
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center;">
+        <input type="text" class="psphone" value="${escapeHtml(x.phone)}" maxlength="120" style="flex:2; min-width:170px; margin:0;">
+        <select class="pscheck" style="flex:1; min-width:110px; margin:0;"><option value="to_check"${x.checked === 'to_check' ? ' selected' : ''}>To check</option><option value="verified"${x.checked === 'verified' ? ' selected' : ''}>Verified</option><option value="wrong"${x.checked === 'wrong' ? ' selected' : ''}>Wrong</option></select>
+        <button type="button" class="btn-secondary psact" data-a="save" style="padding:6px 12px;">Save</button>
+        <button type="button" class="btn-secondary psact" data-a="vis" data-to="${x.status === 'hidden' ? 'active' : 'hidden'}" style="padding:6px 12px;">${x.status === 'hidden' ? 'Show' : 'Hide'}</button>
+        ${String(x.id).startsWith('x') ? '<button type="button" class="btn-secondary psact" data-a="del" style="padding:6px 12px;">Delete</button>' : ''}
+      </div></div>`).join('') + (rows.length > 200 ? '<div class="empty-note">Showing the first 200. Search to narrow down.</div>' : '') || '<div class="empty-note">Nothing matches.</div>';
+}
+document.addEventListener('input', (e) => { if(e.target.id === 'psQ') renderPhoneNumbers(); });
+document.addEventListener('change', (e) => { if(e.target.id === 'psFilter') renderPhoneNumbers(); });
+document.addEventListener('click', async (e) => {
+  if(e.target.id === 'psSeedBtn'){
+    e.target.disabled = true;
+    try{ const r = await psApi('seed', 'POST', {}); psSay('Loaded. ' + r.total + ' numbers in the table, all marked To check.', true); await loadPhoneNumbers(); } catch(err){ psSay(err.message); }
+    e.target.disabled = false; return;
+  }
+  if(e.target.id === 'psAddBtn'){
+    try{
+      await psApi('add', 'POST', { name: document.getElementById('psNewName').value, location: document.getElementById('psNewLoc').value, phone: document.getElementById('psNewPhone').value, category: document.getElementById('psNewCat').value, island: document.getElementById('psNewIsl').value });
+      psSay('Added, marked To check.', true); ['psNewName', 'psNewLoc', 'psNewPhone'].forEach(i => document.getElementById(i).value = ''); await loadPhoneNumbers();
+    } catch(err){ psSay(err.message); }
+    return;
+  }
+  const b = e.target.closest && e.target.closest('.psact'); if(!b) return;
+  const row = b.closest('[data-id]'), id = row.dataset.id, cur = psRows.find(x => x.id === id) || {};
+  try{
+    if(b.dataset.a === 'save'){
+      const phone = row.querySelector('.psphone').value, checked = row.querySelector('.pscheck').value;
+      const body = { id, checked };
+      if(phone.trim() !== (cur.phone || '')) body.phone = phone;   // a changed number is saved as To check unless you picked a state at the same time
+      if(body.phone !== undefined && checked === cur.checked) delete body.checked;
+      await psApi('update', 'POST', body);
+    } else if(b.dataset.a === 'vis'){ await psApi('update', 'POST', { id, status: b.dataset.to }); }
+    else if(b.dataset.a === 'del'){ if(!confirm('Delete this number?')) return; await psApi('delete', 'POST', { id }); }
+    psSay('Saved.', true); await loadPhoneNumbers();
+  } catch(err){ psSay(err.message); }
 });
 </script>
 </body>
