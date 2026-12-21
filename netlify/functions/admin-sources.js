@@ -169,6 +169,40 @@ exports.handler = async (event) => {
       return json(200, { ok: true, analysis: a });
     }
 
+    // Paste an announcement: text from somewhere AVA may not read (Facebook, a PDF, an email).
+    // It becomes a review item under a "manual:" source that is never fetched.
+    if(action === 'paste_post'){
+      const text = String(body.text || '').replace(/\r/g, '').trim();
+      if(text.length < 40) return json(400, { error: 'Paste the text of the announcement first (at least a couple of sentences).' });
+      if(text.length > 12000) return json(400, { error: 'That is too long for one announcement (12,000 characters at most). Paste one post or one section at a time.' });
+      const name = String(body.name || '').trim().slice(0, 160) || 'Pasted announcement';
+      let originUrl = String(body.url || '').trim();
+      if(originUrl && !core.isSafeUrl(originUrl)) return json(400, { error: 'The link must be a public http(s) address, or left empty.' });
+      originUrl = originUrl || null;
+      const srcUrl = 'manual:' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+      const up = await supabase.from('watched_sources').upsert({ url: srcUrl, name, area: 'general', check_every_days: 90, origin: 'paste', active: false }, { onConflict: 'url', ignoreDuplicates: true });
+      if(up.error) throw up.error;
+      const { data: src } = await supabase.from('watched_sources').select('id, name, url').eq('url', srcUrl).maybeSingle();
+      if(!src) return json(500, { error: 'Could not save the announcement source.' });
+      const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+      const row = { source_id: src.id, new_hash: core.sha(text), kind: 'text', added_text: text.slice(0, 6000), removed_text: '', analysis_status: 'not_analysed', relevant: null };
+      if(process.env.ANTHROPIC_API_KEY){
+        try{
+          const a = await core.analyseChange(fetch, process.env.ANTHROPIC_API_KEY, { name, url: originUrl || '' }, lines, []);
+          if(a) Object.assign(row, { analysis_status: 'analysed', relevant: a.relevant, summary: a.summary, facts: a.facts, relevant_to: a.relevant_to });
+          else row.analysis_status = 'failed';
+        } catch(e){ row.analysis_status = 'failed'; console.error('paste analyse failed:', e.message); }
+      }
+      // Whatever the summary says, a pasted announcement waits for you: you pasted it on purpose.
+      let ins = await supabase.from('source_changes').insert(Object.assign({ origin_url: originUrl }, row));
+      if(ins.error && /origin_url/.test(ins.error.message || '')) ins = await supabase.from('source_changes').insert(row);   // column not added yet: see tools/sql/source-changes-origin-url.sql
+      if(ins.error){
+        if(ins.error.code === '23505') return json(409, { error: 'This exact text is already in the review list.' });
+        throw ins.error;
+      }
+      return json(200, { ok: true, analysis_status: row.analysis_status, relevant: row.relevant === true });
+    }
+
     return json(400, { error: 'Unknown action' });
   } catch(err){
     console.error('admin-sources error:', err);
