@@ -49,6 +49,10 @@
 [functions."agent-gap-research"]
   schedule = "@daily"
 
+# Looks for public-office phone numbers AVA is missing or that changed; leaves drafts for approval. Weekly, a few searches.
+[functions."agent-phone-numbers"]
+  schedule = "@weekly"
+
 [functions."agent-data-quality"]
   schedule = "@weekly"
 

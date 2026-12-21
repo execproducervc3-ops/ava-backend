@@ -783,6 +783,8 @@ exports.handler = async (event) => {
           else if(toolUse.name === 'query_public_services'){
             const psData = await publicServices.lookup(toolUse.input.query, toolUse.input.island);
             content = publicServices.describeForModel(psData);
+            // A number AVA did not have: logged for the phone-number agent, which looks for it and leaves a draft for approval.
+            if(!psData.results.length && String(toolUse.input.query || '').trim().length >= 3) await avaCore.logUnansweredQuery('phone number: ' + String(toolUse.input.query).trim().slice(0, 150), 'public_service_phone');
           }
 
           else if(toolUse.name === 'query_menu_items'){

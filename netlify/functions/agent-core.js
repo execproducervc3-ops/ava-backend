@@ -198,6 +198,7 @@ async function runGapResearch({ limit = 3 } = {}){
 
   const { data: rows, error } = await supabase.from('unanswered_queries')
     .select('query_text, category_guess').eq('resolved', false)
+    .or('category_guess.is.null,category_guess.neq.public_service_phone')   // phone-number requests belong to the phone-number agent
     .order('occurred_at', { ascending: false }).limit(2000);
   if(error) throw error;
 
@@ -455,7 +456,7 @@ async function triggerBackground(functionName){
 }
 
 module.exports = {
-  supabase, normalize, islandOf, extractJson, validatePlace, cleanSources,
+  supabase, normalize, islandOf, extractJson, validatePlace, cleanSources, claudeText, domainOf,
   runGapResearch, gapResearchLocked, runDataQuality, triggerBackground,
   POI_CATEGORIES, REFERENCE_CATEGORIES, ISLANDS,
 };
