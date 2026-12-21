@@ -740,6 +740,103 @@
    "source_label": "NTRC; Searchlight 2023; VINLEC statement via One News 2025",
    "source_url": "https://www.ntrc.vc/consumer/",
    "reviewed": false
+  },
+  {
+   "kind": "case",
+   "id": "case-webb-fire",
+   "title": "Webb and Webb v Eustace Auto Supplies Ltd and Quammie (High Court, 2017)",
+   "keywords": [
+    "fire",
+    "neighbour",
+    "neighbor",
+    "property damage",
+    "damage to property",
+    "negligence",
+    "vicarious",
+    "burnt",
+    "spread"
+   ],
+   "summary": "VC 2017 HC 35. A High Court claim about damage to property by a fire that spread from the adjoining property, argued on negligence, vicarious liability and the rule in Rylands v Fletcher. The claims were dismissed. Shown only as an example that such claims go to the High Court and can fail; every case depends on its facts.",
+   "source_label": "vLex, High Court judgment headnote",
+   "source_url": "https://st-vincent.vlex.com/vid/webb-and-webb-v-792564881"
+  },
+  {
+   "kind": "case",
+   "id": "case-stapleton-vehicle",
+   "title": "Stapleton v Chambers and Williams (High Court, 2015)",
+   "keywords": [
+    "negligence",
+    "vehicle",
+    "employer",
+    "vicarious",
+    "injury",
+    "accident",
+    "bus",
+    "brakes",
+    "public liability",
+    "injured"
+   ],
+   "summary": "VC 2015 HC 5. A High Court claim about a fall and injuries involving a vehicle, on whether the vehicle's owner and employer was vicariously liable for the driver's negligence. Judgment was entered for the claimant. Shown only as an example; every case depends on its facts.",
+   "source_label": "vLex, High Court judgment headnote",
+   "source_url": "https://st-vincent.vlex.com/vid/stapleton-v-chambers-and-792902557"
+  },
+  {
+   "kind": "office",
+   "id": "gov-property-damage",
+   "title": "Damage to government property (walls, bridges, railings)",
+   "keywords": [
+    "government property",
+    "guard rail",
+    "railing",
+    "wall",
+    "bridge",
+    "crash into",
+    "damaged government",
+    "public property",
+    "casson hill"
+   ],
+   "summary": "Government has said it is seeking compensation from drivers who damage government property such as walls, bridges and railings (Casson Hill is a frequent example).",
+   "source_label": "Searchlight, 22 November 2022",
+   "source_url": "https://www.searchlight.vc/news/2022/11/22/drivers-damage-government-property-will-pay-compensation-pm-gonsalves"
+  },
+  {
+   "kind": "procedure",
+   "id": "p-pre-action",
+   "title": "Before suing: pre-action protocols",
+   "keywords": [
+    "sue",
+    "lawsuit",
+    "claim form",
+    "pre-action",
+    "demand letter",
+    "court claim",
+    "compensation claim",
+    "limitation period"
+   ],
+   "summary": "The Eastern Caribbean Supreme Court's practice direction on pre-action protocols was published in the Government Gazette of 2 January 2024. Its stated aims include encouraging early exchange of full information about the prospective claim. It also notes that where the limitation period is about to expire, the claimant should give as much written notice as possible. AVA does not hold the limitation periods: ask a lawyer promptly, because time limits can bar a claim.",
+   "source_label": "Government Gazette No. 1 of 2024",
+   "source_url": "https://legal.gov.vc/legal/images/PDF/2024Gazettes/Gazette_No_1_2024.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-damage-liability",
+   "title": "Damage to your property and public liability: how claims work",
+   "keywords": [
+    "damage",
+    "damaged my",
+    "compensation",
+    "public liability",
+    "who pays",
+    "liable",
+    "insurance claim",
+    "property damage",
+    "accident"
+   ],
+   "summary": "AVA did not find an Occupiers' Liability Act or a Crown Proceedings Act for SVG. Claims for damage and injury appear to be brought in the High Court on negligence, vicarious liability and similar common-law grounds, as in the published judgments. Keep photos, receipts, dates, witness names and police or insurer reference numbers. Tell your insurer early. A lawyer can tell you the time limit and the right defendant; for personal injury or damage claims against a business, VINLEC or government, the Attorney General's Chambers does not advise you.",
+   "source_label": "High Court judgments on vLex; Gazette No. 1 of 2024",
+   "source_url": "https://st-vincent.vlex.com/vid/webb-and-webb-v-792564881",
+   "reviewed": false
   }
  ]
 }
