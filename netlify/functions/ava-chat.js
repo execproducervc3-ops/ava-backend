@@ -1,4 +1,5 @@
 const { createClient } = require('@supabase/supabase-js');
+const publicServices = require('./public-services-core.js');
 const crypto = require('crypto');
 const shareCore = require('./share-core.js');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -30,6 +31,7 @@ Today's date is ${todayISO} (${todayName}). Use this to resolve relative date re
 
 Rules:
 - AVA's own tools come first: for a named place, business, product, fare, schedule, news item or reference topic, call the matching AVA tool (query_points_of_interest, query_directory, query_retail_price, query_news, query_reference_knowledge, search_knowledge_base and so on) BEFORE any web search. Use web search only for things AVA's tools don't cover, for genuinely live details (current prices, hours, events), or to verify after AVA's own data came back empty. Don't guess at facts that could be out of date.
+- For the phone number, contact or extension of a PUBLIC office or service (police station, hospital or clinic, ministry, Customs, Inland Revenue, Immigration, NEMO, VINLEC, CWSA, airport, port), call query_public_services BEFORE anything else, and give the number it returns. Say it is from the Government's directory. Never guess or recall a number from memory, and never give private or residential numbers. For a real emergency give 999 or 911 first. Do not offer to place the call.
 - For questions about grocery, retail, or product prices at specific stores/retailers, use the query_retail_price tool first — it checks AVA's own database of prices submitted directly by real retailers. This data is early and limited (only a handful of retailers have submitted so far), so if it returns nothing or very little, say so honestly rather than presenting it as a complete market picture, and you may supplement with web search for general context.
 - This applies just as much to "where can I find/buy X" or "who sells X" phrasing as it does to direct price questions — check query_retail_price for the specific product BEFORE falling back to query_directory or general web suggestions like Facebook Marketplace or generic hardware stores. AVA's own verified data is more useful than a generic pointer, and takes priority when it exists.
 - For a short, product-name-like query (e.g. "rims", "rice", "phone charger"), always attempt a direct search first — query_retail_price and/or query_directory as relevant — rather than presenting a multiple-choice clarifying question. Only ask a clarifying question if the search genuinely comes back empty or too ambiguous to act on; don't ask one as a first response to a query that could just be searched directly.
@@ -246,6 +248,18 @@ const TOOLS = [
         business_name: { type: 'string', description: 'If the person named a specific business, pass it here to filter to just that one — e.g. "Sky Lounge". Omit only for genuinely general category browsing.' },
       },
       required: ['category']
+    }
+  },
+  {
+    name: 'query_public_services',
+    description: "Phone numbers for PUBLIC offices and essential services in Saint Vincent and the Grenadines: the police (headquarters, every station, crime hotline), fire service, Coast Guard, NEMO, hospitals and community clinics, government ministries, Customs and Excise, Inland Revenue, Passport and Immigration, airports, ports, VINLEC, CWSA and similar, taken from the Government's own directory. Use this FIRST when someone asks for the phone number, contact or extension of a public office or service (\"what's the number for NEMO?\", \"Georgetown police station\", \"how do I call Customs in Bequia?\"). Pass what they asked for in plain words as query. It is NOT for private businesses (use query_directory for those) and it has no private or residential numbers. It cannot tell who owns a number. If it returns nothing, say AVA does not have that number: never guess one.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'The office or service, in plain words, e.g. "NEMO", "police station Georgetown", "passport office", "customs Bequia", "water authority".' },
+        island: { type: 'string', description: 'Optional: narrow to an island such as "Bequia" or "Union Island" if the person named one.' },
+      },
+      required: ['query']
     }
   },
   {
@@ -633,7 +647,7 @@ exports.handler = async (event) => {
     // combined-size problem this was built to prevent, just spread across
     // several tool calls instead of one.
     let deepDiveFullTextCount = 0;
-    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items'];
+    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services'];
 
     while(loops < 4){
       loops++;
@@ -764,6 +778,11 @@ exports.handler = async (event) => {
               ? `Found ${dirData.results.length}: ` + dirData.results.map(d => `${d.name} (listing_id: ${d.id})${d.island ? ` (${d.island})` : ''}${d.phone ? `, ${d.phone}` : ''}${d.is_top_pick ? ` [one of AVA's top picks, chosen by AVA's team because: ${d.top_pick_note || 'no reason given'} (say "one of AVA's top picks", never "admin-curated")]` : ''}`).join('; ') + menuText +
                 (dirData.results.length >= 50 ? '\n\nNote: this hit the 50-result display limit — there may be more not shown. If relevant, tell the person you can narrow by island.' : '')
               : (dirData.note || 'No listings found.');
+          }
+
+          else if(toolUse.name === 'query_public_services'){
+            const psData = await publicServices.lookup(toolUse.input.query, toolUse.input.island);
+            content = publicServices.describeForModel(psData);
           }
 
           else if(toolUse.name === 'query_menu_items'){

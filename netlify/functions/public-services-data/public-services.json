@@ -1,0 +1,2200 @@
+{
+ "source": "Government of Saint Vincent and the Grenadines public service directory (gov.vc, undated PDF). Numbers approved for AVA by Rohan on 2026-12-20 without individual verification.",
+ "approved_on": "2026-12-20",
+ "count": 155,
+ "entries": [
+  {
+   "id": "ps001",
+   "name": "Emergency (police, fire, ambulance)",
+   "location": "Nationwide",
+   "island": "Saint Vincent",
+   "phone": "999 or 911",
+   "category": "Emergency",
+   "note": null,
+   "aliases": [
+    "999",
+    "911",
+    "ambulance",
+    "emergency",
+    "police",
+    "fire brigade"
+   ]
+  },
+  {
+   "id": "ps002",
+   "name": "Police Headquarters (PBX operator)",
+   "location": "Police Headquarters, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1211",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "police hq",
+    "headquarters"
+   ]
+  },
+  {
+   "id": "ps003",
+   "name": "Crime Hotline",
+   "location": "Nationwide",
+   "island": "Saint Vincent",
+   "phone": "458-1234 or 311",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "crime",
+    "tip"
+   ]
+  },
+  {
+   "id": "ps004",
+   "name": "Drugs Hotline",
+   "location": "Nationwide",
+   "island": "Saint Vincent",
+   "phone": "457-3784 or 411",
+   "category": "Police",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps005",
+   "name": "Narcotics",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "456-4108",
+   "category": "Police",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps006",
+   "name": "Police Public Relations & Complaints",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "485-6697",
+   "category": "Police",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps007",
+   "name": "Criminal Investigation Department (CID)",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "456-1810",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "cid",
+    "criminal investigation",
+    "detectives"
+   ]
+  },
+  {
+   "id": "ps008",
+   "name": "Police Forensic Unit",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "452-5580",
+   "category": "Police",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps009",
+   "name": "SVG Coastguard Service",
+   "location": "Calliaqua",
+   "island": "Saint Vincent",
+   "phone": "457-4578",
+   "category": "Emergency",
+   "note": null,
+   "aliases": [
+    "coast guard",
+    "coastguard"
+   ]
+  },
+  {
+   "id": "ps010",
+   "name": "National Emergency Management Office (NEMO)",
+   "location": "Old Montrose",
+   "island": "Saint Vincent",
+   "phone": "456-2975; 458-6366; 456-1111 ext. 550",
+   "category": "Emergency",
+   "note": null,
+   "aliases": [
+    "nemo",
+    "disaster",
+    "hurricane",
+    "emergency management"
+   ]
+  },
+  {
+   "id": "ps011",
+   "name": "Fire Service, Kingstown",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1211 ext. 257",
+   "category": "Fire",
+   "note": null,
+   "aliases": [
+    "fire",
+    "fire brigade",
+    "fire station"
+   ]
+  },
+  {
+   "id": "ps012",
+   "name": "Fire Service, Arnos Vale",
+   "location": "Arnos Vale",
+   "island": "Saint Vincent",
+   "phone": "457-1211 ext. 274",
+   "category": "Fire",
+   "note": null,
+   "aliases": [
+    "fire",
+    "fire brigade",
+    "fire station"
+   ]
+  },
+  {
+   "id": "ps013",
+   "name": "Fire Service, Bequia",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3531",
+   "category": "Fire",
+   "note": null,
+   "aliases": [
+    "fire",
+    "fire brigade",
+    "fire station"
+   ]
+  },
+  {
+   "id": "ps014",
+   "name": "Police Station, Ashton",
+   "location": "Ashton, Union Island",
+   "island": "Union Island",
+   "phone": "458-8229",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps015",
+   "name": "Police Station, Barrouallie",
+   "location": "Barrouallie",
+   "island": "Saint Vincent",
+   "phone": "458-7329",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps016",
+   "name": "Police Station, Biabou",
+   "location": "Biabou",
+   "island": "Saint Vincent",
+   "phone": "458-0239",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps017",
+   "name": "Police Station, Calliaqua",
+   "location": "Calliaqua",
+   "island": "Saint Vincent",
+   "phone": "458-4200",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps018",
+   "name": "Police Station, Canouan",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "458-8100",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps019",
+   "name": "Police Station, Central",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1211 ext. 247",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps020",
+   "name": "Police Station, Chateaubelair",
+   "location": "Chateaubelair",
+   "island": "Saint Vincent",
+   "phone": "458-2229",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps021",
+   "name": "Police Station, Colonaire",
+   "location": "Colonaire",
+   "island": "Saint Vincent",
+   "phone": "458-6250",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps022",
+   "name": "Police Station, Georgetown",
+   "location": "Georgetown",
+   "island": "Saint Vincent",
+   "phone": "458-6229",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps023",
+   "name": "Police Station, Layou",
+   "location": "Layou",
+   "island": "Saint Vincent",
+   "phone": "458-7229",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps024",
+   "name": "Police Station, Mesopotamia",
+   "location": "Mesopotamia",
+   "island": "Saint Vincent",
+   "phone": "458-5229",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps025",
+   "name": "Police Station, Old Montrose",
+   "location": "Old Montrose",
+   "island": "Saint Vincent",
+   "phone": "457-1211 ext. 265",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps026",
+   "name": "Police Station, Owia",
+   "location": "Owia",
+   "island": "Saint Vincent",
+   "phone": "457-6605",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps027",
+   "name": "Police Station, Paget Farm",
+   "location": "Paget Farm, Bequia",
+   "island": "Bequia",
+   "phone": "458-3250",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps028",
+   "name": "Police Station, Penniston",
+   "location": "Penniston",
+   "island": "Saint Vincent",
+   "phone": "458-7429",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps029",
+   "name": "Police Station, Port Elizabeth",
+   "location": "Port Elizabeth, Bequia",
+   "island": "Bequia",
+   "phone": "458-3350",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps030",
+   "name": "Police Station, Questelles",
+   "location": "Questelles",
+   "island": "Saint Vincent",
+   "phone": "456-1750",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps031",
+   "name": "Police Station, Rose Hall",
+   "location": "Rose Hall",
+   "island": "Saint Vincent",
+   "phone": "458-2249",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps032",
+   "name": "Police Station, Sandy Bay",
+   "location": "Sandy Bay",
+   "island": "Saint Vincent",
+   "phone": "458-6239",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps033",
+   "name": "Police Station, Spring",
+   "location": "Spring",
+   "island": "Saint Vincent",
+   "phone": "458-2322",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps034",
+   "name": "Police Station, Stubbs",
+   "location": "Stubbs",
+   "island": "Saint Vincent",
+   "phone": "458-4210",
+   "category": "Police",
+   "note": null,
+   "aliases": [
+    "police",
+    "station"
+   ]
+  },
+  {
+   "id": "ps035",
+   "name": "Milton Cato Memorial Hospital (general office)",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps036",
+   "name": "Milton Cato Memorial Hospital, Accident & Emergency",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1955",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps037",
+   "name": "Milton Cato Memorial Hospital, Accounts & Admission",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 157, 119, 120",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps038",
+   "name": "Milton Cato Memorial Hospital, Clinics",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 113",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps039",
+   "name": "Milton Cato Memorial Hospital, Dental Division",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 151",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps040",
+   "name": "Milton Cato Memorial Hospital, Laboratory",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 108",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps041",
+   "name": "Milton Cato Memorial Hospital, Pediatrics",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 124",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps042",
+   "name": "Milton Cato Memorial Hospital, Obstetrics & Gynecology",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 132",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps043",
+   "name": "Milton Cato Memorial Hospital, Radiology",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 128",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps044",
+   "name": "Milton Cato Memorial Hospital, Morgue Services",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 121",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "mcmh",
+    "hospital",
+    "main hospital",
+    "kingstown hospital"
+   ]
+  },
+  {
+   "id": "ps045",
+   "name": "Hospital Pharmacy / Dispensary",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1185 ext. 201",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "hospital"
+   ]
+  },
+  {
+   "id": "ps046",
+   "name": "Chateaubelair Hospital",
+   "location": "Chateaubelair",
+   "island": "Saint Vincent",
+   "phone": "458-2228",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "hospital"
+   ]
+  },
+  {
+   "id": "ps047",
+   "name": "Georgetown Health Centre",
+   "location": "Georgetown",
+   "island": "Saint Vincent",
+   "phone": "458-6652",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health center",
+    "health centre"
+   ]
+  },
+  {
+   "id": "ps048",
+   "name": "Levi Latharm Health Center",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "458-5245",
+   "category": "Health",
+   "note": "Name as printed in the directory; same number as the Mesopotamia clinic",
+   "aliases": [
+    "clinic",
+    "health center",
+    "health centre"
+   ]
+  },
+  {
+   "id": "ps049",
+   "name": "Port Elizabeth Hospital",
+   "location": "Port Elizabeth, Bequia",
+   "island": "Bequia",
+   "phone": "458-3294",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "hospital"
+   ]
+  },
+  {
+   "id": "ps050",
+   "name": "Union Island Health Centre",
+   "location": "Union Island",
+   "island": "Union Island",
+   "phone": "458-8339",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health center",
+    "health centre"
+   ]
+  },
+  {
+   "id": "ps051",
+   "name": "Lewis Punnett Home",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "458-4250",
+   "category": "Health",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps052",
+   "name": "Rehabilitation Center, Mental Health Centre",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "458-4240",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health center",
+    "health centre"
+   ]
+  },
+  {
+   "id": "ps053",
+   "name": "Community Nursing Service (general office)",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "485-6133",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps054",
+   "name": "Chief Medical Officer",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "457-1612",
+   "category": "Health",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps055",
+   "name": "Chief Nursing Officer",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "457-1831",
+   "category": "Health",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps056",
+   "name": "Medical Stores",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "456-1483; 456-1111 ext. 520",
+   "category": "Health",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps057",
+   "name": "Central Pharmaceutical Service (Chief Pharmacist)",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "485-6994",
+   "category": "Health",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps058",
+   "name": "Drug Inspector",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "456-1111 ext. 892",
+   "category": "Health",
+   "note": "Extension on the government switchboard",
+   "aliases": []
+  },
+  {
+   "id": "ps059",
+   "name": "Community Nursing clinic, Ashton",
+   "location": "Ashton, Union Island",
+   "island": "Union Island",
+   "phone": "458-8245",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps060",
+   "name": "Community Nursing clinic, Barrouallie",
+   "location": "Barrouallie",
+   "island": "Saint Vincent",
+   "phone": "458-7327",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps061",
+   "name": "Community Nursing clinic, Belair",
+   "location": "Belair",
+   "island": "Saint Vincent",
+   "phone": "458-4579",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps062",
+   "name": "Community Nursing clinic, Biabou",
+   "location": "Biabou",
+   "island": "Saint Vincent",
+   "phone": "458-0217",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps063",
+   "name": "Community Nursing clinic, Byera",
+   "location": "Byera",
+   "island": "Saint Vincent",
+   "phone": "458-6510",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps064",
+   "name": "Community Nursing clinic, Calder",
+   "location": "Calder",
+   "island": "Saint Vincent",
+   "phone": "458-5248",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps065",
+   "name": "Community Nursing clinic, Calliaqua",
+   "location": "Calliaqua",
+   "island": "Saint Vincent",
+   "phone": "458-4280",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps066",
+   "name": "Community Nursing clinic, Campden Park",
+   "location": "Campden Park",
+   "island": "Saint Vincent",
+   "phone": "456-1640",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps067",
+   "name": "Community Nursing clinic, Canouan",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "458-8305",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps068",
+   "name": "Community Nursing clinic, Chateaubelair",
+   "location": "Chateaubelair",
+   "island": "Saint Vincent",
+   "phone": "458-2228",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps069",
+   "name": "Community Nursing clinic, Clare Valley",
+   "location": "Clare Valley",
+   "island": "Saint Vincent",
+   "phone": "457-8390",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps070",
+   "name": "Community Nursing clinic, Colonaire",
+   "location": "Colonaire",
+   "island": "Saint Vincent",
+   "phone": "458-6251",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps071",
+   "name": "Community Nursing clinic, Coulls Hill",
+   "location": "Coulls Hill",
+   "island": "Saint Vincent",
+   "phone": "458-2218",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps072",
+   "name": "Community Nursing clinic, Diamond Village",
+   "location": "Diamond Village",
+   "island": "Saint Vincent",
+   "phone": "458-6213",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps073",
+   "name": "Community Nursing clinic, Enhams",
+   "location": "Enhams",
+   "island": "Saint Vincent",
+   "phone": "458-4262",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps074",
+   "name": "Community Nursing clinic, Fancy",
+   "location": "Fancy",
+   "island": "Saint Vincent",
+   "phone": "457-6838",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps075",
+   "name": "Community Nursing clinic, Georgetown",
+   "location": "Georgetown",
+   "island": "Saint Vincent",
+   "phone": "458-6652",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps076",
+   "name": "Community Nursing clinic, Greggs",
+   "location": "Greggs",
+   "island": "Saint Vincent",
+   "phone": "451-1945",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps077",
+   "name": "Community Nursing clinic, Layou",
+   "location": "Layou",
+   "island": "Saint Vincent",
+   "phone": "458-7245",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps078",
+   "name": "Community Nursing clinic, Lowmans Windward",
+   "location": "Lowmans Windward",
+   "island": "Saint Vincent",
+   "phone": "458-6226",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps079",
+   "name": "Community Nursing clinic, Mesopotamia",
+   "location": "Mesopotamia",
+   "island": "Saint Vincent",
+   "phone": "458-5245",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps080",
+   "name": "Community Nursing clinic, Overland",
+   "location": "Overland",
+   "island": "Saint Vincent",
+   "phone": "457-6835",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps081",
+   "name": "Community Nursing clinic, Owia",
+   "location": "Owia",
+   "island": "Saint Vincent",
+   "phone": "457-6837",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps082",
+   "name": "Community Nursing clinic, Paget Farm",
+   "location": "Paget Farm, Bequia",
+   "island": "Bequia",
+   "phone": "458-3302",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps083",
+   "name": "Community Nursing clinic, Park Hill",
+   "location": "Park Hill",
+   "island": "Saint Vincent",
+   "phone": "456-6413",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps084",
+   "name": "Community Nursing clinic, Richland Park",
+   "location": "Richland Park",
+   "island": "Saint Vincent",
+   "phone": "458-5440",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps085",
+   "name": "Community Nursing clinic, Rose Hall",
+   "location": "Rose Hall",
+   "island": "Saint Vincent",
+   "phone": "458-2232",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps086",
+   "name": "Community Nursing clinic, Sandy Bay",
+   "location": "Sandy Bay",
+   "island": "Saint Vincent",
+   "phone": "457-6836",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps087",
+   "name": "Community Nursing clinic, Sion Hill",
+   "location": "Sion Hill",
+   "island": "Saint Vincent",
+   "phone": "456-1508",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps088",
+   "name": "Community Nursing clinic, South Rivers",
+   "location": "South Rivers",
+   "island": "Saint Vincent",
+   "phone": "458-6252",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps089",
+   "name": "Community Nursing clinic, Spring Village",
+   "location": "Spring Village",
+   "island": "Saint Vincent",
+   "phone": "458-2352",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps090",
+   "name": "Community Nursing clinic, Stubbs",
+   "location": "Stubbs",
+   "island": "Saint Vincent",
+   "phone": "458-4298",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps091",
+   "name": "Community Nursing clinic, Troumaca",
+   "location": "Troumaca",
+   "island": "Saint Vincent",
+   "phone": "458-2222",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps092",
+   "name": "Community Nursing clinic, Vermont",
+   "location": "Vermont",
+   "island": "Saint Vincent",
+   "phone": "458-7224 or 493-0618",
+   "category": "Health",
+   "note": null,
+   "aliases": [
+    "clinic",
+    "health centre",
+    "health center",
+    "nurse",
+    "district clinic"
+   ]
+  },
+  {
+   "id": "ps093",
+   "name": "Ministry of Health, Wellness & the Environment",
+   "location": "1st Floor Ministerial Building, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1111 ext. 462, 511, 512, 894",
+   "category": "Government",
+   "note": "Extensions on the government switchboard",
+   "aliases": [
+    "health ministry",
+    "ministry of health"
+   ]
+  },
+  {
+   "id": "ps094",
+   "name": "Ministry of Agriculture, Forestry, Fisheries, Rural Transformation, Industry and Labour",
+   "location": "Richmond Hill, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1410; 456-1111 ext. 311",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "agriculture ministry",
+    "ministry of agriculture",
+    "labour",
+    "labor"
+   ]
+  },
+  {
+   "id": "ps095",
+   "name": "Ministry of Education, National Reconciliation, Ecclesiastical Affairs and Information",
+   "location": "Halifax Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1104; 456-1111 ext. 436, 601, 440",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "education ministry",
+    "ministry of education",
+    "schools"
+   ]
+  },
+  {
+   "id": "ps096",
+   "name": "Ministry of Finance, Economic Planning, Sustainable Development and Information Technology",
+   "location": "2nd Floor Administrative Complex, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1343; 456-1111 ext. 368, 488",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "finance ministry",
+    "ministry of finance"
+   ]
+  },
+  {
+   "id": "ps097",
+   "name": "Ministry of Foreign Affairs, Commerce and Trade",
+   "location": "3rd Floor Administrative Centre, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-2060; 456-1111 ext. 319, 366",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "foreign affairs",
+    "trade ministry",
+    "commerce"
+   ]
+  },
+  {
+   "id": "ps098",
+   "name": "Ministry of Housing, Informal Human Settlements, Land & Surveys and Physical Planning",
+   "location": "Methodist Church Building, Granby Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-2050; 456-1111 ext. 888, 889",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "housing",
+    "lands and surveys",
+    "land",
+    "surveys",
+    "physical planning"
+   ]
+  },
+  {
+   "id": "ps099",
+   "name": "Ministry of Legal Affairs (Attorney General Chambers)",
+   "location": "Methodist Commercial Building, Granby Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1762; 456-1111 ext. 429, 430",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "attorney general",
+    "legal affairs",
+    "ag chambers"
+   ]
+  },
+  {
+   "id": "ps100",
+   "name": "Ministry of National Mobilisation, Social Development, Family, Gender Affairs, Persons with Disabilities and Youth",
+   "location": "DMG Building, Egmont Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1111 ext. 395, 396",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "social development",
+    "family affairs",
+    "gender",
+    "youth",
+    "disabilities"
+   ]
+  },
+  {
+   "id": "ps101",
+   "name": "Ministry of National Security, Air and Sea Port Development",
+   "location": "4th Floor Administrative Complex, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1111 ext. 361, 463",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "security ministry",
+    "national security"
+   ]
+  },
+  {
+   "id": "ps102",
+   "name": "Ministry of Transport Works, Urban Development and Local Government",
+   "location": "Grenville Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-2039; 456-1111 ext. 452, 454",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "works",
+    "roads",
+    "ministry of works",
+    "transport ministry"
+   ]
+  },
+  {
+   "id": "ps103",
+   "name": "Audit Office",
+   "location": "Halifax Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1111 ext. 381",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "audit"
+   ]
+  },
+  {
+   "id": "ps104",
+   "name": "Commerce and Intellectual Property Office (CIPO)",
+   "location": "Ground Floor, Methodist Commercial Building, Granby Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1516",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "cipo",
+    "company registry",
+    "business registration",
+    "trademark",
+    "intellectual property",
+    "register a business"
+   ]
+  },
+  {
+   "id": "ps105",
+   "name": "Director of Public Prosecutions",
+   "location": "Karib Cable Building, Richmond Hill Road, Frenches Gate, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1344",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "dpp",
+    "prosecutions"
+   ]
+  },
+  {
+   "id": "ps106",
+   "name": "Family Court",
+   "location": "Moussa Building, Lower Bay Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "451-2477",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "court"
+   ]
+  },
+  {
+   "id": "ps107",
+   "name": "Governor General (Government House)",
+   "location": "Old Montrose",
+   "island": "Saint Vincent",
+   "phone": "456-1401",
+   "category": "Government",
+   "note": null,
+   "aliases": [
+    "government house",
+    "governor-general"
+   ]
+  },
+  {
+   "id": "ps108",
+   "name": "Customs & Excise Department",
+   "location": "Upper Bay Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1083; 457-2421; 457-2711",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs"
+   ]
+  },
+  {
+   "id": "ps109",
+   "name": "Customs & Excise, ASYCUDA",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-2421",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs",
+    "asycuda",
+    "customs system"
+   ]
+  },
+  {
+   "id": "ps110",
+   "name": "Customs & Excise, Argyle International Airport",
+   "location": "Argyle",
+   "island": "Saint Vincent",
+   "phone": "457-2421",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs",
+    "airport",
+    "aia",
+    "argyle airport"
+   ]
+  },
+  {
+   "id": "ps111",
+   "name": "Customs & Excise, Bequia (sea port)",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3769",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs"
+   ]
+  },
+  {
+   "id": "ps112",
+   "name": "Customs & Excise, Campden Park",
+   "location": "Campden Park",
+   "island": "Saint Vincent",
+   "phone": "457-8510",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs"
+   ]
+  },
+  {
+   "id": "ps113",
+   "name": "Customs & Excise, Canouan",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "482-0078",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs"
+   ]
+  },
+  {
+   "id": "ps114",
+   "name": "Customs & Excise, Mustique",
+   "location": "Mustique",
+   "island": "Mustique",
+   "phone": "488-8410",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs"
+   ]
+  },
+  {
+   "id": "ps115",
+   "name": "Customs & Excise, Union Island (sea port)",
+   "location": "Union Island",
+   "island": "Union Island",
+   "phone": "485-8294",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "customs"
+   ]
+  },
+  {
+   "id": "ps116",
+   "name": "Inland Revenue Department (Comptroller)",
+   "location": "Halifax Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1493; 456-1111 ext. 417, 539, 542, 432, 427, 419",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps117",
+   "name": "Inland Revenue, Collections and Enforcement",
+   "location": "Halifax Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-2875; 456-1111 ext. 427, 543",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps118",
+   "name": "Inland Revenue, Initial Assessing & Processing",
+   "location": "Halifax Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "457-1123; 456-1111 ext. 421, 422",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps119",
+   "name": "Inland Revenue, Barrouallie revenue office",
+   "location": "Barrouallie",
+   "island": "Saint Vincent",
+   "phone": "458-7323",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps120",
+   "name": "Inland Revenue, Barrouallie Town Board",
+   "location": "Barrouallie",
+   "island": "Saint Vincent",
+   "phone": "458-7345",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps121",
+   "name": "Inland Revenue, Bequia revenue office",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3211",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps122",
+   "name": "Inland Revenue, Calliaqua revenue office",
+   "location": "Calliaqua",
+   "island": "Saint Vincent",
+   "phone": "457-4486",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps123",
+   "name": "Inland Revenue, Canouan revenue office",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "482-0774",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps124",
+   "name": "Inland Revenue, Chateaubelair revenue office",
+   "location": "Chateaubelair",
+   "island": "Saint Vincent",
+   "phone": "458-2243",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps125",
+   "name": "Inland Revenue, Georgetown revenue office",
+   "location": "Georgetown",
+   "island": "Saint Vincent",
+   "phone": "458-6240",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps126",
+   "name": "Inland Revenue, Georgetown Town Board",
+   "location": "Georgetown",
+   "island": "Saint Vincent",
+   "phone": "458-6312",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps127",
+   "name": "Inland Revenue, Kingstown Town Board",
+   "location": "Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1173",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps128",
+   "name": "Inland Revenue, Layou Town Board",
+   "location": "Layou",
+   "island": "Saint Vincent",
+   "phone": "458-7916",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps129",
+   "name": "Inland Revenue, Union Island revenue office",
+   "location": "Union Island",
+   "island": "Union Island",
+   "phone": "458-8231",
+   "category": "Customs and tax",
+   "note": null,
+   "aliases": [
+    "ird",
+    "tax",
+    "taxes",
+    "revenue"
+   ]
+  },
+  {
+   "id": "ps130",
+   "name": "Passport and Immigration Department",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "456-2632; 456-2637 (Argyle Int'l Airport); 457-1211 ext. 233",
+   "category": "Immigration",
+   "note": null,
+   "aliases": [
+    "passport",
+    "immigration"
+   ]
+  },
+  {
+   "id": "ps131",
+   "name": "Passport and Immigration, Bequia",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3738",
+   "category": "Immigration",
+   "note": null,
+   "aliases": [
+    "passport",
+    "immigration"
+   ]
+  },
+  {
+   "id": "ps132",
+   "name": "Passport and Immigration, Canouan",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "458-8308",
+   "category": "Immigration",
+   "note": null,
+   "aliases": [
+    "passport",
+    "immigration"
+   ]
+  },
+  {
+   "id": "ps133",
+   "name": "Passport and Immigration, Mustique",
+   "location": "Mustique",
+   "island": "Mustique",
+   "phone": "488-8368",
+   "category": "Immigration",
+   "note": null,
+   "aliases": [
+    "passport",
+    "immigration"
+   ]
+  },
+  {
+   "id": "ps134",
+   "name": "Passport and Immigration, Union Island",
+   "location": "Union Island",
+   "island": "Union Island",
+   "phone": "458-8761",
+   "category": "Immigration",
+   "note": null,
+   "aliases": [
+    "passport",
+    "immigration"
+   ]
+  },
+  {
+   "id": "ps135",
+   "name": "Argyle International Airport",
+   "location": "Argyle",
+   "island": "Saint Vincent",
+   "phone": "456-5555",
+   "category": "Airport",
+   "note": null,
+   "aliases": [
+    "airport",
+    "aia",
+    "argyle airport"
+   ]
+  },
+  {
+   "id": "ps136",
+   "name": "J.F. Mitchell Airport",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3948; 458-3984",
+   "category": "Airport",
+   "note": null,
+   "aliases": [
+    "airport"
+   ]
+  },
+  {
+   "id": "ps137",
+   "name": "Mustique Airport",
+   "location": "Mustique",
+   "island": "Mustique",
+   "phone": "488-8336; 485-9002",
+   "category": "Airport",
+   "note": null,
+   "aliases": [
+    "airport"
+   ]
+  },
+  {
+   "id": "ps138",
+   "name": "Canouan Airport",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "458-8049",
+   "category": "Airport",
+   "note": null,
+   "aliases": [
+    "airport"
+   ]
+  },
+  {
+   "id": "ps139",
+   "name": "Union Island Airport",
+   "location": "Union Island",
+   "island": "Union Island",
+   "phone": "458-8754; 458-8750",
+   "category": "Airport",
+   "note": null,
+   "aliases": [
+    "airport"
+   ]
+  },
+  {
+   "id": "ps140",
+   "name": "St. Vincent and the Grenadines Port Authority",
+   "location": "Upper Bay Street, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1830",
+   "category": "Port",
+   "note": null,
+   "aliases": [
+    "port",
+    "cruise",
+    "cruise terminal",
+    "ports authority"
+   ]
+  },
+  {
+   "id": "ps141",
+   "name": "Campden Park Container Port Ltd",
+   "location": "Campden Park Bay",
+   "island": "Saint Vincent",
+   "phone": "457-8695",
+   "category": "Port",
+   "note": null,
+   "aliases": []
+  },
+  {
+   "id": "ps142",
+   "name": "Department of Maritime Administration",
+   "location": "Upper Floor, Cruise Ship Terminal, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1378",
+   "category": "Port",
+   "note": null,
+   "aliases": [
+    "maritime",
+    "ships",
+    "shipping"
+   ]
+  },
+  {
+   "id": "ps143",
+   "name": "VINLEC (St. Vincent Electricity Services), general office",
+   "location": "Paul's Avenue, Kingstown",
+   "island": "Saint Vincent",
+   "phone": "456-1701; 456-4681",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps144",
+   "name": "VINLEC, Bequia Power Station",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3214",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps145",
+   "name": "VINLEC, Bequia Office",
+   "location": "Bequia",
+   "island": "Bequia",
+   "phone": "458-3887",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps146",
+   "name": "VINLEC, Canouan",
+   "location": "Canouan",
+   "island": "Canouan",
+   "phone": "458-8276",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps147",
+   "name": "VINLEC, Union Island",
+   "location": "Union Island",
+   "island": "Union Island",
+   "phone": "458-8237",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps148",
+   "name": "VINLEC, Mayreau",
+   "location": "Mayreau",
+   "island": "Mayreau",
+   "phone": "482-0695",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps149",
+   "name": "VINLEC, Richmond",
+   "location": "Richmond",
+   "island": "Saint Vincent",
+   "phone": "458-2233",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps150",
+   "name": "VINLEC, Cumberland Power Station",
+   "location": "Cumberland",
+   "island": "Saint Vincent",
+   "phone": "458-3210",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps151",
+   "name": "VINLEC, Cumberland Office",
+   "location": "Cumberland",
+   "island": "Saint Vincent",
+   "phone": "458-2345",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps152",
+   "name": "VINLEC, Lowmans Bay Power Station",
+   "location": "Lowmans Bay",
+   "island": "Saint Vincent",
+   "phone": "453-3365",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps153",
+   "name": "VINLEC, Lowmans Bay Office",
+   "location": "Lowmans Bay",
+   "island": "Saint Vincent",
+   "phone": "453-3370",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "vinlec",
+    "electricity",
+    "electric",
+    "light",
+    "power"
+   ]
+  },
+  {
+   "id": "ps154",
+   "name": "Central Water and Sewerage Authority (CWSA)",
+   "location": "New Montrose",
+   "island": "Saint Vincent",
+   "phone": "456-2946",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "cwsa",
+    "water",
+    "water authority",
+    "sewerage"
+   ]
+  },
+  {
+   "id": "ps155",
+   "name": "Energy Unit",
+   "location": null,
+   "island": "Saint Vincent",
+   "phone": "456-1111 ext. 369; 451-2338",
+   "category": "Utility",
+   "note": null,
+   "aliases": [
+    "energy"
+   ]
+  }
+ ]
+}
