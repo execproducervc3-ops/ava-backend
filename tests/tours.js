@@ -99,5 +99,16 @@ global.fetch = async (url) => {
   await call('update_tour', { id: tour.id, active: false });
   ok('a hidden tour is not offered', (await C.listTours()).tours.length === 0 && (await td({ queryStringParameters: { slug: 'kingstown-walking-tour' } })).statusCode === 404);
   await call('delete_tour', { id: tour.id }); ok('deleting a tour removes its stops', T.tour_stops.length === 0);
+  // ---- walking order: a zigzag list along a straight street comes back in order, with stop 1 kept first
+  const pt = (n, lng) => ({ id: n, name: n, position: 0, lat: 13.15, lng });
+  const zig = [pt('A', -61.230), pt('D', -61.226), pt('B', -61.229), pt('E', -61.225), pt('C', -61.228)].map((x, i) => ({ ...x, position: i + 1 }));
+  ok('walking order follows the street and keeps stop 1 first', C.walkingOrder(zig).map((x) => x.name).join('') === 'ABCDE');
+  ok('two stops are left alone', C.walkingOrder(zig.slice(0, 2)).length === 2 && C.walkingOrder([]).length === 0);
+  const t2 = (await call('add_tour', { title: 'Order test' })).slug && T.tours.find((x) => x.slug === 'order-test');
+  zig.forEach((z, i) => T.tour_stops.push({ id: 'z' + z.name, tour_id: t2.id, name: z.name, lat: z.lat, lng: z.lng, position: i + 1 }));
+  const ar = await call('auto_order', { tour_id: t2.id });
+  ok('the admin re-orders the saved stops', ar.ok && ar.order.join('') === 'ABCDE' && T.tour_stops.filter((x) => x.tour_id === t2.id).sort((a, b) => a.position - b.position).map((x) => x.name).join('') === 'ABCDE');
+  ok('re-order needs a tour', (await call('auto_order', {})).status === 400);
+
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log('FAIL crashed:', e.stack); process.exit(1); });

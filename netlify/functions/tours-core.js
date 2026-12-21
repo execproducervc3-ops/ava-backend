@@ -74,4 +74,30 @@ function describeForModel(res, query) {
   }).join('\n\n') + '\n\nGive the person the tour link exactly as written and a one-line taste of the stops. Never invent a link or a stop. If they ask about one stop, answer from the stop text above and do not add facts that are not there.';
 }
 
-module.exports = { text, slugify, inSvg, streetViewUrl, tourUrl, geocode, getTour, listTours, describeForModel, getDb, SITE };
+// A sensible walking order: keep the first stop as the start, then always go to the nearest unvisited stop, then
+// untangle any crossing legs (2-opt). Straight-line distances from the saved positions, so it is a good first
+// draft to nudge by hand, not a street route.
+function walkingOrder(stops) {
+  const list = (stops || []).slice().sort((a, b) => (a.position || 0) - (b.position || 0));
+  if (list.length < 3) return list;
+  const R = 6371000, rad = (d) => d * Math.PI / 180;
+  const d = (a, b) => { const x = rad(b.lng - a.lng) * Math.cos(rad((a.lat + b.lat) / 2)), y = rad(b.lat - a.lat); return R * Math.sqrt(x * x + y * y); };
+  const path = [list[0]], left = list.slice(1);
+  while (left.length) {
+    const here = path[path.length - 1]; let bi = 0;
+    for (let i = 1; i < left.length; i++) if (d(here, left[i]) < d(here, left[bi])) bi = i;
+    path.push(left.splice(bi, 1)[0]);
+  }
+  const len = (p) => p.slice(1).reduce((t, s, i) => t + d(p[i], s), 0);
+  let better = true, guard = 0;
+  while (better && guard++ < 50) {
+    better = false;
+    for (let i = 1; i < path.length - 1; i++) for (let j = i + 1; j < path.length; j++) {
+      const cand = path.slice(0, i).concat(path.slice(i, j + 1).reverse(), path.slice(j + 1));
+      if (len(cand) + 1e-6 < len(path)) { path.splice(0, path.length, ...cand); better = true; }
+    }
+  }
+  return path;
+}
+
+module.exports = { walkingOrder, text, slugify, inSvg, streetViewUrl, tourUrl, geocode, getTour, listTours, describeForModel, getDb, SITE };

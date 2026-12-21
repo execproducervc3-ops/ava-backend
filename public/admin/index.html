@@ -236,7 +236,7 @@
     <div id="trKey" class="empty-note" style="display:none; color:#b3261e;">GOOGLE_MAPS_BROWSER_KEY is not set in Netlify yet, so the tour page shows the stops with plain Street View links instead of moving along the street.</div>
     <div style="max-width:320px;"><label>Tour</label><select id="trSel"></select></div>
     <div id="trHead" class="empty-note" style="text-align:left;"></div>
-    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" id="trSuggest">Load suggested Kingstown stops</button></div>
+    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" id="trSuggest">Load suggested Kingstown stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button></div>
     <div id="trStops"></div>
     <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a stop</summary>
       <label>Name</label><input type="text" id="trName" maxlength="120" placeholder="e.g. St. George's Cathedral">
@@ -3642,6 +3642,12 @@ document.addEventListener('click', async (e) => {
   const t = e.target;
   try{
     if(t.id === 'trToggle'){ e.preventDefault(); const tour = trData.tours.find(x => x.id === trCur); await trApi('update_tour', 'POST', { id: trCur, active: !tour.active }); trSay('Saved.', true); await loadTours(); return; }
+    if(t.id === 'trOrder'){
+      if(!confirm('Re-order the stops into a walking route? Stop 1 stays first. You can still move any stop up or down afterwards.')) return;
+      t.disabled = true;
+      try{ const r = await trApi('auto_order', 'POST', { tour_id: trCur }); trSay('New order: ' + r.order.join(' → ') + '. Check each leg in the tour.', true); await loadTours(); } finally { t.disabled = false; }
+      return;
+    }
     if(t.id === 'trSuggest'){
       t.disabled = true; trSay('Finding the places on the map…', true);
       try{ const r = await trApi('suggest', 'POST', { tour_id: trCur }); trSay('Added ' + r.added.length + ' stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. Now check each one in Street View and write its story.', !r.missed.length); await loadTours(); } finally { t.disabled = false; }
