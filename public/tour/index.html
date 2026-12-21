@@ -129,7 +129,7 @@
     if (!ok) { $('title').textContent = 'Tour not found'; $('viewer').style.display = 'none'; $('bar').style.display = 'none'; note(d.error || 'That tour is not available.'); return; }
     tour = d; document.title = d.title + ' | AVA'; $('title').textContent = d.title; $('desc').textContent = d.description; renderList();
     if (!d.mapsKey) return noMaps('The moving tour is not switched on yet.');
-    window.__tourReady = () => startMaps().catch(() => noMaps('The street view could not start.'));
+    window.__tourReady = () => startMaps().catch((e) => { try { console.error('tour start failed', e); } catch (_) {} noMaps('The street view could not start (' + String((e && e.message) || e).slice(0, 160) + ').'); });
     const s = document.createElement('script');
     s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(d.mapsKey) + '&v=weekly&loading=async&callback=__tourReady';
     s.async = true; s.onerror = () => noMaps('Google Maps could not be loaded.');
