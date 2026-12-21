@@ -95,7 +95,7 @@ async function send(from, to, body, store, mediaUrl) {
 // A tour answer carries a tappable "Start the tour" button (a Twilio call-to-action message), which WhatsApp
 // opens as a pop-up page over the chat on most phones. The template is made once and remembered, like the text one.
 // If the button cannot be sent for any reason, the ordinary reply with the plain link goes out instead.
-const TOUR_LINK = /https:\/\/askvincy\.com\/tour\/([a-z0-9][a-z0-9-]{0,80})/i;
+const TOUR_LINK = /(?:https?:\/\/)?(?:www\.)?askvincy\.com\/tour\/([a-z0-9][a-z0-9-]{0,80})/i;
 let tourSid = process.env.TWILIO_TOUR_CONTENT_SID || null;
 async function tourTemplate(store) {
   if (tourSid) return tourSid;

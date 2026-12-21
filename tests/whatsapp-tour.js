@@ -23,7 +23,7 @@ const ev = p => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-signatu
 const P = { From: 'whatsapp:+17845550100', To: 'whatsapp:+14155238886', Body: 'show me a tour of kingstown', NumMedia: '0' };
 (async () => {
   ok(W._test.TOUR_LINK.exec('see https://askvincy.com/tour/kingstown.')[1] === 'kingstown', 'link pattern finds the slug without the full stop');
-  ok(!W._test.TOUR_LINK.test('https://askvincy.com/b/1'), 'other links are not tours');
+  ok(!W._test.TOUR_LINK.test('https://askvincy.com/b/1'), 'other links are not tours'); ok(W._test.TOUR_LINK.exec('askvincy.com/tour/kingstown')[1] === 'kingstown' && W._test.TOUR_LINK.exec('http://www.askvincy.com/tour/x-1')[1] === 'x-1', 'a link without https still counts');
   let r = await W.handler(ev(P));
   const made = calls.find(c => /content\.twilio\.com/.test(c.u));
   const def = made && JSON.parse(made.o.body);
