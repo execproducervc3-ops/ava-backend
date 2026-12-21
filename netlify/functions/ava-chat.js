@@ -407,10 +407,10 @@ const avaCore = require('./ava-core.js');
 // that happens. Measured in production: ~5-6s per Claude round trip, one
 // full-history answer took 27.8s, and a web-search verification pushed
 // "moon hole" past 30s.
-const HARD_MS = 21000;     // never start or continue anything past this
-const SOFT_MS = 8000;      // after this much elapsed, no more tool use / web search
-const RESERVE_MS = 6000;   // kept back so a no-tools answer is always possible
-const MIN_CALL_MS = 4000;  // not worth starting a Claude call with less than this
+let HARD_MS = 21000;     // never start or continue anything past this
+let SOFT_MS = 8000;      // after this much elapsed, no more tool use / web search
+let RESERVE_MS = 6000;   // kept back so a no-tools answer is always possible
+let MIN_CALL_MS = 4000;  // not worth starting a Claude call with less than this
 
 // ---- usage tracking (one request at a time per function instance) ----
 let REQ = null;
@@ -566,6 +566,10 @@ exports.handler = async (event) => {
     return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'Invalid JSON' }) };
   }
   REQ_CHANNEL = body.channel === 'whatsapp' ? 'whatsapp' : 'web';
+  // WhatsApp (Twilio) drops the reply after about 15 seconds, so the whole request has to finish inside that:
+  // a slow lookup must end in a short honest answer, never a timeout the person has to resend.
+  if(REQ_CHANNEL === 'whatsapp'){ HARD_MS = 11000; SOFT_MS = 4000; RESERVE_MS = 3500; MIN_CALL_MS = 3000; }
+  else { HARD_MS = 21000; SOFT_MS = 8000; RESERVE_MS = 6000; MIN_CALL_MS = 4000; }
 
   // A real "Send enquiry" button click, not a conversational message —
   // deliberately bypasses Claude and the whole tool-calling loop entirely.
