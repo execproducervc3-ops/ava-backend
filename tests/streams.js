@@ -87,8 +87,27 @@ const ytFetch = async (url) => {
   T.stream_channels.pop(); T.stream_channels[0].active = true; T.live_streams.splice(0, T.live_streams.length, ...saved);
   r = await S.runStreamWatcher({ db, fetchFn: ytFetch, key: 'bad', now: NOW });
   ok('a bad key is reported on the channel', T.stream_channels[0].last_status === 'error' && /not valid/.test(T.stream_channels[0].last_error));
-  r = await S.runStreamWatcher({ db, fetchFn: ytFetch, key: '', now: NOW });
-  ok('no key is reported plainly', r.no_key === true && /YOUTUBE_API_KEY/.test(T.stream_channels[0].last_error));
+  // ---- no key: the public feed lists recent videos, without live detection
+  const FEED = `<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+    <entry><id>yt:video:feedvideo01</id><yt:videoId>feedvideo01</yt:videoId><title>Nine Mornings 2026 &amp; the Stubbs caravan</title><published>2026-12-20T09:00:00+00:00</published><media:group><media:thumbnail url="https://i.ytimg.com/vi/feedvideo01/hq.jpg" width="480"/><media:description>Pre-dawn &quot;fun&quot;</media:description></media:group></entry>
+    <entry><yt:videoId>feedvideo02</yt:videoId><title>Budget address 2026</title><published>2026-12-10T09:00:00+00:00</published></entry>
+    <entry><yt:videoId>bad</yt:videoId><title>ignored: not a video id</title></entry></feed>`;
+  const feedCalls = [];
+  const feedFetch = async (url) => { feedCalls.push(url); return url.includes('UCvc3tv') ? { ok: true, text: async () => FEED } : { ok: false, status: 404, text: async () => '' }; };
+  const p = S.parseFeed(FEED);
+  ok('the feed is read: ids, titles with entities, dates, thumbnails; junk entries skipped', p.length === 2 && p[0].title === 'Nine Mornings 2026 & the Stubbs caravan' && p[0].description === 'Pre-dawn "fun"' && p[0].thumbnail.includes('hq.jpg') && p[1].url === 'https://www.youtube.com/watch?v=feedvideo02', JSON.stringify(p));
+  const keep = T.live_streams.splice(0); T.stream_channels.push({ id: 'c3', name: 'NoId', platform: 'youtube', handle: '@NOID', channel_id: null, auto_publish: true, active: true });
+  r = await S.runStreamWatcher({ db, fetchFn: feedFetch, key: '', now: NOW });
+  ok('without a key the feed is used, no YouTube API call', r.no_key === true && r.mode === 'feed' && feedCalls.every((u) => u.includes('/feeds/videos.xml')) && r.added === 2, JSON.stringify(r));
+  ok('feed videos are saved as plain videos, not as live', T.live_streams.length === 2 && T.live_streams.every((s) => s.live_state === 'ended' && s.source === 'youtube-feed' && s.status === 'published'));
+  ok('a channel without an id says what it needs', T.stream_channels.find((c) => c.id === 'c3').last_error.includes('youtube.com/channel/UC'));
+  r = await S.runStreamWatcher({ db, fetchFn: feedFetch, key: '', now: NOW });
+  ok('running the feed again adds nothing twice', T.live_streams.length === 2 && r.added === 0);
+  const vid = await S.lookup('nine mornings', { db, now: NOW });
+  const vtext = S.describeForModel(vid);
+  ok('a topic search finds the video and calls it a video, not a confirmed stream', vid.past.length === 1 && /- Video:/.test(vtext) && !/LIVE NOW/.test(vtext) && /not a confirmed stream/.test(vtext), vtext.slice(0, 300));
+  ok('"what is live" does not list feed videos', (await S.lookup('', { db, now: NOW })).total === 0);
+  T.stream_channels.pop(); T.live_streams.splice(0, T.live_streams.length, ...keep);
 
   // a live stream that vanished from the channel stops being live
   const gone = T.live_streams.find((s) => s.live_state === 'live'); const goneUrl = gone.url;

@@ -233,7 +233,7 @@
     <h2>Live streams</h2>
     <div class="empty-note" style="margin-bottom:10px;">Streams AVA can point people to: what is live now, what is coming up, and past streams as replays. AVA watches the YouTube channels below every 15 minutes. For Facebook or anything else, add the link by hand. When someone asks AVA about an event such as Nine Mornings, it offers the live link and the replays.</div>
     <div class="empty-note" id="lsMsg" style="display:none; margin-bottom:8px;"></div>
-    <div id="lsKey" class="empty-note" style="display:none; color:#b3261e;">No YouTube key is set yet, so watched channels cannot be checked. Add YOUTUBE_API_KEY (a free YouTube Data API key) in Netlify. Streams added by hand work without it.</div>
+    <div id="lsKey" class="empty-note" style="display:none; color:#b3261e;">No YouTube key is set, so AVA lists each watched channel's recent videos but cannot tell which are live, coming up or finished. Streams added by hand below do show live and upcoming properly. Adding YOUTUBE_API_KEY in Netlify turns on live detection.</div>
     <div style="font-weight:600; margin:10px 0 6px;">Channels being watched</div>
     <div id="lsChannels"></div>
     <details style="margin:8px 0;"><summary style="cursor:pointer;">Add a YouTube channel</summary>
@@ -3626,7 +3626,7 @@ document.addEventListener('click', async (e) => {
     }
     if(t.id === 'lsRun'){
       t.disabled = true; lsSay('Checking the channels…', true);
-      try{ const r = await lsApi('run', 'POST', {}); lsSay(r.no_key ? 'No YouTube key is set in Netlify yet.' : ('Checked ' + r.checked + ' channel' + (r.checked === 1 ? '' : 's') + ': ' + r.added + ' new, ' + r.updated + ' updated.' + (r.errors.length ? ' Problems: ' + r.errors.join('; ') : '')), !r.no_key && !r.errors.length); await loadStreams(); } finally { t.disabled = false; }
+      try{ const r = await lsApi('run', 'POST', {}); lsSay(r.no_key ? ('Checked ' + r.checked + ' channel' + (r.checked === 1 ? '' : 's') + ' without a key: ' + r.added + ' new video' + (r.added === 1 ? '' : 's') + ' (no live detection).' + (r.errors.length ? ' Problems: ' + r.errors.join('; ') : '')) : ('Checked ' + r.checked + ' channel' + (r.checked === 1 ? '' : 's') + ': ' + r.added + ' new, ' + r.updated + ' updated.' + (r.errors.length ? ' Problems: ' + r.errors.join('; ') : '')), !r.errors.length); await loadStreams(); } finally { t.disabled = false; }
       return;
     }
     if(t.id === 'lsAdd'){
