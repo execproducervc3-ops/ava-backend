@@ -9,7 +9,9 @@ const STOP = new Set(['what', 'whats', 'is', 'the', 'a', 'an', 'for', 'of', 'on'
 
 const norm = (s) => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/['’`]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const tokens = (q) => norm(q).split(' ').filter((t) => t && !STOP.has(t));
-const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
+// Cutting text at a length can split an emoji in half (a lone surrogate), which the database rejects as invalid JSON. Clean after cutting.
+const wellFormed = (s) => String(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '').replace(/\u0000/g, '');
+const clip = (s, n) => wellFormed(String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n));
 
 let _db = null;
 function getDb() {
