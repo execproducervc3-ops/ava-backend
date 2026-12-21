@@ -236,7 +236,7 @@
     <div id="trKey" class="empty-note" style="display:none; color:#b3261e;">GOOGLE_MAPS_BROWSER_KEY is not set in Netlify yet, so the tour page shows the stops with plain Street View links instead of moving along the street.</div>
     <div style="max-width:320px;"><label>Tour</label><select id="trSel"></select></div>
     <div id="trHead" class="empty-note" style="text-align:left;"></div>
-    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><select id="trSet" style="padding:6px 8px;" title="Which kind of stops to load"><option value="leeward">Leeward side</option><option value="windward">Windward side</option><option value="kingstown">Kingstown town stops</option><option value="beaches">Beaches</option><option value="sights">Tourism sites</option></select><button type="button" class="btn-secondary" id="trSuggest">Load suggested stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button><button type="button" class="btn-secondary" id="trCover">Check Street View coverage</button></div>
+    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><select id="trSet" style="padding:6px 8px;" title="Which kind of stops to load"><option value="leeward">Leeward side</option><option value="windward">Windward side</option><option value="kingstown">Kingstown town stops</option><option value="beaches">Beaches</option><option value="sights">Tourism sites</option></select><button type="button" class="btn-secondary" id="trSuggest">Load suggested stops</button><button type="button" class="btn-secondary" id="trOrder">Put in walking order</button><button type="button" class="btn-secondary" id="trCover">Check Street View coverage</button><button type="button" class="btn-secondary" id="trPrune" title="Checks every stop, then deletes the ones with no Street View imagery">Remove stops with no imagery</button></div>
     <div id="trStops"></div>
     <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a stop</summary>
       <label>Name</label><input type="text" id="trName" maxlength="120" placeholder="e.g. St. George's Cathedral">
@@ -3680,6 +3680,18 @@ document.addEventListener('click', async (e) => {
     if(t.id === 'trCover'){
       t.disabled = true; trSay('Checking each stop with Google…', true);
       try{ const r = await trCheckCoverage(); trSay(r.good + ' of ' + r.total + ' stops have Street View imagery. Stops marked with a cross are skipped by the tour: move them, or delete them.', r.good === r.total); } finally { t.disabled = false; }
+      return;
+    }
+    if(t.id === 'trPrune'){
+      t.disabled = true; trSay('Checking each stop with Google…', true);
+      try{
+        const r = await trCheckCoverage(); const tour = trData.tours.find(x => x.id === trCur);
+        const bad = tour.stops.filter(s => trCover[s.id] && !trCover[s.id].ok);
+        if(!bad.length){ trSay('All ' + r.total + ' stops have Street View imagery. Nothing to remove.', true); return; }
+        if(!confirm('These ' + bad.length + ' of ' + r.total + ' stops have no Street View imagery within 80 m:\n\n' + bad.map(s => '- ' + s.name).join('\n') + '\n\nDelete them from this tour?')){ trSay(bad.length + ' stops have no imagery (marked with a cross). Nothing was deleted.', 'warn'); return; }
+        for(const s of bad) await trApi('delete_stop', 'POST', { id: s.id });
+        trSay('Removed ' + bad.length + ' stops with no imagery: ' + bad.map(s => s.name).join(', ') + '. ' + (r.total - bad.length) + ' remain.', true); await loadTours();
+      } finally { t.disabled = false; }
       return;
     }
     if(t.id === 'trOrder'){
