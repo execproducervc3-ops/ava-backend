@@ -121,6 +121,7 @@
     $('viewer').style.display = 'none'; $('bar').style.display = 'none';
     note(reason + ' Each stop below opens in Google Street View, where you can move along the street yourself.');
     $('stops').onclick = null;
+    const st = document.createElement('style'); st.textContent = '[data-go]{display:none}'; document.head.appendChild(st);     // "Go here" only works with the moving viewer
   }
 
   fetch('/.netlify/functions/tour-data?slug=' + encodeURIComponent(slug)).then((r) => r.json().then((d) => ({ ok: r.ok, d }))).then(({ ok, d }) => {
