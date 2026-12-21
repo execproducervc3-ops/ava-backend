@@ -3606,10 +3606,13 @@ document.addEventListener('click', async (e) => {
       const id = row.dataset.id, cur = psRows.find(x => x.id === id); if(!cur) return;
       const phone = row.querySelector('.psphone').value, checked = row.querySelector('.pscheck').value;
       const phoneChanged = phone.trim() !== (cur.phone || ''), checkChanged = checked !== cur.checked;
-      if(!phoneChanged && !checkChanged) return;
+      const nm = row.querySelector('.psname').value, lc = row.querySelector('.psloc').value, nt = row.querySelector('.psnote').value;
+      const detailsChanged = nm.trim() !== (cur.name || '') || lc.trim() !== (cur.location || '') || nt.trim() !== (cur.note || '');
+      if(!phoneChanged && !checkChanged && !detailsChanged) return;
       const body = { id };
+      if(detailsChanged){ body.name = nm; body.location = lc; body.note = nt; }
       if(phoneChanged){ body.phone = phone; if(checkChanged) body.checked = checked; }   // a changed number goes back to To check unless a label was chosen with it
-      else body.checked = checked;
+      else if(checkChanged) body.checked = checked;
       jobs.push(body);
     });
     if(!jobs.length){ psSay('Nothing has changed on screen.', true); return; }
