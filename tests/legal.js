@@ -25,7 +25,12 @@ t('reviewed but no source hidden', L.lookup('nosrc', d).hits.length === 0);
 // every shipped entry has a source and a kind
 const all = L.load().entries;
 t('all entries have source', all.every(e => e.source_url && e.source_label && e.summary && e.title));
-t('no guides shipped unreviewed', all.filter(e => e.kind === 'guide' || e.kind === 'procedure').every(e => e.reviewed === true));
+t('pending guides are invisible', all.filter(e => (e.kind === 'guide' || e.kind === 'procedure') && e.reviewed !== true).every(e => !L.visible(e)));
+t('pending guide never returned', !names('how do I renew my driver licence').includes('g-driving-licence'));
+t('rent', names('can my landlord evict me').includes('rent-laws'));
+t('fired', names('I was fired while pregnant').includes('protection-of-employment'));
+t('inheritance', names('who inherits when my father dies').includes('administration-of-estates'));
+t('consumer draft flagged', /DRAFT/.test(L.load().entries.find(e => e.id === 'consumer-protection').summary));
 t('unique ids', new Set(all.map(e => e.id)).size === all.length);
 
 const m = L.describeForModel(L.lookup('maintenance act'));

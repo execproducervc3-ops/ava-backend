@@ -1,27 +1,654 @@
 {
-  "updated": "2026-12-21",
-  "note": "kind 'act' and 'office' are plain facts with a source. kind 'guide' and 'procedure' are NEVER shown unless reviewed is true and source_url is set.",
-  "entries": [
-    {"kind":"act","id":"criminal-code","title":"Criminal Code","cap":"171","keywords":["criminal","crime","offence","offense","charge","arrest","theft","assault","police"],"summary":"The main criminal law of Saint Vincent and the Grenadines (Chapter 171 of the Revised Laws, 2009). Amended in 2024.","source_label":"House of Assembly, Acts 2024 list","source_url":"https://assembly.gov.vc/assembly/images/Acts/Acts%202024.pdf"},
-    {"kind":"act","id":"public-order","title":"Public Order Act","cap":"396","keywords":["public order","protest","march","procession","assembly","permit","noise"],"summary":"Public Order Act, Chapter 396 of the Revised Laws, 2009. Amended in 2024.","source_label":"House of Assembly, Acts 2024 list","source_url":"https://assembly.gov.vc/assembly/images/Acts/Acts%202024.pdf"},
-    {"kind":"act","id":"banking","title":"Banking Act","cap":"87","keywords":["bank","banking","licence","license"],"summary":"Banking Act, Chapter 87 of the Revised Laws, 2009. Amended in 2025.","source_label":"House of Assembly, Acts 2025 list","source_url":"https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"},
-    {"kind":"act","id":"immigration-restriction","title":"Immigration (Restriction) Act","cap":"114","keywords":["immigration","visa","entry","residence","work permit","foreigner","alien"],"summary":"Immigration (Restriction) Act, Chapter 114 of the Revised Laws, 2009. Amended in 2025.","source_label":"House of Assembly, Acts 2025 list","source_url":"https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"},
-    {"kind":"act","id":"business-companies","title":"Business Companies (Amendment and Consolidation) Act","cap":"149","keywords":["company","companies","business company","incorporate","ibc","offshore","struck off","liquidator","dissolve"],"summary":"Chapter 149 of the Revised Laws, 2009. It is the law behind business companies being struck from the register or dissolved, as seen in the Government Gazette.","source_label":"Government Gazette notices","source_url":"https://legal.gov.vc/legal/images/PDF/2025Gazettes/Gazette_No49_2025.pdf"},
-    {"kind":"act","id":"national-insurance","title":"National Insurance Act","cap":"296","keywords":["nis","national insurance","pension","contribution","benefit","funeral grant","sickness","maternity"],"summary":"National Insurance Act, Chapter 296 of the Revised Laws (Issue 1/2009 text). The full Act is published as a PDF by the National Insurance Services.","source_label":"NIS (nissvg.org)","source_url":"https://www.nissvg.org/wp-content/uploads/NIS-Act.pdf"},
-    {"kind":"act","id":"fiscal-incentives","title":"Fiscal Incentives Act","cap":"468","keywords":["tax holiday","incentive","factory","manufacture","enterprise"],"summary":"Fiscal Incentives Act, Chapter 468 of the Revised Laws (Issue 1/2009 text), giving effect to the Agreement on Harmonisation of Fiscal Incentives to Industry.","source_label":"Customs and Excise Department","source_url":"http://customs.gov.vc/downloads/fiscal-incentives-act.pdf"},
-    {"kind":"act","id":"legitimation","title":"Legitimation Act","cap":"233","keywords":["legitimation","child born out of wedlock","born out of wedlock","paternity","parents marry"],"summary":"Legitimation Act, Chapter 233 of the Revised Laws. It amends the law relating to children born out of wedlock.","source_label":"UWI Cave Hill law library","source_url":"https://www.cavehill.uwi.edu/lawlibrary/wp-content/uploads/sites/58/UNICEF-Database/St-Vincent/Legitimation-Act-Cap-233.pdf"},
-    {"kind":"act","id":"law-of-minors","title":"Law of Minors Act","cap":"232","keywords":["minor","custody","guardianship","child","children","grandparents","access"],"summary":"Law of Minors Act, Chapter 232 of the Revised Laws. Covers custody and maintenance orders for minors, removal of a minor from the country and access by grandparents.","source_label":"UWI Cave Hill law library","source_url":"https://www.cavehill.uwi.edu/lawlibrary/getattachment/73476e5e-95a1-4a24-bd41-494ad5c529b8/LAW-OF-MINORS-ACT.aspx"},
-    {"kind":"act","id":"maintenance","title":"Maintenance Act","cap":"234","keywords":["maintenance","child support","child maintenance","separation","affiliation","single woman","custody"],"summary":"Maintenance Act, Chapter 234 of the Revised Laws (Act No. 52 of 1989). Makes financial provision for dependants and provision for the custody of children.","source_label":"UWI Cave Hill law library","source_url":"https://www2.cavehill.uwi.edu/lawlibrary/getattachment/043295d1-5b4f-4ab2-bd61-ecb82fb495ee/MAINTENANCE-ACT.aspx"},
-    {"kind":"act","id":"trade-marks","title":"Trade Marks Act","cap":"315","keywords":["trademark","trade mark","brand","logo","register a name","intellectual property"],"summary":"Trade Marks Act No. 46 of 2003, Chapter 315. Trade marks are registered through CIPO.","source_label":"InforMEA / FAOLEX listing","source_url":"https://www.informea.org/en/countries/vc/party-legislation"},
-    {"kind":"act","id":"aliens-land-holding","title":"Aliens (Land Holding Regulation) Act","cap":"316","keywords":["alien","foreigner buy land","land licence","land license","non-national","property"],"summary":"Aliens (Land Holding Regulation) Act, No. 96 of 1926, Chapter 316. The Gazette lists Alien's Land Holding Licenses under the Ministry responsible.","source_label":"InforMEA / FAOLEX listing","source_url":"https://www.informea.org/en/countries/vc/party-legislation"},
-    {"kind":"act","id":"proceeds-of-crime","title":"Proceeds of Crime Act","cap":"180","keywords":["proceeds of crime","money laundering","mutual legal assistance","confiscation"],"summary":"Proceeds of Crime Act, Chapter 180. Under its Schedule 3 the Attorney General's Chambers is the Central Authority for Mutual Legal Assistance Requests.","source_label":"Ministry of Legal Affairs and Justice","source_url":"https://legal.gov.vc/legal/index.php/18-departments"},
-    {"kind":"act","id":"port-authority","title":"Saint Vincent and the Grenadines Port Authority Act","cap":"362","keywords":["port","port authority","cargo","harbour","harbor"],"summary":"Port Authority Act, Chapter 362. A 2025 Act provides for restructuring the Port Authority.","source_label":"House of Assembly, Acts 2025 list","source_url":"https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"},
-
-    {"kind":"office","id":"attorney-general","title":"Ministry of Legal Affairs and Justice / Attorney General's Chambers","keywords":["attorney general","legal affairs","ag chambers","legal advice","mutual legal assistance","law revision","lawyer"],"summary":"Grandby Street, Kingstown, in the Methodist Building opposite the Seventh Day Adventist Church. Tel (784) 457-2807. PBX (784) 456-1111 ext 4661. Email ag@gov.vc. It prepares legislation for the House of Assembly and publishes the Government Gazette. It does not give personal legal advice to the public.","source_label":"Ministry of Legal Affairs and Justice website, checked 2026-12-21 (numbers not tested by call)","source_url":"https://legal.gov.vc/legal/index.php/news/49-government-notices"},
-    {"kind":"office","id":"house-of-assembly","title":"Clerk of the House of Assembly","keywords":["parliament","house of assembly","hansard","bill","acts","clerk","passed"],"summary":"Temporary Parliament Building, Calliaqua. Tel (784) 451-2494 or 457-1872. Email parliament.hoa@gov.vc or clerk.hoa@gov.vc. Publishes yearly lists of Acts passed as PDFs at assembly.gov.vc.","source_label":"House of Assembly website, checked 2026-12-21 (numbers not tested by call)","source_url":"https://assembly.gov.vc/assembly/index.php/acts-sp-1308988606"},
-    {"kind":"office","id":"cipo","title":"Commerce and Intellectual Property Office (CIPO)","keywords":["cipo","company name","business registration","register a business","trademark","trade mark","patent","business search","name reservation","external company"],"summary":"First Floor, Brewster's Building, McCoy Street, Kingstown. Online business search and company-name reservation at cipo.gov.vc. Also the place to check that an intellectual-property name has not already been registered.","source_label":"CIPO website, checked 2026-12-21","source_url":"https://cipo.gov.vc/"},
-    {"kind":"office","id":"high-court-registry","title":"Registry of the High Court","keywords":["high court","judgment","judgement","encumbrance","court registry","cause book","court record","search court"],"summary":"The Registry of the High Court is where judgments and encumbrances against a person or property are searched. There is no public online search for it that AVA knows of. Eastern Caribbean Supreme Court judgments are published online by the ECSC.","source_label":"World Bank Doing Business profile; ECSC","source_url":"https://archive.doingbusiness.org/content/dam/doingBusiness/country/s/st-vincent-and-the-grenadines/VCT.pdf"},
-    {"kind":"office","id":"land-registry","title":"Land Registry","keywords":["land registry","deed","title deed","mortgage","land","conveyance","land search"],"summary":"The Land Registry holds title deeds and mortgages. The original deed is filed there and becomes the record of the land. AVA knows of no online search; searches are done in person. A government project to digitise land records is under way.","source_label":"Searchlight, Your right to search documents (2018)","source_url":"https://searchlight.vc/searchlight/understanding-the-law/2018/11/09/your-right-to-search-documents"},
-    {"kind":"office","id":"gazette","title":"Government Gazette","keywords":["gazette","notice","vacancy","legal notice","sro","statutory rules","published by authority","land acquisition"],"summary":"Published by authority, usually on Tuesdays, as PDFs by year at legal.gov.vc. Mostly appointments, vacancies, company strike-off notices, land acquisitions and some new Acts and regulations (SROs).","source_label":"Ministry of Legal Affairs and Justice","source_url":"https://legal.gov.vc/legal/images/PDF/2026Gazettes/Gazette_No_20_2026.pdf"}
-  ]
+ "updated": "2026-12-21",
+ "note": "kind 'act' and 'office' are plain facts with a source. kind 'guide' and 'procedure' are NEVER shown unless reviewed is true and source_url is set.",
+ "entries": [
+  {
+   "kind": "act",
+   "id": "criminal-code",
+   "title": "Criminal Code",
+   "cap": "171",
+   "keywords": [
+    "criminal",
+    "crime",
+    "offence",
+    "offense",
+    "charge",
+    "arrest",
+    "theft",
+    "assault",
+    "police"
+   ],
+   "summary": "The main criminal law of Saint Vincent and the Grenadines (Chapter 171 of the Revised Laws, 2009). Amended in 2024.",
+   "source_label": "House of Assembly, Acts 2024 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202024.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "public-order",
+   "title": "Public Order Act",
+   "cap": "396",
+   "keywords": [
+    "public order",
+    "protest",
+    "march",
+    "procession",
+    "assembly",
+    "permit",
+    "noise"
+   ],
+   "summary": "Public Order Act, Chapter 396 of the Revised Laws, 2009. Amended in 2024.",
+   "source_label": "House of Assembly, Acts 2024 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202024.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "banking",
+   "title": "Banking Act",
+   "cap": "87",
+   "keywords": [
+    "bank",
+    "banking",
+    "licence",
+    "license"
+   ],
+   "summary": "Banking Act, Chapter 87 of the Revised Laws, 2009. Amended in 2025.",
+   "source_label": "House of Assembly, Acts 2025 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "immigration-restriction",
+   "title": "Immigration (Restriction) Act",
+   "cap": "114",
+   "keywords": [
+    "immigration",
+    "visa",
+    "entry",
+    "residence",
+    "work permit",
+    "foreigner",
+    "alien"
+   ],
+   "summary": "Immigration (Restriction) Act, Chapter 114 of the Revised Laws, 2009. Amended in 2025.",
+   "source_label": "House of Assembly, Acts 2025 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "business-companies",
+   "title": "Business Companies (Amendment and Consolidation) Act",
+   "cap": "149",
+   "keywords": [
+    "company",
+    "companies",
+    "business company",
+    "incorporate",
+    "ibc",
+    "offshore",
+    "struck off",
+    "liquidator",
+    "dissolve"
+   ],
+   "summary": "Chapter 149 of the Revised Laws, 2009. It is the law behind business companies being struck from the register or dissolved, as seen in the Government Gazette.",
+   "source_label": "Government Gazette notices",
+   "source_url": "https://legal.gov.vc/legal/images/PDF/2025Gazettes/Gazette_No49_2025.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "national-insurance",
+   "title": "National Insurance Act",
+   "cap": "296",
+   "keywords": [
+    "nis",
+    "national insurance",
+    "pension",
+    "contribution",
+    "benefit",
+    "funeral grant",
+    "sickness",
+    "maternity"
+   ],
+   "summary": "National Insurance Act, Chapter 296 of the Revised Laws (Issue 1/2009 text). The full Act is published as a PDF by the National Insurance Services.",
+   "source_label": "NIS (nissvg.org)",
+   "source_url": "https://www.nissvg.org/wp-content/uploads/NIS-Act.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "fiscal-incentives",
+   "title": "Fiscal Incentives Act",
+   "cap": "468",
+   "keywords": [
+    "tax holiday",
+    "incentive",
+    "factory",
+    "manufacture",
+    "enterprise"
+   ],
+   "summary": "Fiscal Incentives Act, Chapter 468 of the Revised Laws (Issue 1/2009 text), giving effect to the Agreement on Harmonisation of Fiscal Incentives to Industry.",
+   "source_label": "Customs and Excise Department",
+   "source_url": "http://customs.gov.vc/downloads/fiscal-incentives-act.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "legitimation",
+   "title": "Legitimation Act",
+   "cap": "233",
+   "keywords": [
+    "legitimation",
+    "child born out of wedlock",
+    "born out of wedlock",
+    "paternity",
+    "parents marry"
+   ],
+   "summary": "Legitimation Act, Chapter 233 of the Revised Laws. It amends the law relating to children born out of wedlock.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/wp-content/uploads/sites/58/UNICEF-Database/St-Vincent/Legitimation-Act-Cap-233.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "law-of-minors",
+   "title": "Law of Minors Act",
+   "cap": "232",
+   "keywords": [
+    "minor",
+    "custody",
+    "guardianship",
+    "child",
+    "children",
+    "grandparents",
+    "access"
+   ],
+   "summary": "Law of Minors Act, Chapter 232 of the Revised Laws. Covers custody and maintenance orders for minors, removal of a minor from the country and access by grandparents.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/getattachment/73476e5e-95a1-4a24-bd41-494ad5c529b8/LAW-OF-MINORS-ACT.aspx"
+  },
+  {
+   "kind": "act",
+   "id": "maintenance",
+   "title": "Maintenance Act",
+   "cap": "234",
+   "keywords": [
+    "maintenance",
+    "child support",
+    "child maintenance",
+    "separation",
+    "affiliation",
+    "single woman",
+    "custody"
+   ],
+   "summary": "Maintenance Act, Chapter 234 of the Revised Laws (Act No. 52 of 1989). Makes financial provision for dependants and provision for the custody of children.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www2.cavehill.uwi.edu/lawlibrary/getattachment/043295d1-5b4f-4ab2-bd61-ecb82fb495ee/MAINTENANCE-ACT.aspx"
+  },
+  {
+   "kind": "act",
+   "id": "trade-marks",
+   "title": "Trade Marks Act",
+   "cap": "315",
+   "keywords": [
+    "trademark",
+    "trade mark",
+    "brand",
+    "logo",
+    "register a name",
+    "intellectual property"
+   ],
+   "summary": "Trade Marks Act No. 46 of 2003, Chapter 315. Trade marks are registered through CIPO.",
+   "source_label": "InforMEA / FAOLEX listing",
+   "source_url": "https://www.informea.org/en/countries/vc/party-legislation"
+  },
+  {
+   "kind": "act",
+   "id": "aliens-land-holding",
+   "title": "Aliens (Land Holding Regulation) Act",
+   "cap": "316",
+   "keywords": [
+    "alien",
+    "foreigner buy land",
+    "land licence",
+    "land license",
+    "non-national",
+    "property"
+   ],
+   "summary": "Aliens (Land Holding Regulation) Act, No. 96 of 1926, Chapter 316. The Gazette lists Alien's Land Holding Licenses under the Ministry responsible.",
+   "source_label": "InforMEA / FAOLEX listing",
+   "source_url": "https://www.informea.org/en/countries/vc/party-legislation"
+  },
+  {
+   "kind": "act",
+   "id": "proceeds-of-crime",
+   "title": "Proceeds of Crime Act",
+   "cap": "180",
+   "keywords": [
+    "proceeds of crime",
+    "money laundering",
+    "mutual legal assistance",
+    "confiscation"
+   ],
+   "summary": "Proceeds of Crime Act, Chapter 180. Under its Schedule 3 the Attorney General's Chambers is the Central Authority for Mutual Legal Assistance Requests.",
+   "source_label": "Ministry of Legal Affairs and Justice",
+   "source_url": "https://legal.gov.vc/legal/index.php/18-departments"
+  },
+  {
+   "kind": "act",
+   "id": "port-authority",
+   "title": "Saint Vincent and the Grenadines Port Authority Act",
+   "cap": "362",
+   "keywords": [
+    "port",
+    "port authority",
+    "cargo",
+    "harbour",
+    "harbor"
+   ],
+   "summary": "Port Authority Act, Chapter 362. A 2025 Act provides for restructuring the Port Authority.",
+   "source_label": "House of Assembly, Acts 2025 list",
+   "source_url": "https://assembly.gov.vc/assembly/images/Acts/Acts%202025.pdf"
+  },
+  {
+   "kind": "office",
+   "id": "attorney-general",
+   "title": "Ministry of Legal Affairs and Justice / Attorney General's Chambers",
+   "keywords": [
+    "attorney general",
+    "legal affairs",
+    "ag chambers",
+    "legal advice",
+    "mutual legal assistance",
+    "law revision",
+    "lawyer"
+   ],
+   "summary": "Grandby Street, Kingstown, in the Methodist Building opposite the Seventh Day Adventist Church. Tel (784) 457-2807. PBX (784) 456-1111 ext 4661. Email ag@gov.vc. It prepares legislation for the House of Assembly and publishes the Government Gazette. It does not give personal legal advice to the public.",
+   "source_label": "Ministry of Legal Affairs and Justice website, checked 2026-12-21 (numbers not tested by call)",
+   "source_url": "https://legal.gov.vc/legal/index.php/news/49-government-notices"
+  },
+  {
+   "kind": "office",
+   "id": "house-of-assembly",
+   "title": "Clerk of the House of Assembly",
+   "keywords": [
+    "parliament",
+    "house of assembly",
+    "hansard",
+    "bill",
+    "acts",
+    "clerk",
+    "passed"
+   ],
+   "summary": "Temporary Parliament Building, Calliaqua. Tel (784) 451-2494 or 457-1872. Email parliament.hoa@gov.vc or clerk.hoa@gov.vc. Publishes yearly lists of Acts passed as PDFs at assembly.gov.vc.",
+   "source_label": "House of Assembly website, checked 2026-12-21 (numbers not tested by call)",
+   "source_url": "https://assembly.gov.vc/assembly/index.php/acts-sp-1308988606"
+  },
+  {
+   "kind": "office",
+   "id": "cipo",
+   "title": "Commerce and Intellectual Property Office (CIPO)",
+   "keywords": [
+    "cipo",
+    "company name",
+    "business registration",
+    "register a business",
+    "trademark",
+    "trade mark",
+    "patent",
+    "business search",
+    "name reservation",
+    "external company"
+   ],
+   "summary": "First Floor, Brewster's Building, McCoy Street, Kingstown. Online business search and company-name reservation at cipo.gov.vc. Also the place to check that an intellectual-property name has not already been registered.",
+   "source_label": "CIPO website, checked 2026-12-21",
+   "source_url": "https://cipo.gov.vc/"
+  },
+  {
+   "kind": "office",
+   "id": "high-court-registry",
+   "title": "Registry of the High Court",
+   "keywords": [
+    "high court",
+    "judgment",
+    "judgement",
+    "encumbrance",
+    "court registry",
+    "cause book",
+    "court record",
+    "search court"
+   ],
+   "summary": "The Registry of the High Court is where judgments and encumbrances against a person or property are searched. There is no public online search for it that AVA knows of. Eastern Caribbean Supreme Court judgments are published online by the ECSC.",
+   "source_label": "World Bank Doing Business profile; ECSC",
+   "source_url": "https://archive.doingbusiness.org/content/dam/doingBusiness/country/s/st-vincent-and-the-grenadines/VCT.pdf"
+  },
+  {
+   "kind": "office",
+   "id": "land-registry",
+   "title": "Land Registry",
+   "keywords": [
+    "land registry",
+    "deed",
+    "title deed",
+    "mortgage",
+    "land",
+    "conveyance",
+    "land search"
+   ],
+   "summary": "The Land Registry holds title deeds and mortgages. The original deed is filed there and becomes the record of the land. AVA knows of no online search; searches are done in person. A government project to digitise land records is under way.",
+   "source_label": "Searchlight, Your right to search documents (2018)",
+   "source_url": "https://searchlight.vc/searchlight/understanding-the-law/2018/11/09/your-right-to-search-documents"
+  },
+  {
+   "kind": "office",
+   "id": "gazette",
+   "title": "Government Gazette",
+   "keywords": [
+    "gazette",
+    "notice",
+    "vacancy",
+    "legal notice",
+    "sro",
+    "statutory rules",
+    "published by authority",
+    "land acquisition"
+   ],
+   "summary": "Published by authority, usually on Tuesdays, as PDFs by year at legal.gov.vc. Mostly appointments, vacancies, company strike-off notices, land acquisitions and some new Acts and regulations (SROs).",
+   "source_label": "Ministry of Legal Affairs and Justice",
+   "source_url": "https://legal.gov.vc/legal/images/PDF/2026Gazettes/Gazette_No_20_2026.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "protection-of-employment",
+   "title": "Protection of Employment Act, 2003",
+   "keywords": [
+    "employment",
+    "job",
+    "fired",
+    "dismissal",
+    "dismissed",
+    "terminated",
+    "severance",
+    "redundancy",
+    "pregnant",
+    "maternity",
+    "employee",
+    "employer",
+    "work"
+   ],
+   "summary": "Act No. 20 of 2003. The main law on employment and termination. A World Bank report cites its section 16 for the ban on dismissing pregnant workers. A revision has been discussed for years; AVA has not confirmed whether a newer version is in force. Chapter number not confirmed.",
+   "source_label": "Searchlight; World Bank Women, Business and the Law 2024",
+   "source_url": "https://searchlight.vc/searchlight/understanding-the-law/2007/02/23/protection-of-employment"
+  },
+  {
+   "kind": "act",
+   "id": "wages-councils",
+   "title": "Wages Councils Act, 1953",
+   "keywords": [
+    "minimum wage",
+    "wages",
+    "wage order",
+    "pay",
+    "salary",
+    "domestic worker",
+    "industrial worker",
+    "shop assistant"
+   ],
+   "summary": "Provides for wages councils and the wage orders that set minimum wages for particular kinds of work. Wage Regulation Orders have been issued for domestic workers (2008) and industrial workers (2024). Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "employers-servants",
+   "title": "Employers and Servants Act, 1937",
+   "keywords": [
+    "wages paid",
+    "pay day",
+    "paid in money",
+    "fortnight",
+    "payment of wages"
+   ],
+   "summary": "Requires wages to be paid by the employer only in money, at intervals not exceeding fourteen days. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "trade-unions",
+   "title": "Trade Unions Act, 1950",
+   "keywords": [
+    "union",
+    "trade union",
+    "strike",
+    "collective"
+   ],
+   "summary": "The Trade Unions Act, 1950. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "shop-hours",
+   "title": "Shop (Hours of Opening and Employment) Act, 1942",
+   "keywords": [
+    "shop hours",
+    "opening hours",
+    "shop assistant",
+    "closing time",
+    "overtime"
+   ],
+   "summary": "The Shop (Hours of Opening and Employment) Act, 1942. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "foreign-workers",
+   "title": "Employment of Foreign Nationals and Commonwealth Citizens Act, 1973",
+   "keywords": [
+    "foreign worker",
+    "work permit",
+    "non-national",
+    "commonwealth",
+    "hire foreigner"
+   ],
+   "summary": "Regulates the employment of foreign nationals and Commonwealth citizens in Saint Vincent and the Grenadines. Chapter number not confirmed.",
+   "source_label": "Department of Labour",
+   "source_url": "https://dol.gov.vc/dol/index.php/legislation"
+  },
+  {
+   "kind": "act",
+   "id": "employment-women-children",
+   "title": "Employment of Women, Young Persons and Children Act",
+   "keywords": [
+    "child labour",
+    "child labor",
+    "young person",
+    "minimum age",
+    "children working",
+    "night work"
+   ],
+   "summary": "Chapter 209 of the Revised Laws, 2009. Includes a prohibition of employment of a child, offences and penalties, and proof of age.",
+   "source_label": "UWI Cave Hill law library",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/getattachment/6e32e97a-fbac-4e61-bad9-2bbcd5479fe3/EMPLOYMENT-OF-WOMEN,-YOUNG-PERSONS-AND-CHILDREN-AC.aspx",
+   "cap": "209"
+  },
+  {
+   "kind": "act",
+   "id": "domestic-violence",
+   "title": "Domestic Violence Act, 2015",
+   "keywords": [
+    "domestic violence",
+    "abuse",
+    "protection order",
+    "occupation order",
+    "abusive partner",
+    "violence at home",
+    "stalking",
+    "harassment"
+   ],
+   "summary": "Act No. 7 of 2015, passed 30 April 2015. It covers protection orders, police powers of entry and arrest. UN Women's portal also lists the older Domestic Violence (Summary Proceedings) Act, 1995; AVA has not confirmed which provisions apply today. For danger now, never use AVA: call the police. Family Court handles these cases.",
+   "source_label": "UN Women Caribbean GBV law portal",
+   "source_url": "https://caribbean.unwomen.org/en/caribbean-gender-portal/st-vincent-and-grenadines"
+  },
+  {
+   "kind": "act",
+   "id": "drugs-misuse",
+   "title": "Drugs (Prevention of Misuse) Act",
+   "keywords": [
+    "drugs",
+    "drug",
+    "marijuana",
+    "cannabis",
+    "possession",
+    "narcotics",
+    "misuse"
+   ],
+   "summary": "Chapter 284 of the Laws of Saint Vincent and the Grenadines, as cited in a 2019 government amendment bill. Amendments were proposed to section 7. AVA does not hold penalties or current wording.",
+   "source_label": "Government of SVG (gov.vc), draft amendment bill",
+   "source_url": "https://www.gov.vc/images/pdf_documents/Drugs-Prevention-of-Misuse-Amendment-Bill-2018KDeditsAlternative.pdf",
+   "cap": "284"
+  },
+  {
+   "kind": "act",
+   "id": "rent-laws",
+   "title": "Recovery of Possession Act, Rent Recovery Act and Rent Restriction Act",
+   "keywords": [
+    "rent",
+    "landlord",
+    "tenant",
+    "eviction",
+    "evict",
+    "lease",
+    "deposit",
+    "arrears",
+    "renting",
+    "house rent"
+   ],
+   "summary": "The Acts a property-guide site lists for landlord and tenant matters. Its chapter numbers (92, 94, 249) are from the 1990 edition, which AVA cannot match to the 2009 numbering, so no chapter is given. The Marshal can levy on goods for rent arrears, per that site.",
+   "source_label": "Global Property Guide (third party)",
+   "source_url": "https://www.globalpropertyguide.com/Caribbean/St-Vincent-and-Grenadines/Landlord-and-Tenant"
+  },
+  {
+   "kind": "act",
+   "id": "consumer-protection",
+   "title": "Consumer Protection (draft bill, 2019)",
+   "keywords": [
+    "consumer",
+    "refund",
+    "faulty",
+    "warranty",
+    "complaint",
+    "shop refund",
+    "rights as a customer"
+   ],
+   "summary": "Only a 2019 DRAFT bill is published on gov.vc, with consumer complaints, mediation and a Consumer Protection Tribunal. AVA has not confirmed it became law. Do not tell anyone these rights exist.",
+   "source_label": "Government of SVG (gov.vc)",
+   "source_url": "https://www.gov.vc/images/PoliciesActsAndBills/Consumer_Protection_Bill_2019_final_draft.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "married-womens-property",
+   "title": "Married Women's Property Act",
+   "keywords": [
+    "married woman",
+    "property",
+    "wife",
+    "own land",
+    "marriage property"
+   ],
+   "summary": "Cited by the World Bank's Women, Business and the Law 2024 report (articles 3 and 4) for women's ownership of property. Chapter number not confirmed.",
+   "source_label": "World Bank, Women Business and the Law 2024",
+   "source_url": "https://www.worldbank.org/content/dam/sites/wbl/documents/pilot/2024-nov-14/WBL24_2-0_St-vincent-and-the-grenadines.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "administration-of-estates",
+   "title": "Administration of Estates Act",
+   "keywords": [
+    "inherit",
+    "inheritance",
+    "estate",
+    "will",
+    "died",
+    "death",
+    "intestate",
+    "executor",
+    "probate",
+    "family land"
+   ],
+   "summary": "Cited by the World Bank's Women, Business and the Law 2024 report (article 62) on inheritance by sons and daughters. For wills and probate, see a lawyer and the High Court Registry. Chapter number not confirmed.",
+   "source_label": "World Bank, Women Business and the Law 2024",
+   "source_url": "https://www.worldbank.org/content/dam/sites/wbl/documents/pilot/2024-nov-14/WBL24_2-0_St-vincent-and-the-grenadines.pdf"
+  },
+  {
+   "kind": "act",
+   "id": "education-act",
+   "title": "Education Act, 2005",
+   "keywords": [
+    "school",
+    "education",
+    "student",
+    "teacher",
+    "truant",
+    "attendance"
+   ],
+   "summary": "The Education Act, 2005. Chapter number not confirmed.",
+   "source_label": "LawCodex (lists Acts published as PDFs by government sites)",
+   "source_url": "https://github.com/LawCodex/vc"
+  },
+  {
+   "kind": "guide",
+   "id": "g-driving-licence",
+   "title": "Driver's licence basics",
+   "keywords": [
+    "driver's licence",
+    "drivers license",
+    "driving licence",
+    "licence renewal",
+    "renew licence",
+    "driving permit",
+    "visitor driving",
+    "international permit",
+    "unlicensed",
+    "uninsured"
+   ],
+   "summary": "A driver's licence can be renewed thirty days before your birth date and paid on or before it. Driving an uninsured or unlicensed vehicle can result in suspension of the driver's licence. Visitors can get a temporary driving permit. Holders of an international driving permit from a signatory country, or a valid permit from another Commonwealth West Indian country, are exempt from needing an SVG permit, but a foreign international permit must first be registered with the Licensing Authority, and it only covers the vehicle class it covers abroad.",
+   "source_label": "Government of SVG (gov.vc) driver's licence page and Ministry of Finance FAQ",
+   "source_url": "https://finance.gov.vc/finance/index.php/frequently-asked-questions/248-what-is-the-procedure-in-acquiring-a-temporary-vincentian-drivers-license",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-workers-basics",
+   "title": "Workers: pay, funeral leave, pregnancy",
+   "keywords": [
+    "pay day",
+    "funeral leave",
+    "compassionate leave",
+    "paid in money",
+    "pregnant dismissed",
+    "fired pregnant",
+    "industrial worker"
+   ],
+   "summary": "Wages must be paid in money at intervals not exceeding fourteen days (Employers and Servants Act, 1937). Under the Industrial Workers wage order, an employee should be granted three days' compassionate leave for a funeral in SVG and up to five for a funeral overseas. A World Bank report says dismissing pregnant workers is prohibited (Protection of Employment Act, section 16). Contact the Department of Labour for your own situation.",
+   "source_label": "Department of Labour (dol.gov.vc); World Bank WBL 2024",
+   "source_url": "https://dol.gov.vc/dol/images/pdf/DOLBrochures/Industrial_Workers.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-business-name",
+   "title": "Registering or checking a business name",
+   "keywords": [
+    "register a business",
+    "business name",
+    "name search",
+    "company name",
+    "reserve name",
+    "business search",
+    "start a business"
+   ],
+   "summary": "CIPO runs an online business search and company-name reservation. A 2020 World Bank profile says a request for name search and reservation (Form 26) carries a fee of XCD 25 payable to CIPO; confirm the current fee with CIPO. Records beyond the basic search are held behind certified extracts.",
+   "source_label": "CIPO website; World Bank Doing Business profile (2020)",
+   "source_url": "https://cipo.gov.vc/",
+   "reviewed": false
+  }
+ ]
 }
