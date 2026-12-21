@@ -15,6 +15,7 @@ const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
 const ava = require('./ava-core.js');
 const publicServices = require('./public-services-core.js');
 const liveStreams = require('./streams-core.js');
+const tours = require('./tours-core.js');
 
 function asToolResult(data) {
   return { content: [{ type: "text", text: JSON.stringify(data) }] };
@@ -116,6 +117,16 @@ function getServer() {
         source: "Government of Saint Vincent and the Grenadines public service directory (undated)",
         note: res.results.length ? undefined : (res.note || "No match in AVA's list of public-service numbers."),
       });
+    }
+  );
+
+  server.tool(
+    "query_tours",
+    "Street-level virtual tours AVA offers (for example a walking tour of Kingstown that moves through Google Street View stop by stop with a story at each stop). Returns the tour link and its stops. If none, say AVA has no tour yet; never invent a link.",
+    { query: z.string().optional().describe("Place or tour, e.g. 'Kingstown'. Leave out to list the tours.") },
+    async ({ query }) => {
+      const res = await tours.listTours();
+      return asToolResult({ tours: res.tours.map((t) => ({ title: t.title, url: tours.tourUrl(t.slug), description: t.description || null, stops: t.stops.map((s) => ({ name: s.name, story: s.story || null, street_view: tours.streetViewUrl(s) })) })), note: res.tours.length ? undefined : "No tour is published yet. Do not invent one." });
     }
   );
 

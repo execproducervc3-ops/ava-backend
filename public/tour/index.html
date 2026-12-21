@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Street tour | AVA</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { color-scheme: dark; --bg:#14181b; --panel:#1e2428; --line:#313a40; --ink:#eef2f4; --soft:#9aa7ae; --accent:#3ecf8e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  header { padding:14px 16px 6px; max-width:1100px; margin:0 auto; }
+  h1 { margin:0; font-size:22px; } .sub { color:var(--soft); margin:2px 0 0; font-size:14px; }
+  main { max-width:1100px; margin:0 auto; padding:8px 16px 40px; }
+  #viewer { position:relative; width:100%; height:58vh; min-height:300px; background:#0c0f11; border-radius:12px; overflow:hidden; border:1px solid var(--line); }
+  #pano { position:absolute; inset:0; }
+  #caption { position:absolute; left:12px; right:12px; bottom:12px; background:rgba(20,24,27,.88); border:1px solid var(--line); border-radius:10px; padding:10px 14px; max-height:44%; overflow:auto; display:none; }
+  #caption b { display:block; font-size:17px; } #caption span { color:#d5dde1; font-size:14px; }
+  #bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0; }
+  button, a.btn { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:9px 14px; font:inherit; cursor:pointer; text-decoration:none; }
+  button.primary { background:var(--accent); color:#06231a; border-color:var(--accent); font-weight:700; }
+  button:disabled { opacity:.5; cursor:default; }
+  #status { color:var(--soft); font-size:14px; margin-left:auto; }
+  ol { list-style:none; padding:0; margin:0; border-top:1px solid var(--line); }
+  li { border-bottom:1px solid var(--line); padding:10px 4px; display:flex; gap:10px; align-items:flex-start; }
+  li.now { background:rgba(62,207,142,.08); }
+  .n { width:26px; height:26px; border-radius:50%; background:var(--panel); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; font-size:13px; flex:none; }
+  li .t { flex:1; } li .t b { display:block; } li .t span { color:var(--soft); font-size:14px; }
+  li .acts { display:flex; gap:6px; flex-wrap:wrap; } li .acts button, li .acts a { padding:6px 10px; font-size:13px; }
+  #msg { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:12px 0; color:var(--soft); display:none; }
+  footer { color:var(--soft); font-size:12px; padding:0 16px 24px; max-width:1100px; margin:0 auto; }
+</style>
+</head>
+<body>
+<header><h1 id="title">Street tour</h1><p class="sub" id="desc"></p></header>
+<main>
+  <div id="msg"></div>
+  <div id="viewer"><div id="pano"></div><div id="caption"><b id="cname"></b><span id="cstory"></span></div></div>
+  <div id="bar">
+    <button class="primary" id="play">&#9654; Start the tour</button>
+    <button id="prev" disabled>&laquo; Previous stop</button>
+    <button id="next" disabled>Next stop &raquo;</button>
+    <span id="status"></span>
+  </div>
+  <ol id="stops"></ol>
+</main>
+<footer>Imagery &copy; Google. Drag to look around, or press Pause and move freely. AVA tours are a guide, not a navigation aid.</footer>
+<script src="/tour/walk.js"></script>
+<script>
+(function () {
+  const W = window.TourWalk, $ = (id) => document.getElementById(id);
+  const slug = (location.pathname.match(/\/tour\/([a-z0-9-]+)/i) || [])[1] || new URLSearchParams(location.search).get('slug') || '';
+  let tour = null, panorama = null, sv = null, cur = -1, playing = false, run = 0, timer = null;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const say = (t) => { $('status').textContent = t || ''; };
+  const note = (t) => { const m = $('msg'); m.style.display = t ? 'block' : 'none'; m.textContent = t || ''; };
+  const sleep = (ms, token) => new Promise((res) => { timer = setTimeout(() => res(token === run), ms); });
+
+  function renderList() {
+    $('stops').innerHTML = tour.stops.map((s, i) => `<li data-i="${i}" class="${i === cur ? 'now' : ''}"><div class="n">${i + 1}</div><div class="t"><b>${esc(s.name)}</b><span>${esc(s.story)}</span></div><div class="acts"><button data-go="${i}">Go here</button><a class="btn" href="${esc(s.link)}" target="_blank" rel="noopener">Open in Street View</a></div></li>`).join('');
+  }
+  function caption(i) { const s = tour.stops[i]; $('cname').textContent = (i + 1) + '. ' + s.name; $('cstory').textContent = s.story || ''; $('caption').style.display = 'block'; }
+
+  const getPano = (req) => new Promise((resolve) => sv.getPanorama(req, (data, status) => resolve(status === 'OK' ? data : null)));
+  const nearest = (p) => getPano({ location: { lat: p.lat, lng: p.lng }, radius: 80, source: google.maps.StreetViewSource.OUTDOOR });
+
+  // Jump straight to a stop and face the way the stop asks.
+  async function arrive(i) {
+    const s = tour.stops[i], d = await nearest(s);
+    if (!d) { say('No Street View here: ' + s.name); return false; }
+    panorama.setPano(d.location.pano);
+    panorama.setPov({ heading: W.arrivalHeading(tour.stops, i), pitch: s.pitch || 0 });
+    cur = i; caption(i); renderList(); $('prev').disabled = i === 0; $('next').disabled = i === tour.stops.length - 1;
+    return true;
+  }
+  // Walk the street network from the current spot towards the next stop, panorama by panorama.
+  async function walkTo(i, token) {
+    const target = tour.stops[i];
+    let d = await nearest(tour.stops[i - 1]); if (!d) return false;
+    const visited = new Set([d.location.pano]);
+    let worse = 0, best = W.distance({ lat: d.location.latLng.lat(), lng: d.location.latLng.lng() }, target);
+    for (let step = 0; step < 80; step++) {
+      if (token !== run) return false;
+      const here = { lat: d.location.latLng.lat(), lng: d.location.latLng.lng() }, dist = W.distance(here, target);
+      if (dist < 20) return true;
+      if (dist < best) { best = dist; worse = 0; } else if (++worse > 8) return true;     // wandering away: stop walking, jump to the stop
+      const link = W.pickLink(d.links, W.bearing(here, target), visited, 110);
+      if (!link) return true;
+      visited.add(link.pano);
+      panorama.setPano(link.pano); panorama.setPov({ heading: link.heading, pitch: 0 });
+      say('Walking to stop ' + (i + 1) + ' of ' + tour.stops.length + ' · ' + Math.round(dist) + ' m to go');
+      if (!(await sleep(850, token))) return false;
+      d = await getPano({ pano: link.pano }); if (!d) return true;
+    }
+    return true;
+  }
+  async function play(from) {
+    const token = ++run; playing = true; $('play').innerHTML = '&#10074;&#10074; Pause';
+    for (let i = from; i < tour.stops.length; i++) {
+      if (token !== run) return;
+      if (i > 0 && cur === i - 1) { $('caption').style.display = 'none'; await walkTo(i, token); }     // walk the street to the next stop first
+      if (token !== run) return;
+      await arrive(i); say('Stop ' + (i + 1) + ' of ' + tour.stops.length);
+      if (!(await sleep(W.dwellMs(tour.stops[i].story), token))) return;
+    }
+    if (token === run) { playing = false; $('play').innerHTML = '&#9654; Play again'; say('End of the tour'); cur = -1; }
+  }
+  function pause() { run++; clearTimeout(timer); playing = false; $('play').innerHTML = '&#9654; Resume'; say('Paused: look around freely'); }
+
+  async function startMaps() {
+    $('play').onclick = () => { if (playing) pause(); else play(Math.max(cur, 0)); };
+    $('next').onclick = async () => { pause(); await arrive(Math.min(tour.stops.length - 1, cur + 1)); };
+    $('prev').onclick = async () => { pause(); await arrive(Math.max(0, cur - 1)); };
+    $('stops').onclick = async (e) => { const b = e.target.closest('[data-go]'); if (b) { pause(); await arrive(Number(b.dataset.go)); window.scrollTo({ top: 0, behavior: 'smooth' }); } };
+    const first = tour.stops[0];
+    panorama = new google.maps.StreetViewPanorama($('pano'), { position: { lat: first.lat, lng: first.lng }, pov: { heading: W.arrivalHeading(tour.stops, 0), pitch: 0 }, addressControl: false, fullscreenControl: true, motionTracking: false, showRoadLabels: true });
+    sv = new google.maps.StreetViewService();
+    $('prev').disabled = true; $('next').disabled = false;
+  }
+  function noMaps(reason) {
+    $('viewer').style.display = 'none'; $('bar').style.display = 'none';
+    note(reason + ' Each stop below opens in Google Street View, where you can move along the street yourself.');
+    $('stops').onclick = null;
+  }
+
+  fetch('/.netlify/functions/tour-data?slug=' + encodeURIComponent(slug)).then((r) => r.json().then((d) => ({ ok: r.ok, d }))).then(({ ok, d }) => {
+    if (!ok) { $('title').textContent = 'Tour not found'; $('viewer').style.display = 'none'; $('bar').style.display = 'none'; note(d.error || 'That tour is not available.'); return; }
+    tour = d; document.title = d.title + ' | AVA'; $('title').textContent = d.title; $('desc').textContent = d.description; renderList();
+    if (!d.mapsKey) return noMaps('The moving tour is not switched on yet.');
+    window.__tourReady = () => startMaps().catch(() => noMaps('The street view could not start.'));
+    const s = document.createElement('script');
+    s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(d.mapsKey) + '&v=weekly&loading=async&callback=__tourReady';
+    s.async = true; s.onerror = () => noMaps('Google Maps could not be loaded.');
+    window.gm_authFailure = () => noMaps('Google Maps refused this page (the key may not be set up for this website).');
+    document.head.appendChild(s);
+  }).catch(() => { note('The tour could not be loaded. Try again in a moment.'); $('viewer').style.display = 'none'; $('bar').style.display = 'none'; });
+})();
+</script>
+</body>
+</html>

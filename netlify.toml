@@ -103,6 +103,12 @@
 
 # AVA Jobs: the customer's private job page (the page reads the token from its address)
 [[redirects]]
+  from = "/tour/:slug"
+  to = "/tour/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/job/:token"
   to = "/job/index.html"
   status = 200

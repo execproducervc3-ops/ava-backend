@@ -230,6 +230,30 @@
   </div>
 
   <div class="panel">
+    <h2>Street tours</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Walking tours that move through Google Street View, stop by stop, with a short story at each stop. People open them at askvincy.com/tour/the-tour-address, and AVA offers them when someone asks to be shown or walked through a place. Add the stops in order. Use "Check in Street View" on each stop to make sure it opens on the right street, and set "Facing" (0 north, 90 east, 180 south, 270 west) if it points the wrong way.</div>
+    <div class="empty-note" id="trMsg" style="display:none; margin-bottom:8px;"></div>
+    <div id="trKey" class="empty-note" style="display:none; color:#b3261e;">GOOGLE_MAPS_BROWSER_KEY is not set in Netlify yet, so the tour page shows the stops with plain Street View links instead of moving along the street.</div>
+    <div style="max-width:320px;"><label>Tour</label><select id="trSel"></select></div>
+    <div id="trHead" class="empty-note" style="text-align:left;"></div>
+    <div style="margin:8px 0; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" id="trSuggest">Load suggested Kingstown stops</button></div>
+    <div id="trStops"></div>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;">Add a stop</summary>
+      <label>Name</label><input type="text" id="trName" maxlength="120" placeholder="e.g. St. George's Cathedral">
+      <label>Search text for the map (optional)</label><input type="text" id="trQuery" maxlength="160" placeholder="e.g. St George's Cathedral, Grenville Street, Kingstown">
+      <label>Story</label><textarea id="trStory" rows="3" maxlength="1500" placeholder="A few sentences visitors will read at this stop"></textarea>
+      <div class="empty-note" style="text-align:left;">The position is found from the name or search text. To place it exactly, fill in latitude and longitude instead.</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;"><div style="flex:1; min-width:140px;"><label>Latitude (optional)</label><input type="text" id="trLat"></div><div style="flex:1; min-width:140px;"><label>Longitude (optional)</label><input type="text" id="trLng"></div></div>
+      <div style="margin:10px 0;"><button type="button" id="trAdd">Add stop</button></div>
+    </details>
+    <details style="margin-top:12px;"><summary style="cursor:pointer;">New tour</summary>
+      <label>Title</label><input type="text" id="trNewTitle" maxlength="120" placeholder="e.g. Bequia harbour walk">
+      <label>Web address (letters and dashes)</label><input type="text" id="trNewSlug" maxlength="60" placeholder="e.g. bequia-harbour">
+      <div style="margin:10px 0;"><button type="button" id="trNewBtn">Create tour</button></div>
+    </details>
+  </div>
+
+  <div class="panel">
     <h2>Live streams</h2>
     <div class="empty-note" style="margin-bottom:10px;">Streams AVA can point people to: what is live now, what is coming up, and past streams as replays. AVA watches the YouTube channels below every 15 minutes. For Facebook or anything else, add the link by hand. When someone asks AVA about an event such as Nine Mornings, it offers the live link and the replays.</div>
     <div class="empty-note" id="lsMsg" style="display:none; margin-bottom:8px;"></div>
@@ -767,6 +791,7 @@ async function tryLogin(password, showErrors){
   loadFeatured();
   loadPhoneNumbers();
   loadStreams();
+  loadTours();
   return true;
 }
 
@@ -3574,6 +3599,70 @@ document.addEventListener('click', async (e) => {
 });
 
 // ---- Phone numbers of public offices and essential services ----
+
+
+// ---------------------------------------------------------------- Street tours
+const TR_API = '/.netlify/functions/admin-tours';
+let trData = { tours: [] }, trCur = null;
+function trSay(t, ok){ const m = document.getElementById('trMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }
+async function trApi(action, method, body){
+  const res = await fetch(TR_API + '?action=' + action, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+async function loadTours(){
+  const sel = document.getElementById('trSel'); if(!sel) return;
+  try{ trData = await trApi('list', 'GET'); } catch(e){ trSay(e.message); return; }
+  document.getElementById('trKey').style.display = trData.has_maps_key ? 'none' : 'block';
+  if(!trData.tours.find(t => t.id === trCur)) trCur = trData.tours[0] ? trData.tours[0].id : null;
+  sel.innerHTML = trData.tours.map(t => `<option value="${escapeHtml(t.id)}"${t.id === trCur ? ' selected' : ''}>${escapeHtml(t.title)}</option>`).join('');
+  renderTours();
+}
+function renderTours(){
+  const t = trData.tours.find(x => x.id === trCur), box = document.getElementById('trStops'); if(!box) return;
+  if(!t){ document.getElementById('trHead').textContent = 'No tour yet. Create one under "New tour".'; box.innerHTML = ''; return; }
+  document.getElementById('trHead').innerHTML = 'Page: <a href="' + escapeHtml(trData.site + '/tour/' + t.slug) + '" target="_blank" rel="noopener">' + escapeHtml(trData.site + '/tour/' + t.slug) + '</a> &middot; ' + t.stops.length + ' stop' + (t.stops.length === 1 ? '' : 's') + (t.active ? '' : ' &middot; hidden') + ' &middot; <a href="#" id="trToggle">' + (t.active ? 'Hide this tour' : 'Show this tour') + '</a>';
+  box.innerHTML = t.stops.map((s, i) => `<div style="border-top:1px solid var(--line); padding:10px 0;" data-sid="${escapeHtml(s.id)}">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+        <div style="flex:3; min-width:180px;"><label>${i + 1}. Name</label><input type="text" class="trname" value="${escapeHtml(s.name)}" maxlength="120"></div>
+        <div style="flex:1; min-width:100px;"><label>Facing</label><input type="text" class="trhead" value="${s.heading == null ? '' : escapeHtml(String(s.heading))}" placeholder="auto"></div>
+      </div>
+      <label>Story</label><textarea class="trstory" rows="3" maxlength="1500">${escapeHtml(s.story || '')}</textarea>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="tract" data-a="save" style="padding:6px 12px;">Save</button>
+        <button type="button" class="btn-secondary tract" data-a="up" style="padding:6px 12px;"${i === 0 ? ' disabled' : ''}>Up</button>
+        <button type="button" class="btn-secondary tract" data-a="down" style="padding:6px 12px;"${i === t.stops.length - 1 ? ' disabled' : ''}>Down</button>
+        <a class="btn-secondary" href="${escapeHtml(s.link)}" target="_blank" rel="noopener" style="padding:6px 12px; border:1px solid var(--line); border-radius:8px; text-decoration:none;">Check in Street View</a>
+        <button type="button" class="btn-secondary tract" data-a="del" style="padding:6px 12px;">Delete</button>
+      </div></div>`).join('') || '<div class="empty-note">No stops yet. Add one, or load the suggested Kingstown stops.</div>';
+}
+document.addEventListener('change', (e) => { if(e.target.id === 'trSel'){ trCur = e.target.value; renderTours(); } });
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  try{
+    if(t.id === 'trToggle'){ e.preventDefault(); const tour = trData.tours.find(x => x.id === trCur); await trApi('update_tour', 'POST', { id: trCur, active: !tour.active }); trSay('Saved.', true); await loadTours(); return; }
+    if(t.id === 'trSuggest'){
+      t.disabled = true; trSay('Finding the places on the map…', true);
+      try{ const r = await trApi('suggest', 'POST', { tour_id: trCur }); trSay('Added ' + r.added.length + ' stop' + (r.added.length === 1 ? '' : 's') + (r.missed.length ? '. Could not find on the map: ' + r.missed.join(', ') + ' (add those by hand)' : '') + '. Now check each one in Street View and write its story.', !r.missed.length); await loadTours(); } finally { t.disabled = false; }
+      return;
+    }
+    if(t.id === 'trAdd'){
+      await trApi('add_stop', 'POST', { tour_id: trCur, name: document.getElementById('trName').value, query: document.getElementById('trQuery').value, story: document.getElementById('trStory').value, lat: document.getElementById('trLat').value, lng: document.getElementById('trLng').value });
+      ['trName', 'trQuery', 'trStory', 'trLat', 'trLng'].forEach(i => document.getElementById(i).value = ''); trSay('Stop added. Check it in Street View.', true); await loadTours(); return;
+    }
+    if(t.id === 'trNewBtn'){
+      const r = await trApi('add_tour', 'POST', { title: document.getElementById('trNewTitle').value, slug: document.getElementById('trNewSlug').value });
+      document.getElementById('trNewTitle').value = ''; document.getElementById('trNewSlug').value = ''; trSay('Tour created.', true); await loadTours(); return;
+    }
+    const b = t.closest && t.closest('.tract'); if(!b) return;
+    const card = b.closest('[data-sid]'), id = card.dataset.sid, a = b.dataset.a;
+    if(a === 'save') await trApi('update_stop', 'POST', { id, name: card.querySelector('.trname').value, heading: card.querySelector('.trhead').value, story: card.querySelector('.trstory').value });
+    else if(a === 'up' || a === 'down') await trApi('move_stop', 'POST', { id, dir: a });
+    else if(a === 'del'){ if(!confirm('Delete this stop?')) return; await trApi('delete_stop', 'POST', { id }); }
+    trSay('Saved.', true); await loadTours();
+  } catch(err){ trSay(err.message); }
+});
 
 // ---------------------------------------------------------------- Live streams
 const LS_API = '/.netlify/functions/admin-streams';
