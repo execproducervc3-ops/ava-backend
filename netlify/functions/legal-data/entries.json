@@ -649,6 +649,97 @@
    "source_label": "CIPO website; World Bank Doing Business profile (2020)",
    "source_url": "https://cipo.gov.vc/",
    "reviewed": false
+  },
+  {
+   "kind": "act",
+   "id": "telecommunications-act",
+   "title": "Telecommunications Act and Dispute Resolution Regulations",
+   "cap": "418",
+   "keywords": [
+    "flow",
+    "digicel",
+    "telecom",
+    "telecommunications",
+    "phone bill",
+    "internet",
+    "broadband",
+    "mobile",
+    "data plan",
+    "credit",
+    "cable",
+    "overcharged",
+    "disconnected phone",
+    "cell",
+    "wifi",
+    "wi-fi"
+   ],
+   "summary": "Telecommunications Act, Chapter 418 of the Revised Laws, 2009, which sets up the NTRC. The Telecommunications (Dispute Resolution) Regulations, 2007 let the NTRC handle consumer disputes with providers. Providers must keep NTRC complaint forms readily available.",
+   "source_label": "NTRC annual report 2023; Searchlight reports on the NTRC",
+   "source_url": "https://ntrc.vc/docs/annual%20report/NTRC_Annual_Report_2023_Public.pdf"
+  },
+  {
+   "kind": "office",
+   "id": "ntrc",
+   "title": "National Telecommunications Regulatory Commission (NTRC)",
+   "keywords": [
+    "ntrc",
+    "complaint",
+    "flow",
+    "digicel",
+    "telecom complaint",
+    "file a complaint",
+    "bad service",
+    "unaccountable charges",
+    "disconnections",
+    "internet complaint",
+    "phone complaint"
+   ],
+   "summary": "The regulator for phone, mobile and internet services (Flow, Digicel and others). Complaint forms are at the provider's office, at the NTRC office in Kingstown, or on ntrc.vc. The NTRC says an issue such as frequent disconnections, unaccountable charges or poor quality of service should first be brought to the provider. P.O. Box 2368, Richmond Hill, Kingstown. Phone and WhatsApp (784) 457-2279. Email ntrc@ntrc.vc. Past tribunal decisions on Flow and Digicel disputes are published on its site.",
+   "source_label": "NTRC website, checked 2026-12-21 (number not tested by call)",
+   "source_url": "https://www.ntrc.vc/consumer/"
+  },
+  {
+   "kind": "act",
+   "id": "electricity-supply-act",
+   "title": "Electricity Supply Act",
+   "keywords": [
+    "vinlec",
+    "electricity",
+    "electric bill",
+    "light bill",
+    "disconnect",
+    "disconnection",
+    "deposit",
+    "meter",
+    "estimated bill",
+    "power cut",
+    "outage",
+    "arrears",
+    "reconnect",
+    "billing"
+   ],
+   "summary": "The law under which VINLEC supplies electricity. In 2020 the Prime Minister said section 13 lets VINLEC charge a deposit of at most two months of what is owed on an ongoing basis. AVA did not find an independent electricity complaints regulator comparable to the NTRC; a complaint starts with VINLEC itself. Chapter number not confirmed.",
+   "source_label": "Searchlight, 16 June 2020",
+   "source_url": "https://www.searchlight.vc/news/2020/06/16/pm-blasts-vinlec-over-security-deposit/"
+  },
+  {
+   "kind": "guide",
+   "id": "g-utility-complaints",
+   "title": "Problems with Flow, Digicel or VINLEC",
+   "keywords": [
+    "complain",
+    "complaint",
+    "overcharged",
+    "wrong bill",
+    "disconnected",
+    "cut off",
+    "bad service",
+    "utility"
+   ],
+   "summary": "Phone, mobile and internet: take it to the provider first; if it isn't resolved, use the NTRC complaint form (from the provider, the NTRC office in Kingstown, or ntrc.vc). Electricity (VINLEC): VINLEC has said it is its practice to notify customers of impending disconnection, though it may not always be able to. In 2023 its disconnection drive covered customers with two or more months in arrears. In October 2025 it said estimated billing was a short-term measure and accounts would be adjusted when actual readings are available. Keep your receipts and dates, and ask for the reason in writing.",
+   "source_label": "NTRC; Searchlight 2023; VINLEC statement via One News 2025",
+   "source_url": "https://www.ntrc.vc/consumer/",
+   "reviewed": false
   }
  ]
 }
