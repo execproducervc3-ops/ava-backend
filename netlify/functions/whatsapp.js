@@ -97,6 +97,8 @@ async function send(from, to, body, store, mediaUrl) {
 // If the button cannot be sent for any reason, the ordinary reply with the plain link goes out instead.
 const TOUR_LINK = /(?:https?:\/\/)?(?:www\.)?askvincy\.com\/tour\/([a-z0-9][a-z0-9-]{0,80})/i;
 let tourSid = process.env.TWILIO_TOUR_CONTENT_SID || null;
+let buttonOffUntil = 0;                                   // after a refusal, skip the button for ten minutes so replies stay quick
+const TOUR_PHOTOS = { kingstown: 'https://askvincy.com/tour/kingstown-photo.jpg' };   // sent as a real picture: WhatsApp shrinks link previews to a blurry thumbnail
 async function tourTemplate(store) {
   if (tourSid) return tourSid;
   if (store) try { const c = await store.get('tour-content-sid', { type: 'json' }); if (c && c.sid) return (tourSid = c.sid); } catch {}
@@ -213,9 +215,14 @@ exports.handler = async (event) => {
   await save(chat);
   const tour = reply.match(TOUR_LINK);
   if (tour && process.env.TWILIO_ACCOUNT_SID) {
-    const text = reply.replace(TOUR_LINK, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() || 'Here is the walking tour. Tap the button to start.';
-    const ok = await sendTourButton(to, from, text, tour[1].toLowerCase(), store).catch(e => { console.error('WhatsApp: tour button threw', e && e.message); return false; });
-    if (ok) { console.log('WhatsApp: tour reply sent with button'); return twiml(''); }
+    const slug = tour[1].toLowerCase();
+    if (Date.now() >= buttonOffUntil) {
+      const text = reply.replace(TOUR_LINK, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() || 'Here is the walking tour. Tap the button to start.';
+      const ok = await sendTourButton(to, from, text, slug, store).catch(e => { console.error('WhatsApp: tour button threw', e && e.message); return false; });
+      if (ok) { console.log('WhatsApp: tour reply sent with button'); return twiml(''); }
+      buttonOffUntil = Date.now() + 10 * 60000;
+    }
+    if (TOUR_PHOTOS[slug]) return answer(reply, TOUR_PHOTOS[slug]);   // the photo with the link as its caption
   }
   return answer(reply);
 };
