@@ -127,6 +127,12 @@ const twiml = (body, mediaUrl) => ({ statusCode: 200, headers: { 'Content-Type':
   // text-only replies keep the plain <Message>text</Message> form; <Body>+<Media> is used only when a picture goes with the reply
   body: '<?xml version="1.0" encoding="UTF-8"?><Response>' + (body ? (mediaUrl ? `<Message><Body>${xml(body.slice(0, 1600))}</Body><Media>${xml(mediaUrl)}</Media></Message>` : `<Message>${xml(body.slice(0, 1600))}</Message>`) : '') + '</Response>' });
 
+// Lottery stays off this number: Meta restricts gambling content on WhatsApp Business, and losing the number would take
+// down everything else AVA does there. A lottery question is answered with a fixed line before AVA is even asked.
+// No numbers, no draw link, nothing about prizes or playing.
+const LOTTERY = /\b(lott(o|ery|eries)|super\s?6|play\s?4|3d\s+(draw|game|results?|numbers?)|nla|jackpot|powerball|mega\s?millions|winning\s+numbers?|draw\s+results?|lucky\s+numbers?|numbers?\s+to\s+play|draw\s+numbers?)\b/i;
+const LOTTERY_REPLY = 'Lottery results come from the National Lotteries Authority. Their website is nlasvg.net.';
+
 exports.handler = async (event) => {
   const t0 = Date.now();                              // Twilio gives up after 15 s in total: the food flow and the chat share that budget
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: '' };
@@ -160,6 +166,7 @@ exports.handler = async (event) => {
 
   if (!text && media) return answer("I can only read typed messages for now. Type your question and I'll help. 🦜");
   if (!text) return twiml('');
+  if (LOTTERY.test(text)) return answer(LOTTERY_REPLY);
 
   // Lambda-style functions must hand Netlify's blob credentials over from the event first.
   // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
@@ -227,4 +234,4 @@ exports.handler = async (event) => {
   return answer(reply);
 };
 
-exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton };
+exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton, LOTTERY };

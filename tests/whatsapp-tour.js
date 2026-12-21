@@ -4,7 +4,8 @@ const root = path.join(__dirname, '../netlify/functions/');
 const mem = {};
 require.cache[require.resolve('@netlify/blobs', { paths: [root] })] = { exports: { connectLambda: () => {}, getStore: () => ({ get: async k => mem[k] ? JSON.parse(mem[k]) : null, setJSON: async (k, v) => { mem[k] = JSON.stringify(v); } }) } };
 const TEXT = 'Here is a walking tour of Kingstown, stop by stop.\n\nhttps://askvincy.com/tour/kingstown\n\nIt works best on a phone.';
-require.cache[require.resolve(root + 'ava-chat.js')] = { exports: { handler: async () => ({ statusCode: 200, body: JSON.stringify({ text: TEXT }) }) } };
+let avaCalls = 0;
+require.cache[require.resolve(root + 'ava-chat.js')] = { exports: { handler: async () => (avaCalls++, { statusCode: 200, body: JSON.stringify({ text: TEXT }) }) } };
 require.cache[require.resolve(root + 'food-core.js')] = { exports: { handle: async () => null, makeDb: () => ({}) } };
 let calls = [], contentOk = true, sendOk = true;
 global.fetch = async (u, o) => {
@@ -41,5 +42,10 @@ const P = { From: 'whatsapp:+17845550100', To: 'whatsapp:+14155238886', Body: 's
   ok(plain && plain.MediaUrl === 'https://askvincy.com/tour/kingstown-photo.jpg', 'button refused: the photo goes as a real picture with the link as its caption');
   calls = []; await W.handler(ev(P));
   ok(!calls.some(c => Object.fromEntries(new URLSearchParams(c.o.body || '')).ContentSid), 'after a refusal the button is not tried again straight away');
+  // lottery questions get the fixed line, and the model is never asked
+  const before = avaCalls; calls = []; sendOk = true;
+  r = await W.handler(ev({ ...P, Body: 'what were the lotto numbers last night?' }));
+  const lot = calls.filter(c => /Messages\.json/.test(c.u)).map(c => Object.fromEntries(new URLSearchParams(c.o.body)));
+  ok('a lottery question gets the fixed line and nothing else', avaCalls === before && lot.length === 1 && lot[0].Body === 'Lottery results come from the National Lotteries Authority. Their website is nlasvg.net.' && !/\d/.test(lot[0].Body.replace('nlasvg.net', '')), JSON.stringify(lot));
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();
