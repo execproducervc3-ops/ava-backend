@@ -17,7 +17,7 @@ const { getStore, connectLambda } = require('@netlify/blobs');
 
 const HISTORY_TURNS = 10;            // messages kept per person (user + AVA)
 const FORGET_AFTER_MS = 24 * 3600e3; // a day of silence starts a fresh chat
-const DAILY_CAP = 60;
+const DAILY_CAP = 100;
 const THINK_MS = 13000;               // Twilio gives up after 15 seconds                // messages per number per day, to keep costs in check
 const MAX_LEN = 1500;                // WhatsApp via Twilio allows 1,600 characters per message
 
