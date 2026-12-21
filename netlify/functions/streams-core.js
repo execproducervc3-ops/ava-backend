@@ -95,10 +95,23 @@ function parseFeed(xml) {
   }
   return out.filter((v) => v.title).slice(0, 15);
 }
-async function feedChannel(fetchFn, channelId) {
-  const res = await fetchFn('https://www.youtube.com/feeds/videos.xml?channel_id=' + encodeURIComponent(channelId));
-  if (!res.ok) throw new Error('The channel feed answered HTTP ' + res.status);
-  return parseFeed(await res.text());
+// Tries the channel feed, then the same channel's uploads-playlist feed (both are YouTube's public feeds), one retry each,
+// with an honest user agent. YouTube sometimes refuses server addresses: then the error says so.
+async function feedChannel(fetchFn, channelId, sleep) {
+  const id = encodeURIComponent(channelId);
+  const urls = ['https://www.youtube.com/feeds/videos.xml?channel_id=' + id, 'https://www.youtube.com/feeds/videos.xml?playlist_id=UU' + id.slice(2)];
+  const wait = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  let last = 0;
+  for (const url of urls) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await wait(1500);
+      const res = await fetchFn(url, { headers: { 'User-Agent': 'AVA-StreamWatcher/1.0 (+https://askvincy.com)', Accept: 'application/atom+xml, application/xml, text/xml' } });
+      if (res.ok) return parseFeed(await res.text());
+      last = res.status;
+      if (res.status === 404) break;          // a wrong address: retrying will not help
+    }
+  }
+  throw new Error('YouTube refused the channel feed (HTTP ' + last + '). It sometimes blocks requests from servers. A YouTube API key avoids this.');
 }
 
 // Saves what a scan found. Existing rows keep their title and status (so a hidden or edited stream stays that way); their state and times update.
@@ -143,7 +156,7 @@ async function runStreamWatcher(opts) {
       const patch = { last_checked_at: new Date().toISOString() };
       try {
         if (!c.channel_id) throw new Error('Needs the channel address in the form youtube.com/channel/UC... (without a key a @handle cannot be looked up)');
-        const found = await feedChannel(fetchFn, c.channel_id);
+        const found = await feedChannel(fetchFn, c.channel_id, opts.sleep);
         const r = await syncChannel(db, c, found, opts.now, 'youtube-feed');
         patch.last_status = 'ok'; patch.last_error = null; summary.checked++; summary.added += r.added;
       } catch (e) {
