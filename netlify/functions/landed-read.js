@@ -128,7 +128,7 @@ async function readLink(url) {
 }
 
 // One or more screenshots (up to 8): a long cart scrolled over several screens, or items from different pages.
-async function readImages(list) {
+async function readImages(list, ms) {
   const imgs = list.slice(0, 8).filter((im) => im && im.data);
   const content = [];
   imgs.forEach((im, i) => {
@@ -139,7 +139,7 @@ async function readImages(list) {
   const many = imgs.length > 1
     ? `Read these ${imgs.length} screenshots together as one order. They may be the same cart scrolled, so an item that appears in more than one screenshot (same name, price and options) is listed ONCE with its quantity, not added again. Different items from different screenshots are all listed.`
     : 'Read this screenshot.';
-  const r = await gl.askJSON(READ_SYSTEM, [...content, { type: 'text', text: `${many}\nJSON: ${SHAPE}` }], { maxTokens: 2500, ms: 22000 });
+  const r = await gl.askJSON(READ_SYSTEM, [...content, { type: 'text', text: `${many}\nJSON: ${SHAPE}` }], { maxTokens: 2500, ms: ms || 22000 });
   return { ...r, from: imgs.length > 1 ? 'screenshots' : 'screenshot', screenshots: imgs.length };
 }
 const readImage = (data, type) => readImages([{ data, type }]);

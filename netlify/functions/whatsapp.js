@@ -164,9 +164,10 @@ exports.handler = async (event) => {
   const text = String(params.Body || '').trim();
   const media = Number(params.NumMedia || 0);
 
-  if (!text && media) return answer("I can only read typed messages for now. Type your question and I'll help. 🦜");
-  if (!text) return twiml('');
-  if (LOTTERY.test(text)) return answer(LOTTERY_REPLY);
+  const photo = media > 0 && /^image\//i.test(params.MediaContentType0 || '');
+  if (!text && media && !photo) return answer("I can only read typed messages and pictures of items with a price for now. Type your question and I'll help. 🦜");
+  if (!text && !photo) return twiml('');
+  if (text && LOTTERY.test(text)) return answer(LOTTERY_REPLY);
 
   // Lambda-style functions must hand Netlify's blob credentials over from the event first.
   // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
@@ -176,13 +177,26 @@ exports.handler = async (event) => {
   const now = Date.now(), day = new Date().toISOString().slice(0, 10);
   let chat = null; if (store) try { chat = await store.get('chat/' + who, { type: 'json' }); } catch {}
   if (!chat || now - (chat.at || 0) > FORGET_AFTER_MS) chat = { msgs: [] };
-  if (chat.day !== day) { chat.day = day; chat.count = 0; }
+  if (chat.day !== day) { chat.day = day; chat.count = 0; chat.photos = 0; }
   if (chat.count >= DAILY_CAP) {
     const first = chat.count === DAILY_CAP;
     chat.count++; chat.at = now; await save(chat);
     return answer(first ? "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜" : '');
   }
   chat.count = (chat.count || 0) + 1;
+
+  // Landed by picture: a photo or screenshot of an item with its price. One picture read, no chat turn; a reply that is only a weight redoes it.
+  const LW = require('./landed-wa.js');
+  if (photo) {
+    if ((chat.photos || 0) >= LW.PHOTOS_PER_DAY) { chat.at = now; await save(chat); return answer("That's enough pictures for today. Type the item and price and I'll still estimate it. 🦜"); }
+    chat.photos = (chat.photos || 0) + 1;
+    let ph; try { ph = await LW.fromPhoto({ url: params.MediaUrl0, type: params.MediaContentType0, auth: twilioAuth(), read: require('./landed-read.js').readImages }); }
+    catch (e) { console.error('WhatsApp: picture failed', e && e.message); ph = { reply: "I couldn't read that picture. Type the item and price and I'll estimate it. 🦜" }; }
+    chat.landed = ph.landed || null; chat.at = now; await save(chat);
+    return answer(ph.reply);
+  }
+  const wf = LW.weightFollowUp(chat.landed, text, now);
+  if (wf) { chat.landed = null; chat.at = now; await save(chat); return answer(wf); }
   chat.msgs.push({ role: 'user', content: text.slice(0, 2000) });
 
   // "I'm hungry": up to 3 open-now places (slot 1 a labelled Featured spot) and then the menu picture.
