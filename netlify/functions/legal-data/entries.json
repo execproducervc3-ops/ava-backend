@@ -1437,11 +1437,13 @@
     "nis contributions",
     "weeks of contributions",
     "old age grant",
-    "funeral grant nis"
+    "funeral grant nis",
+    "pensionable age",
+    "65"
    ],
-   "summary": "NIS pays an old-age pension to insured people who reach pension age with enough paid or credited weeks of contributions, and an old-age grant to those with at least 50 weeks who do not meet the pension requirement. The US Social Security Administration's reports show the pension age and the required weeks have been rising in steps (for example age 61 in 2016-17, going up a year every three years to 65 by 2028, with the weeks required rising towards 750 by 2028). A funeral grant can be paid if the insured had at least 26 weeks of paid contributions. Those are summaries of older reports, not NIS's own figures: AVA does not know today's exact age or weeks for you. Ask National Insurance Services, with your NIS number, to check your record and when you qualify.",
-   "source_label": "US Social Security Administration, Social Security Programs Throughout the World: The Americas, 2019, to be reviewed",
-   "source_url": "https://www.ssa.gov/policy/docs/progdesc/ssptw/2018-2019/americas/saint-vincent.html",
+   "summary": "NIS's own 12th Actuarial Report sets out the schedule for the old-age (Age) pension: pensionable age 63 with 650 weekly contributions for 2022 to 2024, 64 with 700 for 2025 to 2027, and 65 with 750 from 2028. A reduced (early) pension can start at 60. A separate partial pension is paid at pensionable age to insured people with at least 500 paid or credited contributions, available up to 2027. If you have at least 50 weekly contributions but not enough for a pension, you can get an old-age grant, a lump sum of six times your average weekly insurable earnings over your last 50 paid weeks. The report mentions a proposal to reach 65 sooner, but says that is a recommendation, not a change made, and it covers the position at the time of that review: ask NIS whether anything changed. AVA cannot check your own contribution record or amount: ask National Insurance Services, with your NIS number, how many weeks you have and when you qualify. A funeral grant may be payable after a death if the insured had enough contributions: ask NIS.",
+   "source_label": "NIS 12th Actuarial Report (nissvg.org), to be reviewed",
+   "source_url": "https://www.nissvg.org/wp-content/uploads/SVG-NIS-12th-Actuarial-Report.pdf",
    "reviewed": false
   },
   {
