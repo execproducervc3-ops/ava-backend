@@ -82,7 +82,32 @@ function parseList(html) {
 const FUEL = { 'petrol': 'gasoline', 'diesel': 'diesel', 'hybrid(petrol)': 'hybrid-gas', 'hybrid(diesel)': 'hybrid-diesel' };
 
 // The tariff line Customs would use. Hybrids from Japan are ordinary (not plug-in) hybrids: the "not chargeable" lines.
+// Trucks, vans and pick-ups (HS 8704) go by fuel and gross vehicle weight in tonnes, read off the tariff line's wording
+// ("under 3.5 tonnes", "3.6 to 5 tonnes", "6 to 20 tonnes", "over 5 tonnes").
+function gvwRange(label) {
+  const m = String(label);
+  let x;
+  if ((x = /under ([\d.]+) tonnes/.exec(m))) return [0, Number(x[1])];
+  if ((x = /([\d.]+) to ([\d.]+) tonnes/.exec(m))) return [Number(x[1]), Number(x[2])];
+  if ((x = /over ([\d.]+) to ([\d.]+) tonnes/.exec(m))) return [Number(x[1]), Number(x[2])];
+  if ((x = /over ([\d.]+) tonnes/.exec(m))) return [Number(x[1]), 999];
+  return null;
+}
+function classifyGoodsVehicle(car) {
+  const fuel = FUEL[String(car.fuel || '').toLowerCase()];
+  if (!fuel) return { why: car.fuel === 'Electric' ? 'electric trucks are not covered here' : `fuel not covered (${car.fuel || 'unknown'})` };
+  if (!(car.gvwT > 0)) return { why: 'gross vehicle weight missing' };
+  const types = VEH.data().types;
+  const all = Object.entries(types).filter(([, t]) => t.cls === 'goods' && t.fuel === fuel && !/dumper/i.test(t.label)).map(([code, t]) => ({ code, t, r: gvwRange(t.label) })).filter((h) => h.r);
+  let hits = all.filter((h) => (h.r[0] === 0 ? car.gvwT > 0 : car.gvwT >= h.r[0]) && car.gvwT <= h.r[1]);   // "under 3.5" is up to 3.5, "3.6 to 5" is 3.6 up to 5 ...
+  if (!hits.length) hits = all.filter((h) => h.r[0] > car.gvwT && h.r[0] - car.gvwT <= 1);   // a weight in the gap between two lines (3.5 to 3.6, or 5 to 6) takes the heavier line
+  if (!hits.length) return { why: 'no tariff line for this weight' };
+  const { code, t } = hits[0];
+  return { code, label: t.label, duty: t.duty, excise: t.excise };
+}
+
 function classify(car) {
+  if (car.gvwT > 0 || car.goodsVehicle) return classifyGoodsVehicle(car);
   const fuel = FUEL[String(car.fuel || '').toLowerCase()];
   if (!fuel) return { why: car.fuel === 'Electric' ? 'electric: battery size needed' : `fuel not covered (${car.fuel || 'unknown'})` };
   if (!(car.cc > 0)) return { why: 'engine size missing' };
@@ -109,7 +134,7 @@ function assess(car, now) {
 // One vehicle from its figures: { fobUsd, cifUsd (or freightUsd), year, cc, fuel, seats }, as typed or as listed.
 function vehicleCost(car, now) {
   const n = (v) => (v === '' || v == null ? null : Number(v));
-  car = { ...car, fobUsd: n(car.fobUsd), cifUsd: n(car.cifUsd), cc: n(car.cc), year: n(car.year), seats: n(car.seats) };
+  car = { ...car, fobUsd: n(car.fobUsd), cifUsd: n(car.cifUsd), cc: n(car.cc), year: n(car.year), seats: n(car.seats), gvwT: n(car.gvwT) };
   if (car.cifUsd == null && n(car.freightUsd) != null) car.cifUsd = car.fobUsd + n(car.freightUsd);
   const cls = classify(car);
   if (!cls.code) return { eligible: false, why: cls.why };

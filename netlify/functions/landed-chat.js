@@ -15,17 +15,18 @@ function vehicle(v) {
   if (!(Number(v.fob_usd) > 0)) need.push('the vehicle price in US$ (FOB, before shipping)');
   if (!(Number(v.freight_usd) > 0) && !(Number(v.cif_usd) > 0)) need.push('the shipping cost to Kingstown in US$, or the CIF price');
   if (!(Number(v.year) > 1980)) need.push('the year of the vehicle');
-  if (!(Number(v.engine_cc) > 0)) need.push('the engine size in cc');
+  const truck = Number(v.gvw_tonnes) > 0;
+  if (!truck && !(Number(v.engine_cc) > 0)) need.push('the engine size in cc (for a truck, van or pick-up, its gross vehicle weight in tonnes instead)');
   if (!v.fuel) need.push('the fuel: petrol, diesel, hybrid(petrol) or hybrid(diesel)');
   if (need.length) return 'Still needed before estimating: ' + need.join('; ') + '. Ask the person for these. Do not guess them.';
-  const r = L.vehicleCost({ fobUsd: v.fob_usd, cifUsd: v.cif_usd, freightUsd: v.freight_usd, year: v.year, cc: v.engine_cc, fuel: v.fuel, seats: v.seats || 5, localXcd: v.local_xcd || 0 });
+  const r = L.vehicleCost({ fobUsd: v.fob_usd, cifUsd: v.cif_usd, freightUsd: v.freight_usd, year: v.year, cc: v.engine_cc, fuel: v.fuel, seats: v.seats || 5, localXcd: v.local_xcd || 0, gvwT: v.gvw_tonnes });
   if (!r.eligible) return 'Cannot estimate this vehicle: ' + r.why + '. Tell the person that and suggest asking a customs broker or Customs & Excise.';
   return [RULES,
     `Vehicle landed in Kingstown (age counted when it lands, about ${r.clears}: ${r.age} years old). Tariff line ${r.tariff}: ${r.tariffLabel}.`,
     `Price + shipping (customs value): ${money(r.cifXcd)}`,
     `Duty ${r.dutyRate}%: ${money(r.duty)}; excise ${r.exciseRate}%: ${money(r.excise)}; CSC: ${money(r.csc)}; vehicle surcharge: ${money(r.surcharge)}; VAT: ${money(r.vat)}. All taxes: ${money(r.taxes)}.`,
     `Estimated landed cost: ${money(r.landed)}.`,
-    `If a dealer resells it, the Price Control (Motor Vehicles) Order caps the price at landed cost plus 30% of CIF: about ${money(r.maxPrice)}.`,
+    ...(truck ? [] : [`If a dealer resells it, the Price Control (Motor Vehicles) Order caps the price at landed cost plus 30% of CIF: about ${money(r.maxPrice)}.`]),
   ].join('\n');
 }
 
@@ -64,10 +65,46 @@ function goodsEstimate(g) {
   return lines.join('\n');
 }
 
+
+// "How do I import the cheapest car / truck?" Keeps it simple: moves one thing at a time (age, size or weight, fuel) through the same
+// calculation as the estimate and reports what each choice saves. With no figures it uses a stated example, so the question can be answered at once.
+function compare(v) {
+  const truck = Number(v.gvw_tonnes) > 0 || /truck|van|pick/i.test(String(v.type || ''));
+  const eg = truck ? { fob_usd: 10000, freight_usd: 2000, gvw_tonnes: 2.5, fuel: 'diesel' } : { fob_usd: 6000, freight_usd: 1500, engine_cc: 1500, fuel: 'petrol' };
+  const given = Number(v.fob_usd) > 0 && (Number(v.freight_usd) > 0 || Number(v.cif_usd) > 0) && v.fuel && (truck ? Number(v.gvw_tonnes) > 0 : Number(v.engine_cc) > 0);
+  const x = given ? v : eg;
+  const clearYear = new Date(L.clearsOn()).getUTCFullYear();
+  const run = (o) => L.vehicleCost({ fobUsd: x.fob_usd, cifUsd: x.cif_usd, freightUsd: x.freight_usd, cc: x.engine_cc, gvwT: x.gvw_tonnes, fuel: x.fuel, seats: x.seats || 5, localXcd: x.local_xcd || 0, year: clearYear - 5, ...o });
+  const base = run({});
+  if (!base.eligible) return 'Cannot compare: ' + base.why + '. Tell the person that.';
+  const kind = truck ? 'truck, van or pick-up' : 'car';
+  const lines = [RULES,
+    given ? `Comparison for this ${kind}: customs value ${money(base.cifXcd)} (price plus shipping), ${x.fuel}${truck ? ', ' + x.gvw_tonnes + ' tonnes gross vehicle weight' : ', ' + x.engine_cc + ' cc'}.`
+      : `The person gave no figures, so this uses an example ${kind}: US$${x.fob_usd.toLocaleString('en-US')} plus US$${x.freight_usd.toLocaleString('en-US')} shipping, ${x.fuel}, ${truck ? x.gvw_tonnes + ' tonnes gross vehicle weight' : x.engine_cc + ' cc'}. Say it is an example and offer to work it out for their own figures.`,
+    'Each choice below changes one thing and keeps the rest the same. Keep your answer short and simple: the main points only.'];
+  // age
+  const ages = [1, 3, 5, 7, 9, 11].map((age) => ({ age, r: run({ year: clearYear - age }) })).filter((o) => o.r.eligible);
+  const best = ages.reduce((a, c) => (a.r.landed <= c.r.landed ? a : c)), worst = ages.reduce((a, c) => (a.r.landed >= c.r.landed ? a : c));
+  const cut = truck ? 10 : 8;
+  lines.push(`1. AGE matters most. The tariff steps up at ${truck ? '2, 4, 6 and 10' : '2, 4, 6 and 8'} years (age = the year it clears Customs minus its year of manufacture). Cheapest here: ${best.age} years old, landed ${money(best.r.landed)} (surcharge ${money(best.r.surcharge)}). Over ${cut} years old: landed ${money(worst.r.landed)} (surcharge ${money(worst.r.surcharge)}), about ${money(worst.r.landed - best.r.landed)} more. Nothing over 12 years old can be imported.`);
+  if (!truck) {
+    const sz = [1000, 1500, 2000, 2500].map((cc) => ({ cc, r: run({ cc }) })).filter((o) => o.r.eligible), small = sz[0], big = sz[sz.length - 1];
+    lines.push(`2. ENGINE SIZE: smaller is cheaper, because duty, excise and surcharge all rise with engine size. ${small.cc} cc lands at ${money(small.r.landed)}, ${big.cc} cc at ${money(big.r.landed)}.`);
+  } else {
+    const lo = run({ gvwT: 3 }), hi = run({ gvwT: 4.5 });
+    if (lo.eligible && hi.eligible) lines.push(`2. WEIGHT: the tariff charges ${lo.exciseRate}% excise under 3.5 tonnes gross vehicle weight but ${hi.exciseRate}% from 3.6 to 5 tonnes (duty ${lo.dutyRate}%). Same price: ${money(lo.landed)} for a 3-tonne truck, ${money(hi.landed)} for a 4.5-tonne one. The weight is the vehicle's own, printed on its plate or in its listing, so it is a way to compare models, not something to change.`);
+  }
+  const fuels = (truck ? ['diesel', 'petrol', 'hybrid(diesel)'] : ['petrol', 'diesel', 'hybrid(petrol)']).map((fuel) => ({ fuel, r: run({ fuel }) })).filter((o) => o.r.eligible);
+  if (fuels.length > 1) { const lowF = fuels.reduce((a, c) => (a.r.landed <= c.r.landed ? a : c)), hiF = fuels.reduce((a, c) => (a.r.landed >= c.r.landed ? a : c)); if (hiF.r.landed - lowF.r.landed > 1) lines.push(`3. FUEL: ${lowF.fuel} lands at ${money(lowF.r.landed)} and ${hiF.fuel} at ${money(hiF.r.landed)}${truck ? '' : ' (hybrids that are not plug-in pay lower duty and excise)'}.`); }
+  lines.push('The surcharge falls as a vehicle\'s customs value rises, but duty and excise rise with value, so a dearer vehicle always costs more in total. Compare the landed cost, not the surcharge alone.');
+  lines.push('Always declare the real price. The surcharge is worked out on the customs value, and Customs checks it, so understating it is not a legitimate way to save. Say this if the person asks about lowering the value.');
+  return lines.join('\n');
+}
+
 function estimate(input) {
   input = input || {};
-  try { return input.kind === 'vehicle' ? vehicle(input.vehicle || {}) : goodsEstimate(input.goods || {}); }
+  try { return input.kind === 'compare' ? compare(input.vehicle || {}) : input.kind === 'vehicle' ? vehicle(input.vehicle || {}) : goodsEstimate(input.goods || {}); }
   catch (e) { return 'The estimate failed (' + e.message + '). Tell the person AVA could not work it out and suggest a customs broker.'; }
 }
 
-module.exports = { estimate, vehicle, goodsEstimate };
+module.exports = { estimate, vehicle, goodsEstimate, compare };

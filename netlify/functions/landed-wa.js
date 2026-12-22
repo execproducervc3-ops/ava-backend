@@ -65,6 +65,8 @@ function vehicleReply(r) {
   const v = r.vehicle || {}; const n = (x) => (Number(x) > 0 ? Number(x) : null);
   const fuel = FUELS[String(v.fuel || '').toLowerCase().replace(/\s+/g, '')] || null;
   if (/electric/i.test(String(v.fuel || ''))) return { reply: "That's an electric vehicle, and its duty depends on battery size, which I can't estimate. A customs broker or Customs & Excise can. 🦜" };
+  if (/pick.?up|truck|hilux|ranger|navara|l200|d-?max|canter|dyna|hiace|bongo|vanette|\bvan\b|nv\d{3}|caravan|NT\d{3}/i.test(String(v.make_model || '')))
+    return { reply: `That looks like a truck, van or pick-up${v.make_model ? ' (' + v.make_model + ')' : ''}. Those are taxed by gross vehicle weight, not engine size. Type the price in US$, shipping to Kingstown in US$, the year, the fuel and the gross vehicle weight in tonnes (on the plate or in the listing) and I'll estimate it. 🦜` };
   const car = { fob_usd: n(v.fob_usd), year: n(v.year), engine_cc: n(v.engine_cc), fuel, seats: n(v.seats) || 5 };
   const toKingstown = /kingstown|st\.? ?vincent|saint vincent/i.test(String(v.total_to || ''));
   if (toKingstown && n(v.total_usd) && car.fob_usd) car.cif_usd = n(v.total_usd);
