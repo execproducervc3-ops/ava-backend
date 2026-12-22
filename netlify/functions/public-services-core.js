@@ -1,6 +1,6 @@
 // Phone numbers for public bodies and essential services (police stations, clinics, ministries, Customs, utilities),
 // from the Government's published public service directory. They live in the public_services table (edited in the
-// admin "Phone numbers" tab); the same 155 numbers are bundled with the code and used until that table is set up,
+// admin "Phone numbers" tab); the same numbers are bundled with the code and used until that table is set up,
 // or if it cannot be reached. Never residential numbers, and no reverse lookup (number -> name).
 const DATA = require('./public-services-data/public-services.json');
 

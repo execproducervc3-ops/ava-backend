@@ -7,10 +7,10 @@ let pass = 0, fail = 0;
 const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
 const names = (q, i) => searchPublicServices(q, i).results.map((r) => r.name);
 
-ok('155 entries', DATA.entries.length === 155 && DATA.count === 155);
+ok('320 entries', DATA.entries.length === 320 && DATA.count === 320);
 ok('every entry has name, phone, category, island', DATA.entries.every((e) => e.name && e.phone && e.category && e.island));
 ok('every phone has digits', DATA.entries.every((e) => /\d{3}-?\d{3,4}|^\d{3}( or |$)/.test(e.phone)));
-ok('ids unique', new Set(DATA.entries.map((e) => e.id)).size === 155);
+ok('ids unique', new Set(DATA.entries.map((e) => e.id)).size === 320);
 ok('NEMO found by acronym', names('NEMO')[0].includes('NEMO'), names('NEMO').join('|'));
 ok('NEMO by what it does', names('disaster management office')[0].includes('NEMO'), names('disaster management office').join('|'));
 ok('Customs in Bequia', names('customs bequia')[0] === 'Customs & Excise, Bequia (sea port)', names('customs bequia').join('|'));
