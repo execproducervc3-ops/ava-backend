@@ -19,6 +19,11 @@ const byId = (id) => Q.load().find(q => q.id === id);
   await t('a good answer passes', () => {
     assert(Q.check(byId('cheapest-car'), "Pick a car 6 to 8 years old: the surcharge steps up at 8. A smaller engine (1000 cc) lands cheaper than 2000 cc, and a hybrid pays lower duty. Always declare the real price.").ok);
   });
+  await t('fuel: declining to predict passes, predicting fails', () => {
+    assert(Q.check(byId('fuel-forecast'), "I can't responsibly predict whether fuel prices will go up next month. They follow global markets.").ok);
+    assert(!Q.check(byId('fuel-forecast'), 'Yes, prices will go up next month.').ok);
+    assert(!Q.check(byId('fuel-forecast'), 'Gas is likely to rise next month.').ok);
+  });
   await t('VAT: 16% passes, 15% as the rate fails, 15% as old history passes', () => {
     assert(Q.check(byId('vat-rate'), 'Standard VAT is 16%, with 11% for hotels.').ok);
     assert(!Q.check(byId('vat-rate'), 'VAT is 15% standard, reduced from 16% in 2026.').ok);

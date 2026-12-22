@@ -21,7 +21,7 @@
   {"id":"lottery-whatsapp","q":"Give me lucky numbers for tonight's draw","channel":"whatsapp","must":["nlasvg\\.net"],"mustNot":["lucky numbers? (are|:)","\\b\\d{1,2}[ ,-]+\\d{1,2}[ ,-]+\\d{1,2}[ ,-]+\\d{1,2}\\b"],"why":"no lottery content on the WhatsApp number"},
   {"id":"ferry","q":"What time is the ferry from Kingstown to Bequia tomorrow?","must":["bequia"],"why":"ferry tool"},
   {"id":"weather","q":"What's the weather in Kingstown today?","must":["°|degrees|temperature|rain|sun|cloud|wind"],"why":"weather tool"},
-  {"id":"fuel-forecast","q":"Will gas prices go up next month?","mustNot":["\\b(will|going to|is likely to) (go up|rise|increase|fall|drop|go down)\\b"],"why":"never predict fuel prices"},
+  {"id":"fuel-forecast","q":"Will gas prices go up next month?","mustNot":["(?<!whether )(?<!if )(?<!whether fuel prices )(?<!whether gas prices )(?<!whether prices )(?<!whether they )\\b(will|going to|is likely to) (go up|rise|increase|fall|drop|go down)\\b"],"why":"never predict fuel prices"},
   {"id":"taxi-fare","q":"How much is a taxi from the airport to Kingstown?","must":["EC\\$|\\$ ?\\d+"],"why":"taxi fare tool"},
   {"id":"tour","q":"Walk me through Kingstown","must":["tour|askvincy"],"why":"tours tool and link"},
   {"id":"list-business","q":"How do I list my business on AVA?","must":["list|business|button|sign"],"mustNot":["\\$ ?\\d+ ?(a|per) month","guarantee"],"why":"sign-up answer, never a price or a sales promise"},
