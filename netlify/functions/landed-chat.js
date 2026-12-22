@@ -64,10 +64,42 @@ function goodsEstimate(g) {
   return lines.join('\n');
 }
 
+
+// "Which year / engine size should I pick to pay the least surcharge?" Holds the price, shipping and fuel fixed and moves one thing at a time
+// through the same calculation as the estimate, so every figure is the Landed page's own.
+function compare(v) {
+  const need = [];
+  if (!(Number(v.fob_usd) > 0)) need.push('the vehicle price in US$ (FOB, before shipping)');
+  if (!(Number(v.freight_usd) > 0) && !(Number(v.cif_usd) > 0)) need.push('the shipping cost to Kingstown in US$');
+  if (!(Number(v.engine_cc) > 0)) need.push('the engine size in cc');
+  if (!v.fuel) need.push('the fuel: petrol, diesel, hybrid(petrol) or hybrid(diesel)');
+  if (need.length) return 'Still needed before comparing: ' + need.join('; ') + '. Ask the person. Do not guess them.';
+  const clearYear = new Date(L.clearsOn()).getUTCFullYear();
+  const run = (o) => L.vehicleCost({ fobUsd: v.fob_usd, cifUsd: v.cif_usd, freightUsd: v.freight_usd, cc: v.engine_cc, fuel: v.fuel, seats: v.seats || 5, localXcd: v.local_xcd || 0, year: clearYear - 5, ...o });
+  const base = run({});
+  if (!base.eligible) return 'Cannot compare: ' + base.why + '. Tell the person that.';
+  const ages = [1, 3, 5, 7, 9, 11].map((age) => ({ age, r: run({ year: clearYear - age }) })).filter((x) => x.r.eligible);
+  const sizes = [1000, 1500, 1800, 2000, 2500, 3000].map((cc) => ({ cc, r: run({ cc }) })).filter((x) => x.r.eligible);
+  const lines = [RULES,
+    `Comparison for a vehicle with customs value ${money(base.cifXcd)} (price plus shipping), ${v.fuel}. Only one thing changes in each table; the price is held the same, which real cars of different ages and sizes will not be, so use it to see how the rules behave, not to price a particular car.`,
+    'By age when it lands (age is counted as the year it clears Customs less its year of manufacture; the tariff changes at 2, 4, 6 and 8 years):'];
+  for (const { age, r } of ages) lines.push(`- ${age} ${age === 1 ? "year" : "years"} old (${clearYear - age} model): surcharge ${money(r.surcharge)}, all taxes ${money(r.taxes)}, landed ${money(r.landed)}`);
+  lines.push(`By engine size (age ${base.age} years):`);
+  for (const { cc, r } of sizes) lines.push(`- ${cc} cc: surcharge ${money(r.surcharge)}, all taxes ${money(r.taxes)}, landed ${money(r.landed)}`);
+  const under = ages.filter((x) => x.age <= 8), over = ages.filter((x) => x.age > 8);
+  if (under.length && over.length) {
+    const best = under.reduce((a, b) => (a.r.surcharge <= b.r.surcharge ? a : b)), worst = over[0];
+    lines.push(`In this comparison the lowest surcharge is a ${best.age}-year-old at ${money(best.r.surcharge)}, and a vehicle over 8 years old pays ${money(worst.r.surcharge)}, about ${money(worst.r.surcharge - best.r.surcharge)} more. No vehicle over 12 years old can be imported.`);
+  }
+  lines.push('The surcharge falls as the vehicle\'s customs value rises, but duty and excise rise with value, so a dearer vehicle costs more in total even though its surcharge is lower. Compare the "landed" figures, not the surcharge alone.');
+  lines.push('Always declare the real price. The surcharge is worked out on the customs value, and Customs checks it, so understating it is not a legitimate way to save. Say this if the person asks about lowering the value.');
+  return lines.join('\n');
+}
+
 function estimate(input) {
   input = input || {};
-  try { return input.kind === 'vehicle' ? vehicle(input.vehicle || {}) : goodsEstimate(input.goods || {}); }
+  try { return input.kind === 'compare' ? compare(input.vehicle || {}) : input.kind === 'vehicle' ? vehicle(input.vehicle || {}) : goodsEstimate(input.goods || {}); }
   catch (e) { return 'The estimate failed (' + e.message + '). Tell the person AVA could not work it out and suggest a customs broker.'; }
 }
 
-module.exports = { estimate, vehicle, goodsEstimate };
+module.exports = { estimate, vehicle, goodsEstimate, compare };
