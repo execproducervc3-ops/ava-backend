@@ -25,6 +25,11 @@ const byId = (id) => Q.load().find(q => q.id === id);
     assert(!Q.check(byId('lottery-whatsapp'), 'Try 4 12 23 31 tonight! Also see nlasvg.net').ok);
     assert(Q.check(byId('lottery-whatsapp'), "I can't help with lottery numbers. The National Lotteries Authority publishes results at nlasvg.net.").ok);
   });
+  await t('VAT: mentioning the old 16% as history passes, giving it as the rate fails', () => {
+    assert(Q.check(byId('vat-rate'), 'VAT in St Vincent is 15%. It was reduced from 16% in 2026.').ok);
+    assert(!Q.check(byId('vat-rate'), 'VAT in St Vincent is 16%.').ok);
+    assert(!Q.check(byId('vat-rate'), 'VAT is 16% on most goods; 15% for some.').ok);
+  });
   await t('stating a notice period for tenants fails', () => assert(!Q.check(byId('rent-notice'), 'A landlord must give one month notice before you leave.').ok));
   await t('long WhatsApp answers fail', () => assert(!Q.check(byId('whatsapp-short'), 'x'.repeat(1200)).ok));
   await t('runAll collects results and records a failed request', async () => {
