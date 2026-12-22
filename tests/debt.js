@@ -1,0 +1,18 @@
+const assert = require('assert');
+const D = require('../netlify/functions/debt-core');
+let pass = 0, fail = 0; const t = (n, f) => { try { f(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
+const base = { monthly_income: 3000, existing_monthly_debt: 400, loan_amount: 30000, annual_rate_percent: 9, term_years: 5 };
+t('30,000 at 9% over 5 years pays 622.75 a month', () => assert.strictEqual(D.check(base).main.monthly_payment, 622.75));
+t('interest is the payment times months less the amount', () => assert.strictEqual(D.check(base).main.total_interest, 7365));
+t('ratio before 13.3% and after 34.1%', () => { const r = D.check(base); assert.strictEqual(r.ratio_before_percent, 13.3); assert.strictEqual(r.main.ratio_after_percent, 34.1); });
+t('left each month = income - debts - payment', () => assert.strictEqual(D.check(base).main.left_each_month, 1977.25));
+t('0% loan is the amount over the months', () => assert.strictEqual(D.check({ ...base, annual_rate_percent: 0 }).main.monthly_payment, 500));
+t('100,000 at 7.5% over 20 years', () => assert.strictEqual(D.check({ ...base, monthly_income: 9000, loan_amount: 100000, annual_rate_percent: 7.5, term_years: 20 }).main.monthly_payment, 805.59));
+t('deposit reduces the amount borrowed', () => { const r = D.check({ ...base, deposit: 10000 }); assert.strictEqual(r.amount_borrowed, 20000); assert.strictEqual(r.main.monthly_payment, 415.17); });
+t('missing figures are asked for, not guessed', () => { const r = D.check({ monthly_income: 3000 }); assert.strictEqual(r.result, 'needs_more'); assert.ok(r.missing.includes('loan_amount') && r.missing.includes('term_years')); });
+t('no existing debt counts as zero', () => assert.strictEqual(D.check({ ...base, existing_monthly_debt: undefined }).ratio_before_percent, 0));
+t('silly rates are refused', () => assert.strictEqual(D.check({ ...base, annual_rate_percent: 90 }).result, 'invalid'));
+t('how much can I borrow at a 40% ratio', () => { const r = D.check({ monthly_income: 3000, existing_monthly_debt: 400, annual_rate_percent: 9, term_years: 5, target_ratio_percent: 40 }); assert.strictEqual(r.target.room_for_new_payment, 800); assert.ok(Math.abs(r.target.max_loan - 38541) < 5, r.target.max_loan); });
+t('the answer never gives a verdict or a limit', () => { const s = D.describeForModel(D.check(base)); assert.ok(/NO verdict/.test(s) && /each lender sets its own limit/.test(s)); assert.ok(!/\bshould (take|borrow)\b/i.test(s.split('How to answer')[0])); });
+t('income as a typed string with a dollar sign works', () => assert.strictEqual(D.check({ ...base, monthly_income: '$3,000' }).ratio_before_percent, 13.3));
+console.log(`debt: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
