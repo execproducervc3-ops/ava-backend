@@ -31,7 +31,7 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   ok(asked[0].channel === 'whatsapp', 'tells AVA it is a WhatsApp chat (short answers)');
   await W.handler(ev({ ...p, Body: 'and in Bequia?' })); ok(asked[1].messages.length === 3 && asked[1].messages[2].content === 'and in Bequia?', 'remembers the conversation');
   r = await W.handler(ev({ ...p, Body: '', NumMedia: '1', MediaContentType0: 'audio/ogg' })); ok(/typed messages/.test(msgOf(r)) && asked.length === 2, 'voice note gets a typed-only reply');
-  const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 60; mem[k] = JSON.stringify(c);
+  const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 100; mem[k] = JSON.stringify(c);
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(/limit for today/.test(msgOf(r)) && asked.length === 2, 'daily cap message');
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(msgOf(r) === null, 'then silence for the rest of the day');
   const long = W._test.forWhatsApp('word '.repeat(600)); ok(long.length <= 1500 && /askvincy\.com$/.test(long), 'long answers trimmed');
