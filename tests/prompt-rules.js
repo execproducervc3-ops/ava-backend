@@ -61,5 +61,6 @@ t('the prompt gives VAT as 16% and never claims a cut to 15%', () => {
 });
 t('VAT questions use the check_vat tool', () => assert.ok(/check_vat/.test(prompt) && defined.includes('check_vat')));
 t('loan questions use check_loan and never give a verdict or a limit', () => { assert.ok(/check_loan/.test(prompt) && defined.includes('check_loan')); assert.ok(/Never give a verdict on whether to borrow/.test(prompt)); assert.ok(/never state any lender's or SVG's limit/.test(prompt)); });
+t('a taxi request keeps the first answer as the pick-up and asks only for the missing place', () => { assert.ok(/When someone says they need a taxi/.test(prompt)); assert.ok(/ask only for the other one/.test(prompt)); assert.ok(/You cannot book or send a taxi/.test(prompt)); });
 console.log(fail ? `prompt-rules: ${fail} failed, ${pass} passed` : `prompt-rules: all ${pass} pass`);
 process.exit(fail ? 1 : 0);
