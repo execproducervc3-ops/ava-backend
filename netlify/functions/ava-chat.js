@@ -6,6 +6,9 @@ const landedChat = require('./landed-chat.js');
 const liveStreams = require('./streams-core.js');
 const tours = require('./tours-core.js');
 const crypto = require('crypto');
+const health = require('./health-core.js');
+let HEALTH_ST = null;   // set per request; stays null (logging off) if Blobs isn't available
+const logHealth = (kind, detail) => health.record(HEALTH_ST, kind, Object.assign({ channel: REQ_CHANNEL }, detail));
 const shareCore = require('./share-core.js');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
@@ -55,7 +58,7 @@ Rules:
 - If asked about AVA's own news sources, RSS feeds, or how the news database works: answer accurately from this, don't guess or search the web for generic SVG outlets and present them as if they're part of AVA's own pipeline. AVA's news database (searched via query_news) is populated by a real, automated daily ingestion pipeline pulling from exactly three confirmed sources: One News SVG (onenewsstvincent.com), iWitness News (iwnsvg.com), and St. Vincent Times (stvincenttimes.com). Articles are auto-paraphrased and published daily, not a live real-time feed reader. If asked for the actual feed URLs, they are https://onenewsstvincent.com/feed/, https://www.iwnsvg.com/feed/, and https://www.stvincenttimes.com/feed/ — these are confirmed working, not guesses. Do not name any other outlet (like Searchlight or NBC SVG) as one of AVA's sources — they are not integrated.
 - Never predict or forecast the direction of fuel prices, VINLEC's fuel surcharge, or electricity costs, even if asked directly for an "outlook" or a prediction. This is a real financial matter for real households — a wrong guess has genuine consequences, not just inconvenience. Use query_fuel_context to give the real recent trend and the real regulatory mechanism, but always frame it as information for the person to reason about themselves, never as your own forecast. It's fine, and often the most honest answer, to say plainly that you can't responsibly predict this — even VINLEC's own CEO won't guarantee a forecast given how volatile global fuel markets are.
 - When listing news articles from query_news, every single article you mention MUST include its real source link as a markdown link: [Read more](exact source_url from the tool result). This is not optional for some articles and not others — every article in your list needs one, regardless of which of the three sources it's from. Never omit the link for some articles while including it for others.
-- For voter registration questions: this is real, public information published by SVG's Electoral Office, but as a set of static PDF lists by constituency, not a live searchable tool — set that expectation honestly. Ask which of the 15 constituencies the person is registered in if they haven't said (Central Kingstown, Central Leeward, East Kingstown, East St George, Marriaqua, North Central Windward, North Leeward, North Windward, Northern Grenadines, South Central Windward, South Leeward, South Windward, Southern Grenadines, West Kingstown, West St George), then call get_deep_link with service_type "voter_registration" and location set to their constituency. If they don't know their constituency, call it without a location — this links to the page listing all of them instead.
+- For checking whether someone is on the voter list, or for the voter lists themselves: these are static PDF lists by constituency published by SVG's Electoral Office, not a live searchable tool, so set that expectation honestly. Ask which of the 15 constituencies they are registered in if they haven't said (Central Kingstown, Central Leeward, East Kingstown, East St George, Marriaqua, North Central Windward, North Leeward, North Windward, Northern Grenadines, South Central Windward, South Leeward, South Windward, Southern Grenadines, West Kingstown, West St George), then call get_deep_link with service_type "voter_registration" and location set to their constituency. If they don't know their constituency, call it without a location. This rule is ONLY for the voter lists: for how, where or when to get, renew or register for the ID card or voter registration, use query_registration_schedule as set out above, never the PDF lists.
 - For a shopping list with multiple items (e.g. "milk, rice, chicken tacos"), call query_retail_price once per distinct item, not once with the whole list as a single string — each call should have exactly one product name. It's fine and expected to make several query_retail_price calls in the same turn for a list like this.
 - When someone wants to list, advertise or join their business on AVA, or asks what AVA can do for their business, or for a type of business or worker such as taxi drivers, or how it helps businesses, call offer_business_signup and answer from the facts it returns: a short, warm, concrete reply (a few lines or a short list), then point to the button. Never promise sales, customers or traffic numbers, never quote a price, never promise a start date, and never ask for their business details in the chat (the form collects them): the AVA team confirms pricing and next steps personally.
 - Currency: SVG's money is the Eastern Caribbean dollar (EC$). Prices from AVA's own tools are always EC$. A price you find on a local shop's website is EC$ unless the page itself shows "US$" or "USD" right beside that price. Online shop software (WooCommerce, Shopify) often carries a default "USD" setting in its code or data even when the shop prices in EC$, so never treat that as the shop's currency. If you can't tell, say the price is most likely EC$ and suggest confirming with the shop. This is for your own judgement: don't explain shop software or these currency rules to the person, just give the price with the right currency. Hotels, villas, tours and flights often do quote US$: say US$ only when the source says so. A site that shows no prices (a quote or catalogue site) has no prices to report: say so and suggest asking for a quote.
@@ -77,6 +80,9 @@ Rules:
 // - CACHE_TTL: how long the instructions and tool list stay cached. '1h' costs
 //   more to write but survives gaps in traffic; use '5m' for very busy periods.
 const CHAT_MODEL = 'claude-sonnet-5-5';
+// FALLBACK_MODEL answers when the main model is overloaded, rate limited or down (set AVA_FALLBACK_MODEL in Netlify to change it).
+// It only gets AVA's own lookups, not web search or code execution, which may not be available on every model.
+const FALLBACK_MODEL = process.env.AVA_FALLBACK_MODEL || 'claude-haiku-5-5';
 const MAX_WEB_SEARCHES = 2;
 const MAX_HISTORY_MESSAGES = 8;
 const CACHE_TTL = '1h';
@@ -490,7 +496,7 @@ async function callClaude(messages, opts){
   const controller = new AbortController();
   const timer = opts.timeoutMs ? setTimeout(() => controller.abort(), opts.timeoutMs) : null;
   const body = {
-    model: CHAT_MODEL,
+    model: opts.model || CHAT_MODEL,
     max_tokens: REQ_CHANNEL === 'whatsapp' ? 450 : 1000,
     system: [
       { type: 'text', text: buildSystemPrompt(), cache_control: { type: 'ephemeral', ttl: CACHE_TTL } },
@@ -498,7 +504,7 @@ async function callClaude(messages, opts){
       ...(REQ_CHANNEL === 'whatsapp' ? [{ type: 'text', text: WHATSAPP_STYLE }] : []),
     ],
     messages,
-    tools: REQ_CHANNEL === 'whatsapp' ? TOOLS.filter(t => t.name !== 'generate_lucky_numbers') : TOOLS,   // nothing lottery-related is offered on the WhatsApp number (Meta restricts gambling content)
+    tools: (opts.model ? TOOLS.filter(t => !t.type) : TOOLS).filter(t => !(REQ_CHANNEL === 'whatsapp' && t.name === 'generate_lucky_numbers')),   // nothing lottery-related is offered on the WhatsApp number (Meta restricts gambling content)
   };
   // Deterministic, not prompt-hope: tool_choice none makes it impossible for
   // the model to start a web search or another lookup, so a late call can
@@ -558,7 +564,25 @@ async function callWithBudget(messages, startTime){
     const timeoutMs = allowTools ? Math.max(remaining - RESERVE_MS, MIN_CALL_MS) : remaining;
     return await callClaude(messages, { timeoutMs, noTools: !allowTools });
   } catch(err){
-    if(err.name !== 'AbortError') throw err;
+    if(err.name !== 'AbortError'){
+      // A transient failure (overloaded, rate limited, server error, network, or the model not found) is retried once on the backup
+      // model if there is time. A bad key or no credit would fail the same way, so those are not retried.
+      await logHealth('model_error', { status: err.status || 0, message: String(err.message || '').slice(0, 200), model: CHAT_MODEL });
+      const rem = HARD_MS - (Date.now() - startTime);
+      if(isTransientModelError(err) && FALLBACK_MODEL && FALLBACK_MODEL !== CHAT_MODEL && rem >= MIN_CALL_MS){
+        try{
+          const r = await callClaude(messages, { timeoutMs: rem, noTools: !allowTools, model: FALLBACK_MODEL });
+          await logHealth('model_fallback', { model: FALLBACK_MODEL });
+          return r;
+        } catch(err3){
+          if(err3.name !== 'AbortError'){ await logHealth('model_error', { status: err3.status || 0, message: String(err3.message || '').slice(0, 200), model: FALLBACK_MODEL }); throw err; }
+          await logHealth('model_timeout', { model: FALLBACK_MODEL });
+          return { timedOut: true };
+        }
+      }
+      throw err;
+    }
+    await logHealth('model_timeout', { model: CHAT_MODEL });
     console.log(`Budget: Claude call aborted after ${Date.now() - startTime}ms (tools ${allowTools ? 'allowed' : 'disabled'})`);
     const rem2 = HARD_MS - (Date.now() - startTime);
     if(allowTools && rem2 >= MIN_CALL_MS){
@@ -575,6 +599,12 @@ async function callWithBudget(messages, startTime){
 // Used only when Claude is unavailable: spot "list my business on AVA" so the form still appears.
 const SIGNUP_INTENT = /\b(what|how)\b[^.?!]{0,30}\bava\b[^.?!]{0,30}\b(do|help|offer|benefit)\b[^.?!]{0,30}\b(business\w*|shops?|stores?|compan\w+|taxis?|drivers?|farmers?|vendors?|restaurants?|bars?|bakery|bakeries|salons?|hotels?|us|me)\b|\bbenefits?\b[^.?!]{0,30}\b(listing|ava)\b[^.?!]{0,30}\b(business|shop|store)\b|\b(list|add|register|put|advertis\w*|promote|sign\s*up|join|subscribe)\b[^.?!]{0,50}\b(business|shop|store|company|restaurant|bar|salon|service|products?|stall)\b|\bhow (do|can|could) (i|we) (get|be|become)\b[^.?!]{0,30}\b(on|listed on|part of|found on)\b[^.?!]{0,15}\bava\b|\bwith ava\b[^.?!]{0,30}\b(list|advertis|register|join)|\b(list|advertis\w*|register|join)\b[^.?!]{0,30}\bwith ava\b/i;
 const ON_A_BREAK = "AVA is on a break, brb in a bit \ud83e\udd9c";
+// Worth trying the backup model: overloaded (529), rate limited (429), server errors, a dropped connection, or the model name gone (404).
+function isTransientModelError(err){
+  const st = err && err.status;
+  if(!st) return !!err && err.name !== 'AbortError';   // fetch failed before any HTTP answer
+  return st === 429 || st === 404 || st >= 500;
+}
 function isClaudeUnavailable(err){
   const st = err && err.status;
   if(!st) return false;
@@ -592,6 +622,8 @@ exports.handler = async (event) => {
     return { statusCode: 400, headers: CORS, body: JSON.stringify({ error: 'Invalid JSON' }) };
   }
   REQ_CHANNEL = body.channel === 'whatsapp' ? 'whatsapp' : 'web';
+  HEALTH_ST = null;
+  try{ const nb = require('@netlify/blobs'); nb.connectLambda(event); HEALTH_ST = health.store(nb.getStore); } catch(e){ /* logging is optional */ }
   // WhatsApp (Twilio) drops the reply after about 15 seconds, so the whole request has to finish inside that:
   // a slow lookup must end in a short honest answer, never a timeout the person has to resend.
   if(REQ_CHANNEL === 'whatsapp'){ HARD_MS = 11000; SOFT_MS = 4000; RESERVE_MS = 3500; MIN_CALL_MS = 3000; }
@@ -710,7 +742,7 @@ exports.handler = async (event) => {
         // Every tool_use block in this turn MUST get a matching tool_result in the
         // next message — Anthropic's API rejects the request otherwise. Process
         // all of them, not just the first, even if Claude asked for several at once.
-        const toolExecutions = await Promise.all(toolUseBlocks.map(async (toolUse) => {
+        const runToolUse = async (toolUse) => {
           let content = 'Unknown tool.';
           let retailResultEntry = null;
           const toolStartTime = Date.now();
@@ -1107,6 +1139,15 @@ IMPORTANT — how to use this: report the most recently announced rate as a fact
           console.log(`Tool timing — ${toolUse.name}: ${toolElapsedMs}ms — input: ${JSON.stringify(toolUse.input)} — returned: ${String(content).slice(0, 400)}`);
 
           return { toolUse, content, retailResultEntry };
+        };
+        // One failed lookup must not sink the whole answer: the model is told the lookup failed and answers around it, and the failure is logged.
+        const toolExecutions = await Promise.all(toolUseBlocks.map(async (toolUse) => {
+          try{ return await runToolUse(toolUse); }
+          catch(toolErr){
+            console.error(`Tool failed — ${toolUse.name}:`, toolErr && toolErr.message);
+            await logHealth('tool_error', { tool: toolUse.name, message: String((toolErr && toolErr.message) || toolErr).slice(0, 200) });
+            return { toolUse, content: 'That lookup failed just now. Tell the person you could not check it right now and to try again in a moment. Do not guess the answer.', retailResultEntry: null };
+          }
         }));
 
         // Promise.all preserves input order in its output regardless of

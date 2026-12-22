@@ -41,11 +41,16 @@ function lookup(query, data) {
   return { query: q, hits: scored.slice(0, 4).map(s => s.e) };
 }
 
+function asOf() {
+  try { const u = (load() || {}).updated; if (!u) return ''; const d = new Date(u + 'T12:00:00Z'); return isNaN(d) ? '' : d.getUTCDate() + ' ' + ['January','February','March','April','May','June','July','August','September','October','November','December'][d.getUTCMonth()] + ' ' + d.getUTCFullYear(); } catch (e) { return ''; }
+}
+
 function describeForModel(r) {
   const rules =
     'Rules: this is general legal INFORMATION only, never legal advice. Say so in one short line. Give only what is listed here and never add what a law says, a penalty, a time limit, a fee or an outcome from your own knowledge. ' +
     'Never tell someone whether they will win, are guilty, or what to do in their own case: for that, suggest a lawyer of their choice, or the court registry for procedure. The Attorney General\'s Chambers does not advise the public. ' +
-    'Give the chapter number and the source link exactly as written. Say plainly that AVA does not hold the full text of the law.';
+    'Give the chapter number and the source link exactly as written. Say plainly that AVA does not hold the full text of the law.' +
+    (asOf() ? ' This information was last updated on ' + asOf() + '; laws change, so say it is as of that date when it matters.' : '');
   if (!r.hits.length) {
     return 'AVA holds no legal entry for this. Say so honestly and do not answer the law from your own knowledge. Suggest a lawyer, or the House of Assembly for what Acts were passed, or the Government Gazette for notices. ' + rules;
   }

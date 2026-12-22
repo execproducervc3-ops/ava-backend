@@ -7,7 +7,8 @@ const FW = require('./landed-forwarders');
 let G = null; const goods = () => G || (G = require('./landed-goods'));
 
 const money = (x) => 'EC$' + Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const RULES = 'This is an ESTIMATE from the figures given, using SVG customs rates as loaded in AVA. It is not a customs ruling or a broker\'s entry. '
+const TARIFF_AS_OF = (() => { try { const m = require('./freshness-core.js').MANUAL.find(x => x.id === 'tariff'); const d = new Date(m.asOf + 'T12:00:00Z'); return d.getUTCDate() + ' ' + ['January','February','March','April','May','June','July','August','September','October','November','December'][d.getUTCMonth()] + ' ' + d.getUTCFullYear(); } catch (e) { return ''; } })();
+const RULES = 'This is an ESTIMATE from the figures given, using SVG customs rates as loaded in AVA' + (TARIFF_AS_OF ? ' (read from Customs on ' + TARIFF_AS_OF + '; rates can change, for example after a Budget)' : '') + '. It is not a customs ruling or a broker\'s entry. '
   + 'Give the numbers exactly as listed below, say it is an estimate, and say the final figure is set by Customs. Do not add duties, rates or fees from your own knowledge.';
 
 function vehicle(v) {
