@@ -507,6 +507,14 @@
   </div>
 
   <div class="panel">
+    <h2>Health</h2>
+    <div class="empty-note" style="margin-bottom:10px;">How AVA has been doing: failures of the AI model or of her lookups in the last 24 hours, the daily check of 40 real questions, and which knowledge is out of date. Alerts go to Telegram when failures repeat.</div>
+    <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;"><button class="btn-secondary" id="healthRefresh">Refresh</button><button class="btn-secondary" id="healthRunQa">Run the question check now</button></div>
+    <div class="empty-note" id="healthMsg" style="display:none;"></div>
+    <div id="healthBody"></div>
+  </div>
+
+  <div class="panel">
     <h2>Direction landmarks</h2>
     <div class="empty-note" style="margin-bottom:10px;">The places people give directions by: banks, churches, gas stations, junctions. AVA uses these first when she tells someone how to get somewhere, and falls back on Google only where you have none. Type the name and AVA finds it on the map.</div>
     <label>Name</label>
@@ -783,6 +791,7 @@ async function tryLogin(password, showErrors){
   loadLandmarks();
   loadJobs();
   loadUsage();
+  loadHealth();
   loadSubscribers();
   loadInterest();
   loadPhotoTracker();
@@ -3129,6 +3138,47 @@ async function loadUsage(){
   }
 }
 document.getElementById('usageRefresh').addEventListener('click', loadUsage);
+
+// -------------------------------------------------------------- Health ---
+const HEALTH_API = '/.netlify/functions/admin-health';
+function healthWhen(t){ return new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/St_Vincent' }); }
+async function loadHealth(){
+  const body = document.getElementById('healthBody'), msg = document.getElementById('healthMsg');
+  msg.style.display = 'none';
+  try{
+    const res = await fetch(HEALTH_API, { headers: { 'X-Admin-Secret': secret } });
+    const d = await res.json();
+    if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+    const tile = (n, l) => `<div class="stat"><div class="n">${escapeHtml(String(n))}</div><div class="l">${escapeHtml(l)}</div></div>`;
+    const colour = { ok: 'var(--accent)', watch: '#b7791f', bad: 'var(--danger)' }[d.status] || 'var(--soft)';
+    const word = { ok: 'All good', watch: 'Some failures today', bad: 'Failing now' }[d.status] || d.status;
+    let h = `<div style="font-weight:600; margin-bottom:10px; color:${colour};">${escapeHtml(word)}</div>`;
+    h += '<div class="stat-grid">' + tile(d.counts.model_error, 'model failures (24h)') + tile(d.counts.model_fallback, 'answered by backup model') + tile(d.counts.model_timeout, 'ran out of time') + tile(d.counts.tool_error, 'lookups failed') + '</div>';
+    h += `<div class="empty-note" style="margin-top:8px;">Main model ${escapeHtml(d.models.main)}, backup ${escapeHtml(d.models.backup)}. Telegram alerts are ${d.alerts_on ? 'on' : 'OFF (WATCH_BOT_TOKEN is not set)'}.</div>`;
+    const tl = Object.entries(d.tools || {});
+    if(tl.length) h += '<div class="empty-note">Lookups that failed: ' + tl.map(([k, n]) => escapeHtml(k) + ' ×' + n).join(', ') + '</div>';
+    h += '<h3 style="font-size:14px; margin:14px 0 6px;">Daily question check</h3>';
+    if(!d.qa) h += '<div class="empty-note">Not run yet. It runs every morning at 5 am; press "Run the question check now" to try it.</div>';
+    else if(!d.qa.failed.length) h += `<div class="empty-note">${escapeHtml(healthWhen(d.qa.at))}: all ${d.qa.asked} questions answered correctly.</div>`;
+    else h += `<div class="empty-note" style="color:var(--danger);">${escapeHtml(healthWhen(d.qa.at))}: ${d.qa.failed.length} of ${d.qa.asked} wrong.</div>` + d.qa.failed.map(f => `<div style="border-top:1px solid var(--line); padding:8px 0;"><b>${escapeHtml(f.id)}</b>: ${escapeHtml(f.q)}<div style="color:var(--danger); font-size:13px;">${escapeHtml((f.problems || []).join('; '))}</div><div style="color:var(--soft); font-size:12px;">AVA said: ${escapeHtml(f.said || '')}</div></div>`).join('');
+    h += '<h3 style="font-size:14px; margin:14px 0 6px;">Knowledge freshness</h3>';
+    h += `<table class="usagetable"><tbody>${d.freshness.map(a => `<tr><td>${a.stale ? '⚠️ ' : a.info ? 'ℹ️ ' : '✅ '}${escapeHtml(a.label)}</td><td>${escapeHtml(a.reason)}${a.stale || a.info ? '<div style="color:var(--soft); font-size:12px;">' + escapeHtml(a.how || '') + '</div>' : ''}</td></tr>`).join('')}</tbody></table>`;
+    h += '<h3 style="font-size:14px; margin:14px 0 6px;">Recent events (7 days)</h3>';
+    h += d.recent.length ? `<table class="usagetable"><tbody>${d.recent.map(e => `<tr><td>${escapeHtml(healthWhen(e.at))}</td><td>${escapeHtml(e.kind.replace(/_/g, ' '))}${e.tool ? ' · ' + escapeHtml(e.tool) : ''}${e.id ? ' · ' + escapeHtml(e.id) : ''}${e.status ? ' · ' + escapeHtml(String(e.status)) : ''}</td><td style="color:var(--soft);">${escapeHtml(e.message || e.problem || e.area || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="empty-note">Nothing has gone wrong in the last 7 days.</div>';
+    body.innerHTML = h;
+  } catch(err){
+    msg.style.display = 'block'; msg.style.color = 'var(--danger)'; msg.textContent = err.message;
+  }
+}
+document.getElementById('healthRefresh').addEventListener('click', loadHealth);
+document.getElementById('healthRunQa').addEventListener('click', async () => {
+  const msg = document.getElementById('healthMsg'); msg.style.display = 'block'; msg.style.color = 'var(--soft)'; msg.textContent = 'Starting…';
+  try{
+    const res = await fetch(HEALTH_API, { method: 'POST', headers: { 'X-Admin-Secret': secret, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'run_qa' }) });
+    const d = await res.json(); if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+    msg.textContent = d.note;
+  } catch(err){ msg.style.color = 'var(--danger)'; msg.textContent = err.message; }
+});
 
 // ------------------------------------------- OpenStreetMap import ---
 const OSM_ISLANDS = ['Saint Vincent','Bequia','Mustique','Canouan','Mayreau','Union Island','Palm Island','Petit Saint Vincent'];

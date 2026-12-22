@@ -70,6 +70,14 @@
 [functions."asycuda-watch"]
   schedule = "*/5 * * * *"
 
+# AVA's own health: model failures, failed lookups, failed question checks, stale knowledge -> Telegram alert
+[functions."health-watch"]
+  schedule = "*/15 * * * *"
+
+# Daily check that AVA still answers real questions correctly (40 questions, a few cents); failures reach Telegram via health-watch.
+[functions."qa-schedule"]
+  schedule = "0 9 * * *"     # 05:00 St Vincent time
+
 [functions."admin-tours"]
   timeout = 26
 
