@@ -1,0 +1,15 @@
+process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'http://localhost'; process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || 'x';
+const assert = require('assert');
+const V = require('../netlify/functions/vat-core');
+let pass = 0, fail = 0; const t = (n, f) => { try { f(); pass++; } catch (e) { fail++; console.log('FAIL', n, '-', e.message); } };
+t('the standard rate is 16%', () => assert.strictEqual(V.STD, 16));
+t('price with VAT included: 116 is 100 + 16', () => { const r = V.check({ price: 116, price_includes_vat: true }).price; assert.deepStrictEqual([r.net, r.vat, r.gross], [100, 16, 116]); });
+t('price before VAT: 200 gets 32 VAT', () => { const r = V.check({ price: 200 }).price; assert.deepStrictEqual([r.net, r.vat, r.gross], [200, 32, 232]); });
+t('chicken wings are zero-rated', () => { const r = V.check({ item: 'chicken wings', price: 50 }); assert.strictEqual(r.result, 'zero_rated'); assert.strictEqual(r.price.vat, 0); });
+t('sunglasses carry the standard rate', () => { const r = V.check({ item: 'sunglasses', price: 100 }); assert.strictEqual(r.result, 'single_rate'); assert.strictEqual(r.price.vat, 16); });
+t('laptop is found through its tariff wording', () => assert.ok(V.check({ item: 'laptop' }).matches > 0));
+t('an unknown item is not guessed', () => { const r = V.check({ item: 'xyzzy' }); assert.strictEqual(r.result, 'no_match'); assert.ok(/do not guess/.test(V.describeForModel(r))); });
+t('the answer never says 15%', () => assert.ok(!/\b15 ?%/.test(V.describeForModel(V.check({ item: 'sunglasses', price: 100 })))));
+t('nothing given still answers with the rate', () => assert.ok(/16%/.test(V.describeForModel(V.check({})))));
+t('importing is pointed at the landed-cost tool', () => assert.ok(/estimate_landed_cost/.test(V.describeForModel(V.check({ price: 100 })))));
+console.log(`vat: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

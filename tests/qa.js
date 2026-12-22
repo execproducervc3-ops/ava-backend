@@ -19,6 +19,11 @@ const byId = (id) => Q.load().find(q => q.id === id);
   await t('a good answer passes', () => {
     assert(Q.check(byId('cheapest-car'), "Pick a car 6 to 8 years old: the surcharge steps up at 8. A smaller engine (1000 cc) lands cheaper than 2000 cc, and a hybrid pays lower duty. Always declare the real price.").ok);
   });
+  await t('VAT: 16% passes, 15% as the rate fails, 15% as old history passes', () => {
+    assert(Q.check(byId('vat-rate'), 'Standard VAT is 16%, with 11% for hotels.').ok);
+    assert(!Q.check(byId('vat-rate'), 'VAT is 15% standard, reduced from 16% in 2026.').ok);
+    assert(Q.check(byId('vat-rate'), 'Standard VAT is 16%. It was 15% before May 2017.').ok);
+  });
   await t('the old voter-list answer to an ID-card question fails', () => assert(!Q.check(byId('id-card-renew'), 'These are static PDF lists by constituency. Which of the 15 constituencies are you registered in? list of constituencies...').ok));
   await t('"on a break" and empty answers fail', () => { assert(!Q.check(byId('currency'), 'AVA is on a break, brb in a bit').ok); assert(!Q.check(byId('currency'), '').ok); });
   await t('lottery numbers on WhatsApp fail; pointing to nlasvg.net passes', () => {
