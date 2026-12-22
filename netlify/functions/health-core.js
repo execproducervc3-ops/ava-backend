@@ -70,4 +70,15 @@ function decide(events, state, now = Date.now()) {
   return alerts;
 }
 
-module.exports = { record, recent, prune, decide, store, key, COOLDOWN, STORE };
+// What the admin Health tab shows: counts of each kind in the last 24 hours, the newest events, and one overall status.
+function report(events, now = Date.now()) {
+  const day = events.filter(e => e.at >= now - 864e5);
+  const count = (k) => day.filter(e => e.kind === k).length;
+  const c = { model_error: count('model_error'), model_fallback: count('model_fallback'), model_timeout: count('model_timeout'), tool_error: count('tool_error') };
+  const tools = {}; for (const e of day.filter(x => x.kind === 'tool_error')) tools[e.tool || '?'] = (tools[e.tool || '?'] || 0) + 1;
+  const recentHour = events.filter(e => e.at >= now - 3600e3 && (e.kind === 'model_error' || e.kind === 'tool_error')).length;
+  const status = recentHour >= 3 ? 'bad' : (c.model_error || c.tool_error || c.model_timeout) ? 'watch' : 'ok';
+  return { status, counts: c, tools, recent: events.slice(-30).reverse() };
+}
+
+module.exports = { report, record, recent, prune, decide, store, key, COOLDOWN, STORE };

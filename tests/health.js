@@ -45,5 +45,13 @@ const ev = (kind, ago, x = {}) => ({ at: now - ago * 60e3, kind, ...x });
     const s = H.decide([ev('stale', 600, { area: 'Electoral schedule' })], {}, now); assert(/Electoral schedule/.test(s[0].text));
     assert.strictEqual(H.decide([ev('stale', 600, { area: 'Electoral schedule' })], { 'stale:Electoral schedule': now - 3600e3 }, now).length, 0);
   });
+  await t('the Health tab report: counts, failing tools and an overall status', () => {
+    const none = H.report([], now); assert.strictEqual(none.status, 'ok'); assert.strictEqual(none.counts.model_error, 0);
+    const some = H.report([ev('model_error', 300, { status: 529 }), ev('tool_error', 400, { tool: 'query_news' }), ev('model_fallback', 5)], now);
+    assert.strictEqual(some.status, 'watch'); assert.strictEqual(some.counts.model_fallback, 1); assert.strictEqual(some.tools.query_news, 1);
+    assert.strictEqual(H.report([1, 2, 3].map(i => ev('model_error', i)), now).status, 'bad');
+    assert.strictEqual(H.report([ev('model_error', 3000)], now).counts.model_error, 0, 'older than 24h is not counted');
+    assert.strictEqual(H.report(Array.from({ length: 50 }, (_, i) => ev('tool_error', i + 1)), now).recent.length, 30);
+  });
   console.log(fail ? `health: ${fail} failed, ${pass} passed` : `health: all ${pass} pass`); process.exit(fail ? 1 : 0);
 })();

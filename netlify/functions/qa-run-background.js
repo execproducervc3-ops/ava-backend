@@ -22,6 +22,7 @@ exports.handler = async (event) => {
     if (!r.ok) { console.log('qa FAIL', r.id, r.problems.join('; '), '| said:', r.text.replace(/\s+/g, ' ').slice(0, 200)); await H.record(st, 'qa_fail', { id: r.id, problem: r.problems.join('; ') }); }
   }
   const bad = results.filter(r => !r.ok);
+  try { if (st) await st.setJSON('qa_last', { at: Date.now(), asked: results.length, failed: bad.map(r => ({ id: r.id, q: r.q, problems: r.problems, said: r.text.replace(/\s+/g, ' ').slice(0, 300) })) }); } catch (e) {}
   console.log(`qa-run: ${results.length - bad.length}/${results.length} passed${bad.length ? '; failed: ' + bad.map(r => r.id).join(', ') : ''}`);
   return { statusCode: 200, body: JSON.stringify({ asked: results.length, failed: bad.map(r => r.id) }) };
 };
