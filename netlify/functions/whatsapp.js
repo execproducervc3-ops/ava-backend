@@ -190,9 +190,10 @@ exports.handler = async (event) => {
   if (photo) {
     if ((chat.photos || 0) >= LW.PHOTOS_PER_DAY) { chat.at = now; await save(chat); return answer("That's enough pictures for today. Type the item and price and I'll still estimate it. 🦜"); }
     chat.photos = (chat.photos || 0) + 1;
-    let ph; try { ph = await LW.fromPhoto({ url: params.MediaUrl0, type: params.MediaContentType0, auth: twilioAuth(), read: require('./landed-read.js').readImages, note: text }); }
+    const vatAsk = /\bvat\b/i.test(text);
+    let ph; try { ph = await (vatAsk ? LW.fromPhotoVat : LW.fromPhoto)({ url: params.MediaUrl0, type: params.MediaContentType0, auth: twilioAuth(), read: require('./landed-read.js').readImages, note: text }); }
     catch (e) { console.error('WhatsApp: picture failed', e && e.message); ph = { reply: "I couldn't read that picture. Type the item and price and I'll estimate it. 🦜" }; }
-    chat.landed = ph.landed || null; chat.at = now; await save(chat);
+    if (!vatAsk) chat.landed = ph.landed || null; chat.at = now; await save(chat);
     return answer(ph.reply);
   }
   const wf = LW.weightFollowUp(chat.landed, text, now) || LW.vehicleFollowUp(chat.landed, text, now);
