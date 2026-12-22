@@ -56,6 +56,34 @@ async function fromPhoto({ url, type, auth, read, note }) {
   return { reply, landed: { items, at: Date.now() } };
 }
 
+// "VAT?" in the caption: read what the picture shows (an item, a shelf tag, a receipt line) and say what VAT it carries.
+// Rates come from vat-core (Customs' tariff). Nothing here estimates weight or landed cost.
+const VAT_NOTE = 'The sender wants to know the VAT on what is in this picture. List each item (up to 3) with its price and currency only if a price is visible; do not estimate weights.';
+async function fromPhotoVat({ url, type, auth, read, note }) {
+  const vat = require('./vat-core');
+  const img = await download(url, auth, type);
+  if (img.error === 'type') return { reply: 'I can read photos or screenshots (JPEG, PNG or WebP). Send one, or type the item. 🦜' };
+  if (img.error === 'big') return { reply: 'That picture is too big for me. Try a smaller one, or type the item. 🦜' };
+  if (img.error) return { reply: "I couldn't open that picture. Send it again, or type the item. 🦜" };
+  let r; try { r = await read([{ data: img.data, type: img.type }], 7000, `${VAT_NOTE} ${note ? 'Caption: ' + String(note).slice(0, 200) : ''}`); } catch (e) { r = null; }
+  if (!r) return { reply: "I couldn't read that picture in time. Send it again, or type the item. 🦜" };
+  const items = (Array.isArray(r.items) ? r.items : []).filter((i) => i && (i.short_name || i.description)).slice(0, 3);
+  if (!items.length) return { reply: "I couldn't tell what the item is from that picture. Send a clearer one, or type the item. 🦜" };
+  const lines = items.map((i) => {
+    const name = String(i.short_name || i.description).slice(0, 60);
+    const price = Number(i.unit_price) > 0 ? Number(i.unit_price) : 0;
+    const cur = String(i.currency || r.currency || '').toUpperCase();
+    const c = vat.check({ item: String(i.short_name || i.description).slice(0, 80), price: cur === 'XCD' ? price : 0, price_includes_vat: true });
+    let say;
+    if (c.result === 'zero_rated') say = '0% VAT (zero-rated)';
+    else if (c.result === 'single_rate') say = `${c.rate_percent}% VAT`;
+    else if (c.result === 'mixed') say = `it depends on the exact product (${c.rates_found.join('% or ')}%)`;
+    else say = "I couldn't match it to a tariff line";
+    const sum = c.price && c.price.vat > 0 ? ` If EC$${price.toFixed(2)} includes VAT, the VAT in it is EC$${c.price.vat.toFixed(2)}.` : '';
+    return `• ${name}: ${say}.${sum}`;
+  });
+  return { reply: `${lines.join('\n')}\n\nThat's the rate on Customs' tariff for imports. Rates can change and the Inland Revenue Department has the final word. 🦜` };
+}
 
 const FUELS = { petrol: 'petrol', gasoline: 'petrol', diesel: 'diesel', 'hybrid(petrol)': 'hybrid(petrol)', 'hybrid(diesel)': 'hybrid(diesel)', hybrid: 'hybrid(petrol)' };
 const ASK = 'Type them, or send the picture again with them in the caption: price in US$, shipping to Kingstown in US$, year, engine size in cc and fuel (petrol, diesel or hybrid). 🦜';
@@ -105,4 +133,4 @@ function weightFollowUp(landed, text, now) {
   return `With ${w} lb:\n\n${estimateItems(items, per)}\n\nThis is an estimate: Customs sets the final amount. 🦜`;
 }
 
-module.exports = { HOWTO, fromPhoto, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };
+module.exports = { HOWTO, fromPhoto, fromPhotoVat, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };

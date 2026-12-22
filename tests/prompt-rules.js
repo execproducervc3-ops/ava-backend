@@ -54,5 +54,11 @@ t('the legal tool is allowed to give a source link while source lines are otherw
 t('lottery stays out of the WhatsApp tool list, for the main and the backup model', () => { const l = src.split('\n').find(x => /^\s*tools: /.test(x) && /whatsapp/.test(x)); assert(l && /generate_lucky_numbers/.test(l), 'the tools line must filter generate_lucky_numbers on WhatsApp'); });
 t('no rule tells her to give a phone number from memory', () => assert(!lines.some(l => /phone number/i.test(l) && /from (your )?memory/i.test(l) && !/never/i.test(l))));
 
+t('the prompt gives VAT as 16% and never claims a cut to 15%', () => {
+  const l = lines.filter(x => /VAT/.test(x)).join(' ');
+  assert.ok(/standard VAT is 16%/.test(l), 'prompt must say 16%');
+  assert.ok(!/(is|use|to) 15%/.test(l.replace(/Never say it was cut to 15%[^.]*\./, '')), 'prompt must not give 15% as the rate');
+});
+t('VAT questions use the check_vat tool', () => assert.ok(/check_vat/.test(prompt) && defined.includes('check_vat')));
 console.log(fail ? `prompt-rules: ${fail} failed, ${pass} passed` : `prompt-rules: all ${pass} pass`);
 process.exit(fail ? 1 : 0);

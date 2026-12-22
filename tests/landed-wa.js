@@ -33,5 +33,13 @@ const photo = (read, over = {}) => W.fromPhoto({ url: URL1, type: 'image/jpeg', 
   await t('non-image type refused', async () => assert.ok(/JPEG, PNG or WebP/.test((await photo(async () => ({}), { type: 'audio/ogg' })).reply)));
   await t('oversize picture refused', async () => { global.fetch = okFetch(5 * 1024 * 1024); assert.ok(/too big/.test((await photo(async () => ({}))).reply)); global.fetch = okFetch(); });
   await t('non-Twilio address refused, nothing fetched', async () => { let called = false; global.fetch = async () => { called = true; return { ok: true }; }; const r = await photo(async () => ({}), { url: 'https://evil.com/x' }); assert.ok(!called && /couldn't open/.test(r.reply)); });
+  const vphoto = (read, over = {}) => W.fromPhotoVat({ url: URL1, type: 'image/jpeg', auth: 'Basic x', read, ...over });
+  global.fetch = okFetch();
+  await t('VAT photo: a zero-rated item says 0%', async () => { const r = await vphoto(async () => ({ items: [{ description: 'chicken wings', short_name: 'Chicken wings' }] })); assert.ok(/Chicken wings: 0% VAT/.test(r.reply), r.reply); assert.ok(!/landed|weight/i.test(r.reply)); });
+  await t('VAT photo: an EC$ price shows the VAT inside it', async () => { const r = await vphoto(async () => ({ currency: 'XCD', items: [{ description: 'sunglasses', unit_price: 116 }] })); assert.ok(/16% VAT/.test(r.reply) && /EC\$116\.00 includes VAT, the VAT in it is EC\$16\.00/.test(r.reply), r.reply); });
+  await t('VAT photo: a US$ price gets no sum', async () => { const r = await vphoto(async () => ({ currency: 'USD', items: [{ description: 'sunglasses', unit_price: 50 }] })); assert.ok(/16% VAT/.test(r.reply) && !/includes VAT/.test(r.reply)); });
+  await t('VAT photo: nothing recognised asks for a clearer picture', async () => assert.ok(/couldn't tell what the item is/.test((await vphoto(async () => ({ items: [] }))).reply)));
+  await t('VAT photo: an unknown item is not guessed', async () => assert.ok(/couldn't match/.test((await vphoto(async () => ({ items: [{ description: 'xyzzy' }] }))).reply)));
+  await t('VAT photo never says 15%', async () => assert.ok(!/\b15 ?%/.test((await vphoto(async () => ({ items: [{ description: 'sunglasses' }] }))).reply)));
   console.log(fail ? `landed-wa: ${pass} passed, ${fail} failed` : `landed-wa: all ${pass} pass`); process.exit(fail ? 1 : 0);
 })();
