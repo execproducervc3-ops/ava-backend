@@ -44,7 +44,7 @@ async function fromPhoto({ url, type, auth, read }) {
   if (img.error) return { reply: "I couldn't open that picture. Send it again, or type the item and price. 🦜" };
   let r; try { r = await read([{ data: img.data, type: img.type }], 7000); } catch (e) { r = null; }
   if (!r) return { reply: "I couldn't read that picture in time. Send it again, or type the item and price. 🦜" };
-  if (r.kind === 'vehicle') return { reply: 'That looks like a vehicle. Type the price in US$, shipping in US$, the year, engine size in cc and fuel (petrol, diesel or hybrid), and I\'ll estimate the landed cost. 🦜' };
+  if (r.kind === 'vehicle' || (r.vehicle && !(Array.isArray(r.items) && r.items.some((i) => Number(i.unit_price) > 0)))) return vehicleReply(r);
   const items = (Array.isArray(r.items) ? r.items : []).filter((i) => i && i.description && Number(i.unit_price) > 0).slice(0, 3)
     .map((i) => ({ description: String(i.description).slice(0, 120), short_name: i.short_name ? String(i.short_name).slice(0, 60) : null, unit_price: Number(i.unit_price), quantity: Math.max(1, Math.min(50, Number(i.quantity) || 1)), currency: String(r.currency || 'USD').toUpperCase(), est: Number(i.est_weight_lb) > 0 ? Number(i.est_weight_lb) : 1 }));
   if (!items.length) return { reply: "I couldn't find an item with a price in that picture. Send a clearer screenshot that shows the price, or type the item and price. 🦜" };
@@ -53,6 +53,43 @@ async function fromPhoto({ url, type, auth, read }) {
   const body = estimateItems(items, weights);
   const reply = `I read: ${describe(items)}.\n\n${body}\n\nI guessed the weight at ${weights.map((w) => w + ' lb').join(', ')}. Reply with the real package weight in lb and I'll redo it. This is an estimate: Customs sets the final amount. 🦜`;
   return { reply, landed: { items, at: Date.now() } };
+}
+
+
+const FUELS = { petrol: 'petrol', gasoline: 'petrol', diesel: 'diesel', 'hybrid(petrol)': 'hybrid(petrol)', 'hybrid(diesel)': 'hybrid(diesel)', hybrid: 'hybrid(petrol)' };
+const ASK = 'Type the price in US$, shipping in US$, the year, engine size in cc and fuel (petrol, diesel or hybrid) and I\'ll estimate it. 🦜';
+
+// A vehicle listing: BE FORWARD style pages show price, year, engine size and fuel; a delivered total counts only if it is to Kingstown.
+function vehicleReply(r) {
+  const v = r.vehicle || {}; const n = (x) => (Number(x) > 0 ? Number(x) : null);
+  const fuel = FUELS[String(v.fuel || '').toLowerCase().replace(/\s+/g, '')] || null;
+  if (/electric/i.test(String(v.fuel || ''))) return { reply: "That's an electric vehicle, and its duty depends on battery size, which I can't estimate. A customs broker or Customs & Excise can. 🦜" };
+  const car = { fob_usd: n(v.fob_usd), year: n(v.year), engine_cc: n(v.engine_cc), fuel, seats: n(v.seats) || 5 };
+  const toKingstown = /kingstown|st\.? ?vincent|saint vincent/i.test(String(v.total_to || ''));
+  if (toKingstown && n(v.total_usd) && car.fob_usd) car.cif_usd = n(v.total_usd);
+  const name = v.make_model ? `${v.year ? v.year + ' ' : ''}${v.make_model}` : 'the vehicle';
+  const missing = [];
+  if (!car.fob_usd) missing.push('the price in US$');
+  if (!car.year) missing.push('the year');
+  if (!car.engine_cc) missing.push('the engine size in cc');
+  if (!car.fuel) missing.push('the fuel');
+  if (missing.length) return { reply: `I read ${name}, but I couldn't see ${missing.join(', ')}. ${ASK}` };
+  if (!car.cif_usd) return { reply: `I read ${name}: ${car.fob_usd.toLocaleString('en-US')} US$, ${car.year}, ${car.engine_cc} cc, ${car.fuel}. The price shown isn't delivered to Kingstown. Reply with the shipping to Kingstown in US$ (just the number) and I'll work it out. 🦜`, landed: { vehicle: car, at: Date.now() } };
+  return { reply: finishVehicle(name, car) };
+}
+
+function finishVehicle(name, car) {
+  const body = C.vehicle(car).split('\n').slice(1).join('\n');
+  return `I read ${name}: US$${car.fob_usd.toLocaleString('en-US')} (CIF to Kingstown US$${(car.cif_usd || car.fob_usd + (car.freight_usd || 0)).toLocaleString('en-US')}), ${car.year}, ${car.engine_cc} cc, ${car.fuel}.\n\n${body}\n\nThis is an estimate: Customs sets the final amount. 🦜`;
+}
+
+// a number alone right after a vehicle photo that lacked shipping
+function vehicleFollowUp(landed, text, now) {
+  if (!landed || !landed.vehicle || (now || Date.now()) - (landed.at || 0) > KEEP_MS) return null;
+  const m = /^\s*(?:us\$|\$)?\s*([\d,]+(?:\.\d+)?)\s*(?:usd|us\$)?\s*[.!]?\s*$/i.exec(String(text || '')); if (!m) return null;
+  const ship = Number(m[1].replace(/,/g, '')); if (!(ship > 0 && ship < 20000)) return null;
+  const car = { ...landed.vehicle, freight_usd: ship };
+  return finishVehicle('the vehicle', car);
 }
 
 // a reply that is only a number (optionally "lb") right after a photo estimate
@@ -65,4 +102,4 @@ function weightFollowUp(landed, text, now) {
   return `With ${w} lb:\n\n${estimateItems(items, per)}\n\nThis is an estimate: Customs sets the final amount. 🦜`;
 }
 
-module.exports = { fromPhoto, weightFollowUp, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };
+module.exports = { fromPhoto, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };

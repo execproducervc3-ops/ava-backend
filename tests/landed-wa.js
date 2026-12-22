@@ -19,7 +19,11 @@ const photo = (read, over = {}) => W.fromPhoto({ url: URL1, type: 'image/jpeg', 
     assert.strictEqual(W.weightFollowUp(r.landed, '3 lb', Date.now() + 31 * 60000), null);
     assert.strictEqual(W.weightFollowUp(null, '3'), null); assert.strictEqual(W.weightFollowUp(r.landed, '900'), null);
   });
-  await t('vehicle photo asks for typed figures', async () => assert.ok(/vehicle/.test((await photo(async () => ({ kind: 'vehicle', items: [] }))).reply)));
+  const veh = (o = {}) => ({ kind: 'vehicle', currency: 'USD', items: [], vehicle: { make_model: 'Toyota Aqua', year: 2019, engine_cc: 1500, fuel: 'Hybrid(Petrol)', seats: 5, fob_usd: 6000, total_usd: 7500, total_to: 'Kingstown', ...o } });
+  await t('vehicle listing delivered to Kingstown gives the landed cost', async () => { const r = await photo(async () => veh()); assert.ok(/I read 2019 Toyota Aqua/.test(r.reply) && /Estimated landed cost: EC\$/.test(r.reply) && /30% of CIF/.test(r.reply)); });
+  await t('vehicle with a total to another port asks for shipping, then a number finishes it', async () => { const r = await photo(async () => veh({ total_usd: 6400, total_to: 'Mombasa' })); assert.ok(/shipping to Kingstown/.test(r.reply) && r.landed.vehicle); const f = W.vehicleFollowUp(r.landed, '1,500'); assert.ok(/Estimated landed cost/.test(f)); assert.strictEqual(W.vehicleFollowUp(r.landed, 'hello'), null); assert.strictEqual(W.weightFollowUp(r.landed, '3'), null); });
+  await t('vehicle missing the engine size says what is missing', async () => assert.ok(/engine size/.test((await photo(async () => veh({ engine_cc: null }))).reply)));
+  await t('electric vehicle is declined', async () => assert.ok(/battery size/.test((await photo(async () => veh({ fuel: 'Electric' }))).reply)));
   await t('no priced item is said plainly', async () => assert.ok(/couldn't find an item with a price/.test((await photo(async () => ({ kind: 'goods', items: [{ description: 'x', unit_price: 0 }] }))).reply)));
   await t('foreign currency is declined', async () => assert.ok(/GBP/.test((await photo(async () => ({ kind: 'goods', currency: 'GBP', items: [{ description: 'dress', unit_price: 20 }] }))).reply)));
   await t('reader failure falls back to typing', async () => assert.ok(/type the item/.test((await photo(async () => { throw new Error('x'); })).reply)));

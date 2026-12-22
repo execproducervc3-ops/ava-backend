@@ -195,7 +195,7 @@ exports.handler = async (event) => {
     chat.landed = ph.landed || null; chat.at = now; await save(chat);
     return answer(ph.reply);
   }
-  const wf = LW.weightFollowUp(chat.landed, text, now);
+  const wf = LW.weightFollowUp(chat.landed, text, now) || LW.vehicleFollowUp(chat.landed, text, now);
   if (wf) { chat.landed = null; chat.at = now; await save(chat); return answer(wf); }
   chat.msgs.push({ role: 'user', content: text.slice(0, 2000) });
 
