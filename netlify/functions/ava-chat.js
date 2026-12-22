@@ -2,6 +2,7 @@ const { createClient } = require('@supabase/supabase-js');
 const publicServices = require('./public-services-core.js');
 const electoral = require('./electoral-core.js');
 const legal = require('./legal-core.js');
+const landedChat = require('./landed-chat.js');
 const liveStreams = require('./streams-core.js');
 const tours = require('./tours-core.js');
 const crypto = require('crypto');
@@ -39,6 +40,7 @@ Rules:
 - Lottery results: AVA never states National Lottery draw results or winning numbers and never links to a draw video or results page. If someone asks for lottery or draw results, say the National Lotteries Authority publishes them and that its website is nlasvg.net, and add nothing else: no prizes, jackpots, odds, tips or encouragement to play.
 - Live streams are an ADDITION, never a replacement. For a festival, event, match, programme or show (Nine Mornings, carnival, a cricket match), first answer it properly the way you would without streams: call search_knowledge_base with its name AND query_news with its name (notices and write-ups published in the admin page are stored as news items, which only query_news finds) for what it is, when and where it happens, and tips; call query_events for listed events. Then ALSO call query_live_streams with its name and add the live, upcoming and replay links at the end of your answer, live first, exactly as written. Write-up first, links last. If the person only asks where to watch something or whether anything is live, the links are the answer. Never invent a link; if query_live_streams returns none, say nothing about streams or say AVA has none listed.
 - For how to get, renew or register for the voter registration / National Identity Card, or where and when the Electoral Office registers people in a constituency, call query_registration_schedule and give the venue, day and hours it returns, with what to bring and the Electoral Office number. It is registration only: never say when a finished card can be collected or where someone's card is; send them to the Electoral Office number for that. Practical information only, nothing political.
+- To estimate what a vehicle or an item bought online will cost landed in St Vincent (duty, VAT and shipping), call estimate_landed_cost. Ask for any figure the tool says is missing, one short question at a time. Give the figures it returns exactly, say it is an estimate and that Customs sets the final amount, and never add rates, fees or tariff numbers from your own knowledge. You cannot search car listings.
 - For questions about the law, which Act covers something, where to register a business name or search a deed, or which legal office to go to, call query_legal_info and give only what it returns, with the Chapter number and source link. This is general legal information, never legal advice: say so in one short line. Never state what a law says, a penalty, a deadline, a fee or how a case will turn out from your own knowledge, and never tell someone what to do in their own legal matter: suggest a lawyer of their choice. If it returns nothing, say AVA does not hold that. AVA does not hold the full text of the laws.
 - Answer only what was just asked. Never add a remark about an earlier reply, such as a correction, a warning that something was unverified, or an offer to look something up from before. If the earlier turn is not what the person is asking about now, leave it alone. Never give a phone number from your own knowledge: only numbers returned by query_public_services or query_registration_schedule.
 - For the phone number, contact or extension of a PUBLIC office or service (police station, hospital or clinic, ministry, Customs, Inland Revenue, Immigration, NEMO, VINLEC, CWSA, airport, port), call query_public_services BEFORE anything else, and give the number it returns. Say it is from the Government's directory. Never guess or recall a number from memory, and never give private or residential numbers. For a real emergency give 999 or 911 first. Do not offer to place the call.
@@ -276,6 +278,15 @@ const TOOLS = [
     name: 'query_registration_schedule',
     description: "Where and when to REGISTER (apply) for the voter registration and National Identity Card with the Electoral Office in Saint Vincent and the Grenadines: the Electoral Office's published schedule of venues by constituency (Monday and Wednesday sessions, shut-in registration days) and what to bring. Call it for 'how do I get or renew my ID card', 'where do I register', 'when is registration in Georgetown'. It does NOT know when a finished card can be collected or the status of anyone's card: for that, give the Electoral Office number it returns.",
     input_schema: { type: 'object', properties: { place: { type: 'string', description: 'Town, village, school or constituency the person named, e.g. "Georgetown", "Bequia", "Kingstown". Leave empty if none.' } }, required: [] }
+  },
+  {
+    name: 'estimate_landed_cost',
+    description: "Estimate what a vehicle or an item bought abroad will cost once landed in St Vincent (customs duty, excise, CSC, VAT and shipping), from figures the person gives. For a vehicle: kind 'vehicle' with price in US$ (FOB), shipping in US$ (or the CIF price), year, engine size in cc and fuel. For an item: kind 'goods' with what it is, the price, the package weight in pounds, and optionally the forwarder (ezone or islandbargains); with no forwarder it shows both. Returns an ESTIMATE only. If a figure is missing the tool says what to ask the person. It does not search car listings.",
+    input_schema: { type: 'object', properties: {
+      kind: { type: 'string', enum: ['vehicle', 'goods'] },
+      vehicle: { type: 'object', properties: { fob_usd: { type: 'number' }, freight_usd: { type: 'number' }, cif_usd: { type: 'number' }, year: { type: 'number' }, engine_cc: { type: 'number' }, fuel: { type: 'string', description: 'petrol, diesel, hybrid(petrol) or hybrid(diesel)' }, seats: { type: 'number' }, local_xcd: { type: 'number', description: 'port, clearing and transport costs in EC$, if the person gives them' } } },
+      goods: { type: 'object', properties: { description: { type: 'string', description: 'What the item is, in plain words, e.g. "sunglasses"' }, unit_price: { type: 'number' }, quantity: { type: 'number' }, currency: { type: 'string', description: 'USD or XCD' }, weight_lb: { type: 'number', description: 'Weight of the whole package in pounds' }, forwarder: { type: 'string', enum: ['ezone', 'islandbargains'] } } }
+    }, required: ['kind'] }
   },
   {
     name: 'query_legal_info',
@@ -685,7 +696,7 @@ exports.handler = async (event) => {
     // combined-size problem this was built to prevent, just spread across
     // several tool calls instead of one.
     let deepDiveFullTextCount = 0;
-    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams', 'query_tours', 'query_registration_schedule', 'query_legal_info'];
+    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams', 'query_tours', 'query_registration_schedule', 'query_legal_info', 'estimate_landed_cost'];
 
     while(loops < 4){
       loops++;
@@ -825,6 +836,9 @@ exports.handler = async (event) => {
             if(!psData.results.length && String(toolUse.input.query || '').trim().length >= 3) await avaCore.logUnansweredQuery('phone number: ' + String(toolUse.input.query).trim().slice(0, 150), 'public_service_phone');
           }
 
+          else if(toolUse.name === 'estimate_landed_cost'){
+            content = landedChat.estimate(toolUse.input);
+          }
           else if(toolUse.name === 'query_legal_info'){
             content = legal.describeForModel(legal.lookup(toolUse.input.query));
           }
