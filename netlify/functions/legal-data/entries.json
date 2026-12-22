@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-21",
+ "updated": "2026-12-22",
  "note": "kind 'act' and 'office' are plain facts with a source. kind 'guide' and 'procedure' are NEVER shown unless reviewed is true and source_url is set.",
  "entries": [
   {
@@ -1301,6 +1301,253 @@
    "summary": "Landlords and tenants are covered by the Rent Restriction Act and related Acts (see the Acts listed). One decided High Court case holds that a landlord may not use force to evict a tenant or throw out belongings without a court order, even where the tenant is in breach, and that a verbal notice to leave is not lawful notice. Practical points: keep your lease or any written record of rent, receipts and messages; get any notice in writing; do not withhold or pay in cash without a receipt. Disputes can be taken to the High Court Registry or the Magistrate's Court; the Attorney General's Chambers does not advise the public. A lawyer or the Legal Aid clinic can advise on your own situation. AVA cannot tell you notice periods, rent limits or fees because it does not hold the Act texts.",
    "source_label": "Ashton v Leacock (ECSC); Global Property Guide for the Acts, to be reviewed by a lawyer",
    "source_url": "https://www.eccourts.org/wp-content/files_mf/25.09.00leviashtonvkenuteleacock.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-arrested-rights",
+   "title": "If you are arrested or held by police",
+   "keywords": [
+    "arrested",
+    "arrest",
+    "detained",
+    "held by police",
+    "police station",
+    "charged",
+    "how long can police hold",
+    "bail",
+    "rights when arrested",
+    "lawyer when arrested"
+   ],
+   "summary": "The Constitution says a person who is arrested or detained must be told promptly why. A Searchlight legal column says a person cannot be detained for more than 48 hours without being charged, that resisting arrest can add a charge, and that a wrongly arrested person can bring an action against the police. Practical points: stay calm, ask the reason, ask for a lawyer, and do not sign anything you do not understand. Bail is decided by the Magistrate. AVA does not hold the bail rules or the police powers in detail: a lawyer or the Legal Aid clinic can advise on your own situation. If you or someone is in danger, call the police on 999 yourself; AVA cannot call for you.",
+   "source_label": "Constitution of SVG 1979, s.3; Searchlight 'Arrest in our laws' (2019), to be reviewed",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2019/02/01/arrest-in-our-laws/",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-starting-a-claim",
+   "title": "Starting a court claim: Magistrate's Court or High Court",
+   "keywords": [
+    "small claim",
+    "small claims",
+    "sue someone",
+    "owed money",
+    "court claim",
+    "claim form",
+    "magistrate court civil",
+    "how do i take someone to court",
+    "debt owed to me",
+    "unpaid debt"
+   ],
+   "summary": "Civil claims in the High Court start by filing a claim form (Form 1, or a fixed date claim form, Form 2) at the High Court office in Kingstown, under the Civil Procedure Rules 2000. The Magistrate's Court hears criminal complaints and the civil matters that a law gives it, including smaller money claims. A 2008 Searchlight report said the Magistrate's Court limits were then EC$5,000 for contract disputes and EC$6,000 for damages and that a bill raised them, but AVA does not hold the current limits or the fees: ask the Magistrate's Court or the High Court Registry. Before suing, write down what you are owed, keep receipts and messages, and send a written demand. See also the pre-action guide. A lawyer can tell you the time limit.",
+   "source_label": "Searchlight 'Proceedings in court' (2004) and 'Do not take the law into your own hands' (2019); Finance Ministry court procedures page, to be reviewed",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2004/10/15/proceedings-in-court",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-police-certificate",
+   "title": "Police certificate of character (police record)",
+   "keywords": [
+    "police certificate",
+    "police record",
+    "certificate of character",
+    "police clearance",
+    "criminal record certificate",
+    "police report for visa",
+    "police record for work"
+   ],
+   "summary": "A Police Certificate of Character is applied for in person with valid photo identification, two passport-size photos and the fee (Canada's immigration guidance). A police notice says that from Monday 9 February 2026, applications and payments are done at the Criminal Investigations Department (CID) office in Kingstown, because Police Headquarters was temporarily relocated. AVA does not hold the current fee or processing time: confirm with the Criminal Records Office or CID. People abroad can ask the St Vincent and the Grenadines High Commission or consulate how to request one.",
+   "source_label": "RSVGPF public service announcement (Feb 2026); Immigration, Refugees and Citizenship Canada page, to be reviewed",
+   "source_url": "https://security.gov.vc/security/images/stories/Police/article_pdf/PUBLIC_SERVICE_ANNOUNCEMENT_5226.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-birth-marriage-certificates",
+   "title": "Birth, marriage and non-marriage certificates",
+   "keywords": [
+    "birth certificate",
+    "marriage certificate",
+    "copy of birth certificate",
+    "lost birth certificate",
+    "non marriage certificate",
+    "certificate of non marriage",
+    "civil registry",
+    "registrar general"
+   ],
+   "summary": "Certificates come from the Civil Registry (Registrar General's office, High Court building, Kingstown). For a birth certificate you fill in an application form and have it certified by an authorised person such as a marriage officer, lawyer, Member of Parliament or police officer of gazetted rank; the owner applies with their ID card, or someone else brings a signed letter of authorisation. The Finance Ministry page gives EC$15 per birth certificate, issued immediately: confirm the fee at the office. A non-marriage certificate (needed to marry abroad) is applied for on a birth application form marked 'non marriage' at the Civil Registry in Kingstown. People overseas can ask the SVG High Commission to help request one. AVA does not hold marriage-certificate fees.",
+   "source_label": "Finance Ministry, Civil Registry pages (birth and non-marriage); SVG High Commission London, to be reviewed",
+   "source_url": "https://finance.gov.vc/finance/index.php/certificates/birth",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-death-and-burial",
+   "title": "When someone dies: registering the death and burial",
+   "keywords": [
+    "someone died",
+    "death certificate",
+    "register a death",
+    "burial",
+    "bury",
+    "funeral arrangements",
+    "permission to bury",
+    "cemetery",
+    "family member died"
+   ],
+   "summary": "A death in St Vincent and the Grenadines must be registered at the Civil Registry (the main office in Kingstown or the district where the death happened) and a burial or cremation should not take place before that. Bring the medical certificate from the doctor in attendance, the deceased's identification (ID card, driver's permit, passport or birth certificate) and your own ID card. To bury in SVG, present the original death certificate at the High Court Office, which gives the documents for burial. A registered death is also needed to prove entitlement to the person's property or estate and to collect insurance and other benefits. Cemeteries are set by Public Health Act notices. AVA does not hold burial fees: ask the funeral home or the Public Health Department. NIS may pay a funeral grant if the person had enough contributions: ask NIS.",
+   "source_label": "Finance Ministry Civil Registry, 'Death' page; Government Gazette Public Health (Cemetery) notices; Searchlight 'Registration of deaths' (2004), to be reviewed",
+   "source_url": "https://finance.gov.vc/finance/index.php/registration/death",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-redundancy-severance",
+   "title": "Being made redundant or dismissed: severance and where to complain",
+   "keywords": [
+    "redundant",
+    "redundancy",
+    "laid off",
+    "made redundant",
+    "severance",
+    "severance pay",
+    "fired",
+    "dismissed",
+    "terminated",
+    "unfair dismissal",
+    "lost my job"
+   ],
+   "summary": "The Protection of Employment Act (Cap 212; the 2003 Act) covers dismissal and redundancy. The Department of Labour says employers are legally required to report redundancies to it (section 12(3)). Severance pay is tied to the reason for the termination; an employee whose services end through redundancy or illness can be entitled to it, while summary dismissal without notice or severance is allowed only for serious misconduct such as theft or fraud. Searchlight and local commentary say a worker whose employer refuses or delays can complain to the Labour Commissioner at the Department of Labour (Murray Road). Practical points: ask for the reason in writing, keep your contract, payslips and any letters. AVA does not hold the severance formula or notice periods: the Department of Labour or a lawyer can work them out for your case.",
+   "source_label": "Department of Labour 'Registered redundancies'; One News SVG (11 Jul 2026); Searchlight 'Examining the Protection of Employment Act' (2024), to be reviewed",
+   "source_url": "https://dol.gov.vc/dol/index.php/registered-redundancies",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-nis-pension",
+   "title": "NIS old-age pension and grant: who qualifies",
+   "keywords": [
+    "nis pension",
+    "old age pension",
+    "retirement age",
+    "retire",
+    "pension age",
+    "nis contributions",
+    "weeks of contributions",
+    "old age grant",
+    "funeral grant nis"
+   ],
+   "summary": "NIS pays an old-age pension to insured people who reach pension age with enough paid or credited weeks of contributions, and an old-age grant to those with at least 50 weeks who do not meet the pension requirement. The US Social Security Administration's reports show the pension age and the required weeks have been rising in steps (for example age 61 in 2016-17, going up a year every three years to 65 by 2028, with the weeks required rising towards 750 by 2028). A funeral grant can be paid if the insured had at least 26 weeks of paid contributions. Those are summaries of older reports, not NIS's own figures: AVA does not know today's exact age or weeks for you. Ask National Insurance Services, with your NIS number, to check your record and when you qualify.",
+   "source_label": "US Social Security Administration, Social Security Programs Throughout the World: The Americas, 2019, to be reviewed",
+   "source_url": "https://www.ssa.gov/policy/docs/progdesc/ssptw/2018-2019/americas/saint-vincent.html",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-child-maintenance",
+   "title": "Child maintenance: asking for support for a child",
+   "keywords": [
+    "child support",
+    "child maintenance",
+    "maintenance for child",
+    "father not paying",
+    "baby father",
+    "custody",
+    "family court",
+    "not paying for my child",
+    "maintenance order"
+   ],
+   "summary": "Child maintenance is dealt with under the Maintenance Act (Cap 234) and the Law of Minors Act (Cap 232, which also covers custody). Since the Family Court Act of 1992 these matters go to the Family Court. A parent or another person looking after the child can apply to the Family Court for a maintenance order, and the Act covers children born outside marriage. The Family Services Division of the Ministry of Social Development also helps parents with files and enforcement. AVA does not hold how much the court orders (there is no fixed formula), the fees or the forms: ask the Family Court registry or the Family Services Division. Keep records of what you spend on the child and any messages about support. A lawyer or the Legal Aid clinic can advise on your own case.",
+   "source_label": "Maintenance Act Cap 234 and Law of Minors Act Cap 232 (UWI Cave Hill law library copies); Searchlight on the Family Court, to be reviewed",
+   "source_url": "https://www.cavehill.uwi.edu/lawlibrary/wp-content/uploads/sites/58/UNICEF-Database/St-Vincent/Maintenance-Act-Cap-234.pdf",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-noise-neighbours",
+   "title": "Loud music and noise from a neighbour, bar or vehicle",
+   "keywords": [
+    "loud music",
+    "noise",
+    "noisy neighbour",
+    "noise complaint",
+    "music too loud",
+    "bass",
+    "speaker",
+    "disturbing the peace",
+    "noise act",
+    "bar noise",
+    "bus music"
+   ],
+   "summary": "The Noise Act applies to loud speakers, musical instruments and the vibration they cause. A Searchlight legal column says excessive noise is 'objectionable and always actionable', and that even where the Commissioner of Police gave permission for music, it must be kept to a reasonable level. A person badly affected can report it to the police and can lodge a complaint at the Magistrate's Court for the noise to be stopped. Police have also charged loud music in vehicles under the Noise Act. Practical points: note dates, times and what you hear, record the noise if you can, speak to the person calmly first if it is safe, and report to your nearest police station. AVA does not hold the fines or the exact sections.",
+   "source_label": "Searchlight 'The tort of nuisance' and 'More on nuisance' (Aug 2019); Searchlight (Sept 2011, Aug 2018), to be reviewed",
+   "source_url": "https://www.searchlight.vc/understanding-the-law/2019/08/02/the-tort-of-nuisance-3",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-building-permit",
+   "title": "Building a house or extension: planning permission and the building code",
+   "keywords": [
+    "build a house",
+    "building permit",
+    "planning permission",
+    "extension",
+    "build without permission",
+    "planning board",
+    "physical planning",
+    "building code",
+    "approval to build",
+    "plans approved"
+   ],
+   "summary": "Development is controlled under the Town and Country Planning Act (1992), with applications going to the Physical Planning and Development Board. Applications are published as public notices in the Government Gazette. The national building code took effect on 1 October 2011, and Physical Planning officers inspect at several stages of construction. The Housing Minister has urged people to get planning permission before building, because building without approval can lead to enforcement. A 2006 Searchlight series said commercial buildings need an architect and engineer and that applications need detailed plans (location plan and drawings). AVA does not hold the fees, which works are exempt or the time it takes: ask the Physical Planning Unit before you start.",
+   "source_label": "Searchlight building-code series (2006) and 'National building code implemented in SVG' (2011); Government Gazette notices, to be reviewed",
+   "source_url": "https://www.searchlight.vc/news/2011/10/04/national-building-code-implemented-in-svg/",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-faulty-goods",
+   "title": "Faulty or defective goods: complaining to the shop and Consumer Affairs",
+   "keywords": [
+    "faulty",
+    "defective",
+    "broken after buying",
+    "bought a bad",
+    "won't refund",
+    "refuse refund",
+    "warranty",
+    "guarantee",
+    "consumer affairs",
+    "bought a phone",
+    "bought a used"
+   ],
+   "summary": "A consumer who bought defective or faulty goods should first complain to the seller, in writing if possible, and keep the receipt, photos and messages. The Bureau of Standards told Searchlight (Jan 2023) that sellers who refuse to make good on defective items should be reported to the Consumer Affairs Department (in Kingstown, upstairs the post office), and that, if the complaint is not addressed in time, Consumer Affairs can investigate and take the business to court. AVA does not hold the length of any warranty or refund period, and cannot say whether a particular 'no refund' sign is lawful: Consumer Affairs can. See also the Consumer Protection Act entry.",
+   "source_label": "Searchlight 'Some store owners refusing to take back defective items' (6 Jan 2023), to be reviewed",
+   "source_url": "https://searchlight.vc/front-page/2023/01/06/store-owners-refusing-take-back-defective-items",
+   "reviewed": false
+  },
+  {
+   "kind": "guide",
+   "id": "g-bank-credit-complaints",
+   "title": "Problems with a bank, credit union or loan: who to complain to",
+   "keywords": [
+    "bank complaint",
+    "bank charged me",
+    "credit union",
+    "loan problem",
+    "debt",
+    "debt collector",
+    "insurance claim refused",
+    "building and loan",
+    "fsa",
+    "eccb"
+   ],
+   "summary": "Complain first, in writing, to the bank, credit union or lender, and keep a copy and any reply. The Financial Services Authority (FSA) regulates the non-bank sector, including credit unions, insurance companies and the Building and Loan Association, so complaints about those can be taken to the FSA if the institution does not resolve them. Commercial banks are supervised by the Eastern Caribbean Central Bank (the ECCB took over First St Vincent Bank in 2023). The Office of the Supervisor of Insolvency deals with licensed insolvency trustees. AVA does not hold rules on debt collectors, interest limits or what a lender may do about a late payment: a lawyer or the Legal Aid clinic can advise on your own situation.",
+   "source_label": "Searchlight on the Financial Services Authority (2011, 2014); ECCB notice on First St Vincent Bank (2023); Finance Ministry insolvency page, to be reviewed",
+   "source_url": "https://www.searchlight.vc/news/2011/12/02/house-passes-bill-to-set-up-financial-services-authority/",
    "reviewed": false
   }
  ]
