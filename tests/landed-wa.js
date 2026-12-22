@@ -25,6 +25,8 @@ const photo = (read, over = {}) => W.fromPhoto({ url: URL1, type: 'image/jpeg', 
   await t('vehicle missing the engine size says what is missing', async () => assert.ok(/engine size/.test((await photo(async () => veh({ engine_cc: null }))).reply)));
   await t('electric vehicle is declined', async () => assert.ok(/battery size/.test((await photo(async () => veh({ fuel: 'Electric' }))).reply)));
   await t('no priced item is said plainly', async () => assert.ok(/couldn't find an item with a price/.test((await photo(async () => ({ kind: 'goods', items: [{ description: 'x', unit_price: 0 }] }))).reply)));
+  await t('the caption is passed to the reader, trimmed', async () => { let got; await photo(async (l, ms, note) => { got = note; return { kind: 'goods', items: [] }; }, { note: 'x'.repeat(500) }); assert.strictEqual(got.length, 300); });
+  await t('no price in the picture explains what to include', async () => { const r = await photo(async () => ({ kind: 'goods', items: [] })); assert.ok(/caption/.test(r.reply) && /weight in lb/.test(r.reply)); });
   await t('foreign currency is declined', async () => assert.ok(/GBP/.test((await photo(async () => ({ kind: 'goods', currency: 'GBP', items: [{ description: 'dress', unit_price: 20 }] }))).reply)));
   await t('reader failure falls back to typing', async () => assert.ok(/type the item/.test((await photo(async () => { throw new Error('x'); })).reply)));
   await t('non-image type refused', async () => assert.ok(/JPEG, PNG or WebP/.test((await photo(async () => ({}), { type: 'audio/ogg' })).reply)));

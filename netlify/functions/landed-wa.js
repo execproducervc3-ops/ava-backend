@@ -3,6 +3,7 @@
 // The picture is read once and never stored; only the item, price and estimated weight are kept for a few minutes so the person can correct the weight.
 const C = require('./landed-chat');
 const MAX_BYTES = 4 * 1024 * 1024, WEIGHT = /^\s*(\d+(?:\.\d+)?)\s*(?:lb|lbs|pound|pounds)?\s*[.!]?\s*$/i;
+const HOWTO = 'For the best estimate, send a screenshot that shows the item and its price, and put anything the picture does not show in the caption: the package weight in lb and the forwarder. For a car, show or write the price, year, engine size in cc, fuel, and the shipping cost to Kingstown. Or just type it. 🦜';
 const KEEP_MS = 30 * 60000, PHOTOS_PER_DAY = 10;
 
 // Twilio's media addresses only: https, twilio.com or twiliocdn.com.
@@ -37,17 +38,17 @@ function estimateItems(items, weights, forwarder) {
 }
 
 // reads the photo; returns { reply, landed } where landed is what to remember for a weight correction
-async function fromPhoto({ url, type, auth, read }) {
+async function fromPhoto({ url, type, auth, read, note }) {
   const img = await download(url, auth, type);
   if (img.error === 'type') return { reply: 'I can read photos or screenshots of an item with its price (JPEG, PNG or WebP). Send one, or type the item and price. 🦜' };
   if (img.error === 'big') return { reply: 'That picture is too big for me. Try a smaller screenshot, or type the item and price. 🦜' };
   if (img.error) return { reply: "I couldn't open that picture. Send it again, or type the item and price. 🦜" };
-  let r; try { r = await read([{ data: img.data, type: img.type }], 7000); } catch (e) { r = null; }
+  let r; try { r = await read([{ data: img.data, type: img.type }], 7000, note ? String(note).slice(0, 300) : undefined); } catch (e) { r = null; }
   if (!r) return { reply: "I couldn't read that picture in time. Send it again, or type the item and price. 🦜" };
   if (r.kind === 'vehicle' || (r.vehicle && !(Array.isArray(r.items) && r.items.some((i) => Number(i.unit_price) > 0)))) return vehicleReply(r);
   const items = (Array.isArray(r.items) ? r.items : []).filter((i) => i && i.description && Number(i.unit_price) > 0).slice(0, 3)
     .map((i) => ({ description: String(i.description).slice(0, 120), short_name: i.short_name ? String(i.short_name).slice(0, 60) : null, unit_price: Number(i.unit_price), quantity: Math.max(1, Math.min(50, Number(i.quantity) || 1)), currency: String(r.currency || 'USD').toUpperCase(), est: Number(i.est_weight_lb) > 0 ? Number(i.est_weight_lb) : 1 }));
-  if (!items.length) return { reply: "I couldn't find an item with a price in that picture. Send a clearer screenshot that shows the price, or type the item and price. 🦜" };
+  if (!items.length) return { reply: "I couldn't find an item with a price in that picture. Send a clearer screenshot that shows the price, or add it in the caption. " + HOWTO };
   if (!items.every((i) => ['USD', 'XCD'].includes(i.currency))) return { reply: `That price is in ${items[0].currency}. I can only estimate from US$ or EC$ prices, so please send the US$ price. 🦜` };
   const weights = items.map((i) => i.est);
   const body = estimateItems(items, weights);
@@ -57,7 +58,7 @@ async function fromPhoto({ url, type, auth, read }) {
 
 
 const FUELS = { petrol: 'petrol', gasoline: 'petrol', diesel: 'diesel', 'hybrid(petrol)': 'hybrid(petrol)', 'hybrid(diesel)': 'hybrid(diesel)', hybrid: 'hybrid(petrol)' };
-const ASK = 'Type the price in US$, shipping in US$, the year, engine size in cc and fuel (petrol, diesel or hybrid) and I\'ll estimate it. 🦜';
+const ASK = 'Type them, or send the picture again with them in the caption: price in US$, shipping to Kingstown in US$, year, engine size in cc and fuel (petrol, diesel or hybrid). 🦜';
 
 // A vehicle listing: BE FORWARD style pages show price, year, engine size and fuel; a delivered total counts only if it is to Kingstown.
 function vehicleReply(r) {
@@ -102,4 +103,4 @@ function weightFollowUp(landed, text, now) {
   return `With ${w} lb:\n\n${estimateItems(items, per)}\n\nThis is an estimate: Customs sets the final amount. 🦜`;
 }
 
-module.exports = { fromPhoto, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };
+module.exports = { HOWTO, fromPhoto, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };
