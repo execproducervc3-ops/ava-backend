@@ -1,7 +1,7 @@
 {
  "source": "Government of Saint Vincent and the Grenadines public service directory (gov.vc, undated PDF). Numbers approved for AVA by Rohan on 2026-12-20 without individual verification. Government departments added 2026-12-22 from gov.vc public service directory (public_service_directory.pdf and SVG_GOV_PBX_DIRECTORY); ext. = extension on the government exchange 456-1111.",
  "approved_on": "2026-12-20",
- "count": 321,
+ "count": 320,
  "entries": [
   {
    "id": "ps001",
@@ -3904,21 +3904,6 @@
    ]
   },
   {
-   "id": "ps298",
-   "name": "National Insurance Services (NIS)",
-   "location": "Upper Bay Street, Kingstown",
-   "island": "Saint Vincent",
-   "phone": "456-1514",
-   "category": "Government",
-   "note": null,
-   "aliases": [
-    "nis",
-    "national insurance",
-    "pension",
-    "social security"
-   ]
-  },
-  {
    "id": "ps299",
    "name": "SVG Postal Corporation (General Post Office)",
    "location": "Ministerial Building, Kingstown",
@@ -4198,7 +4183,7 @@
    "aliases": [
     "lotteries",
     "nla",
-   "nlasvg",
+    "nlasvg",
     "lottery"
    ]
   }
