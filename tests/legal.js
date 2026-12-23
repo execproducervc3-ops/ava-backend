@@ -33,6 +33,7 @@ t('inheritance', names('who inherits when my father dies').includes('administrat
 t('consumer act says commencement unconfirmed', /Whether and when it was proclaimed earlier is not confirmed/.test(L.load().entries.find(e => e.id === 'consumer-protection').summary));
 t('visitor driving questions find the driving guide first', ['can a tourist drive in St Vincent with a rented car', 'I am visiting, can I use my US licence to drive', 'temporary driving permit for a visitor', 'do I need a licence to drive a rental car as a visitor'].every(q => (L.lookup(q).hits[0] || {}).id === 'g-driving-licence'));
 t('renting a house still finds the rent laws', (L.lookup('how do I rent a house').hits[0] || {}).id === 'rent-laws');
+t('visitor driving permit guide is a draft until reviewed', (() => { const e = L.load().entries.find(x => x.id === 'g-visitor-driving-permit'); return e && e.reviewed === false && /EC\$125/.test(e.summary) && /opposite the Methodist Church hall/.test(e.summary) && !L.lookup('where do I get a temporary driving permit as a visitor').hits.some(h => h.id === 'g-visitor-driving-permit'); })());
 t('unique ids', new Set(all.map(e => e.id)).size === all.length);
 
 const m = L.describeForModel(L.lookup('maintenance act'));
