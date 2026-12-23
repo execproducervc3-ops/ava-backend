@@ -7,10 +7,10 @@ let pass = 0, fail = 0;
 const ok = (n, c, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${info && !c ? ' — ' + info : ''}`); };
 const names = (q, i) => searchPublicServices(q, i).results.map((r) => r.name);
 
-ok('320 entries', DATA.entries.length === 320 && DATA.count === 320);
+ok('321 entries', DATA.entries.length === 321 && DATA.count === 321);
 ok('every entry has name, phone, category, island', DATA.entries.every((e) => e.name && e.phone && e.category && e.island));
 ok('every phone has digits', DATA.entries.every((e) => /\d{3}-?\d{3,4}|^\d{3}( or |$)/.test(e.phone)));
-ok('ids unique', new Set(DATA.entries.map((e) => e.id)).size === 320);
+ok('ids unique', new Set(DATA.entries.map((e) => e.id)).size === 321);
 ok('NEMO found by acronym', names('NEMO')[0].includes('NEMO'), names('NEMO').join('|'));
 ok('NEMO by what it does', names('disaster management office')[0].includes('NEMO'), names('disaster management office').join('|'));
 ok('Customs in Bequia', names('customs bequia')[0] === 'Customs & Excise, Bequia (sea port)', names('customs bequia').join('|'));
@@ -23,6 +23,7 @@ ok('tax office', names('tax')[0].startsWith('Inland Revenue'), names('tax').join
 ok('company registry finds CIPO', names('company registry')[0].includes('CIPO'), names('company registry').join('|'));
 ok("what's the number for the passport office", names("what's the number for the passport office")[0].startsWith('Passport'), names("what's the number for the passport office").join('|'));
 ok('JF Mitchell on Bequia', DATA.entries.find((e) => e.name.startsWith('J.F. Mitchell')).island === 'Bequia');
+ok('licensing office is found, on Grenville Street', /Licensing Office/.test(names('licensing office')[0] || '') && names("driver's licence office").some((n) => /Licensing Office/.test(n)) && !DATA.entries.some((e) => /Halifax Street/.test(e.location) && /^Inland Revenue Department \(Comptroller\)/.test(e.name)));
 ok('result cap is 8', searchPublicServices('police').results.length === 8 && searchPublicServices('police').total > 8);
 ok('nonsense finds nothing', searchPublicServices('zzzqqq').results.length === 0);
 ok('empty query is handled', searchPublicServices('what is the number').results.length === 0);
