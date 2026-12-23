@@ -514,7 +514,7 @@ async function callClaude(messages, opts){
   const timer = opts.timeoutMs ? setTimeout(() => controller.abort(), opts.timeoutMs) : null;
   const body = {
     model: opts.model || CHAT_MODEL,
-    max_tokens: REQ_CHANNEL === 'whatsapp' ? 450 : 1000,
+    max_tokens: REQ_CHANNEL === 'whatsapp' ? 320 : 1000,
     system: [
       { type: 'text', text: buildSystemPrompt(), cache_control: { type: 'ephemeral', ttl: CACHE_TTL } },
       // after the cached block, so the cache is shared with the website
@@ -645,7 +645,7 @@ exports.handler = async (event) => {
   // a slow lookup must end in a short honest answer, never a timeout the person has to resend.
   // A long WhatsApp answer (body.long) is run in a background function, which Twilio does not wait for, and sent as a second message.
   if(REQ_CHANNEL === 'whatsapp' && body.long === true){ HARD_MS = 70000; SOFT_MS = 25000; RESERVE_MS = 6000; MIN_CALL_MS = 4000; }
-  else if(REQ_CHANNEL === 'whatsapp'){ HARD_MS = 11000; SOFT_MS = 4000; RESERVE_MS = 3500; MIN_CALL_MS = 3000; }
+  else if(REQ_CHANNEL === 'whatsapp'){ HARD_MS = 11500; SOFT_MS = 3000; RESERVE_MS = 3500; MIN_CALL_MS = 3000; }
   else { HARD_MS = 21000; SOFT_MS = 8000; RESERVE_MS = 6000; MIN_CALL_MS = 4000; }
 
   // A real "Send enquiry" button click, not a conversational message —
