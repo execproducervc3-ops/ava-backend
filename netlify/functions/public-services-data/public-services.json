@@ -1,7 +1,7 @@
 {
  "source": "Government of Saint Vincent and the Grenadines public service directory (gov.vc, undated PDF). Numbers approved for AVA by Rohan on 2026-12-20 without individual verification. Government departments added 2026-12-22 from gov.vc public service directory (public_service_directory.pdf and SVG_GOV_PBX_DIRECTORY); ext. = extension on the government exchange 456-1111.",
  "approved_on": "2026-12-20",
- "count": 320,
+ "count": 321,
  "entries": [
   {
    "id": "ps001",
@@ -1620,7 +1620,7 @@
   {
    "id": "ps116",
    "name": "Inland Revenue Department (Comptroller)",
-   "location": "Halifax Street, Kingstown",
+   "location": "Grenville Street, Kingstown",
    "island": "Saint Vincent",
    "phone": "457-1493; 456-1111 ext. 417, 539, 542, 432, 427, 419",
    "category": "Customs and tax",
@@ -4185,6 +4185,28 @@
     "nla",
     "nlasvg",
     "lottery"
+   ]
+  },
+  {
+   "id": "ps322",
+   "name": "Inland Revenue, Licensing Office (driver's licences and permits)",
+   "location": "Grenville Street, Kingstown (corner of Egmont and Grenville Streets), opposite the Methodist Church Hall",
+   "island": "Saint Vincent",
+   "phone": "457-1493; 456-1111 ext. 3545, 3576",
+   "category": "Customs and tax",
+   "note": "Numbers as printed on the Inland Revenue Department's own licences page (ird.gov.vc). General Office Monday to Friday 8:05 a.m. to 4:15 p.m.; cash desk until 3:00 p.m.",
+   "aliases": [
+    "licensing",
+    "licensing office",
+    "licensing authority",
+    "drivers licence",
+    "driver's licence",
+    "driving licence",
+    "driving permit",
+    "learner's permit",
+    "temporary driving licence",
+    "ird",
+    "revenue"
    ]
   }
  ]
