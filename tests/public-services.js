@@ -24,6 +24,7 @@ ok('company registry finds CIPO', names('company registry')[0].includes('CIPO'),
 ok("what's the number for the passport office", names("what's the number for the passport office")[0].startsWith('Passport'), names("what's the number for the passport office").join('|'));
 ok('JF Mitchell on Bequia', DATA.entries.find((e) => e.name.startsWith('J.F. Mitchell')).island === 'Bequia');
 ok('licensing office is found, on Grenville Street', /Licensing Office/.test(names('licensing office')[0] || '') && names("driver's licence office").some((n) => /Licensing Office/.test(n)) && !DATA.entries.some((e) => /Halifax Street/.test(e.location) && /^Inland Revenue Department \(Comptroller\)/.test(e.name)));
+ok('missingStarters compares ids, not counts', (() => { const some = DATA.entries.slice(0, 5); const manual = Array.from({ length: 400 }, (_, i) => ({ id: 'x' + i })); return core.missingStarters(some).length === DATA.entries.length - 5 && core.missingStarters(DATA.entries).length === 0 && core.missingStarters(manual.concat(DATA.entries.filter((e) => e.id !== 'ps322'))).map((e) => e.id).join() === 'ps322'; })());
 ok('result cap is 8', searchPublicServices('police').results.length === 8 && searchPublicServices('police').total > 8);
 ok('nonsense finds nothing', searchPublicServices('zzzqqq').results.length === 0);
 ok('empty query is handled', searchPublicServices('what is the number').results.length === 0);
