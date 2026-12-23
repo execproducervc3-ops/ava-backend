@@ -514,7 +514,7 @@ async function callClaude(messages, opts){
   const timer = opts.timeoutMs ? setTimeout(() => controller.abort(), opts.timeoutMs) : null;
   const body = {
     model: opts.model || CHAT_MODEL,
-    max_tokens: REQ_CHANNEL === 'whatsapp' ? 320 : 1000,
+    max_tokens: REQ_CHANNEL === 'whatsapp' ? (opts.noTools ? 320 : 700) : 1000,   // the lookup round (several tool calls at once) needs room; only the final plain-text answer is kept short
     system: [
       { type: 'text', text: buildSystemPrompt(), cache_control: { type: 'ephemeral', ttl: CACHE_TTL } },
       // after the cached block, so the cache is shared with the website
