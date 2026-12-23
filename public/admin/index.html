@@ -230,6 +230,19 @@
   </div>
 
   <div class="panel">
+    <h2>Legal</h2>
+    <div class="empty-note" style="margin-bottom:10px;">AVA's legal guides and procedures. AVA only uses a guide once it is <b>Live</b>. Read each draft against its source, then <b>Approve</b> it, or <b>Send for lawyer review</b> to keep it hidden meanwhile. <b>Take offline</b> hides a live guide straight away. This is general information, not legal advice.</div>
+    <div class="empty-note" id="lgMsg" style="display:none; margin-bottom:8px;"></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+      <div style="flex:2; min-width:160px;"><label>Search</label><input type="text" id="lgQ" placeholder="Title or topic" autocomplete="off"></div>
+      <div style="flex:1; min-width:140px;"><label>Show</label>
+        <select id="lgFilter"><option value="draft">Drafts to review</option><option value="all">All</option><option value="live">Live</option><option value="held">Sent for lawyer review</option><option value="suspended">Offline</option></select></div>
+    </div>
+    <div id="lgCount" class="empty-note" style="text-align:left; padding:6px 0;"></div>
+    <div id="lgList"></div>
+  </div>
+
+  <div class="panel">
     <h2>Street tours</h2>
     <div class="empty-note" style="margin-bottom:10px;">Walking tours that move through Google Street View, stop by stop, with a short story at each stop. People open them at askvincy.com/tour/the-tour-address, and AVA offers them when someone asks to be shown or walked through a place. Add the stops in order. Use "Check in Street View" on each stop to make sure it opens on the right street, and set "Facing" (0 north, 90 east, 180 south, 270 west) if it points the wrong way.</div>
     <div class="empty-note" id="trMsg" style="display:none; margin-bottom:8px;"></div>
@@ -799,6 +812,7 @@ async function tryLogin(password, showErrors){
   loadSignups();
   loadFeatured();
   loadPhoneNumbers();
+  loadLegal();
   loadStreams();
   loadTours();
   return true;
@@ -3845,6 +3859,57 @@ document.addEventListener('click', async (e) => {
     else return;
     lsSay('Saved.', true); await loadStreams();
   } catch(err){ lsSay(err.message); }
+});
+
+const LG_API = '/.netlify/functions/admin-legal';
+let lgRows = [];
+const LG_LABEL = { live: 'Live', draft: 'Draft', held: 'Sent for lawyer review', suspended: 'Offline' };
+function lgSay(t, ok){ const m = document.getElementById('lgMsg'); if(!m) return; m.style.display = 'block'; m.textContent = t; m.style.color = ok ? '' : '#b3261e'; }
+async function lgApi(action, method, body){
+  const res = await fetch(LG_API + '?action=' + action, { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? JSON.stringify(body || {}) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+async function loadLegal(){
+  const el = document.getElementById('lgList'); if(!el) return;
+  try{
+    const r = await lgApi('list', 'GET');
+    lgRows = r.rows || [];
+    if(r.setup_needed) lgSay(r.setup_message + ' You can read the guides now, but decisions cannot be saved until then.', false);
+    setTabCount('Legal', lgRows.filter(x => x.state === 'draft').length);
+    renderLegal();
+  } catch(e){ el.innerHTML = '<div class="empty-note">' + escapeHtml(e.message) + '</div>'; }
+}
+function renderLegal(){
+  const el = document.getElementById('lgList'); if(!el) return;
+  const q = (document.getElementById('lgQ').value || '').toLowerCase().trim();
+  const f = document.getElementById('lgFilter').value;
+  const rows = lgRows.filter(x => (f === 'all' || x.state === f) && (!q || [x.title, x.summary, (x.keywords || []).join(' ')].join(' ').toLowerCase().includes(q)));
+  const n = k => lgRows.filter(x => x.state === k).length;
+  document.getElementById('lgCount').textContent = rows.length + ' shown of ' + lgRows.length + ' · live ' + n('live') + ' · drafts ' + n('draft') + ' · lawyer review ' + n('held') + ' · offline ' + n('suspended');
+  const btn = (a, label, cls) => '<button type="button" class="' + (cls || 'btn-secondary') + ' lgact" data-a="' + a + '" style="padding:6px 12px;">' + label + '</button>';
+  el.innerHTML = rows.map(x => `<div style="border-top:1px solid var(--line); padding:10px 0;" data-id="${escapeHtml(x.id)}">
+      <div><b>${escapeHtml(x.title)}</b> <span style="color:var(--soft); font-size:12px;">${escapeHtml(x.kind)}${x.cap ? ' &middot; Chapter ' + escapeHtml(String(x.cap)) : ''} &middot; ${escapeHtml(LG_LABEL[x.state] || x.state)}</span></div>
+      <div style="margin-top:4px;">${escapeHtml(x.summary)}</div>
+      <div style="color:var(--soft); font-size:12px; margin-top:4px;">${x.source_url ? 'Source: <a href="' + escapeHtml(x.source_url) + '" target="_blank" rel="noopener">' + escapeHtml(x.source_label || x.source_url) + '</a>' : 'No source link: it cannot be approved.'}${x.note ? ' &middot; Note: ' + escapeHtml(x.note) : ''}</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        ${x.state !== 'live' && x.source_url ? btn('approved', 'Approve', '') : ''}
+        ${x.state === 'draft' ? btn('held', 'Send for lawyer review') : ''}
+        ${x.state === 'live' ? btn('suspended', 'Take offline') : ''}
+        ${(x.state === 'held' || x.state === 'suspended') ? btn('clear', 'Back to draft') : ''}
+      </div></div>`).join('') || '<div class="empty-note">Nothing matches.</div>';
+}
+document.addEventListener('input', (e) => { if(e.target.id === 'lgQ') renderLegal(); });
+document.addEventListener('change', (e) => { if(e.target.id === 'lgFilter') renderLegal(); });
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest ? e.target.closest('.lgact') : null; if(!b) return;
+  const row = b.closest('[data-id]'); if(!row) return;
+  const id = row.dataset.id, st = b.dataset.a, x = lgRows.find(r => r.id === id); if(!x) return;
+  const what = { approved: 'Approve', held: 'Send for lawyer review', suspended: 'Take offline', clear: 'Move back to draft' }[st];
+  if(!confirm(what + ': ' + x.title + '?' + (st === 'approved' ? '\n\nAVA will start using this guide within a minute.' : ''))) return;
+  b.disabled = true;
+  try{ await lgApi('decide', 'POST', { id, status: st }); lgSay(what + ' done: ' + x.title + '.', true); await loadLegal(); } catch(err){ lgSay(err.message); b.disabled = false; }
 });
 
 const PS_API = '/.netlify/functions/admin-public-services';

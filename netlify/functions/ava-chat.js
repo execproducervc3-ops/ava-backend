@@ -908,6 +908,7 @@ exports.handler = async (event) => {
             content = debtCore.describeForModel(debtCore.check(toolUse.input));
           }
           else if(toolUse.name === 'query_legal_info'){
+            await legal.refreshOverrides(supabase);
             content = legal.describeForModel(legal.lookup(toolUse.input.query));
           }
           else if(toolUse.name === 'query_registration_schedule'){

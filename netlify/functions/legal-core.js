@@ -13,8 +13,30 @@ function load() {
 }
 function resetCache() { _cache = null; }
 
+// Review decisions made in the admin Legal tab (table legal_review) sit on top of the file: entry id -> 'approved' | 'held' | 'suspended'.
+let _ov = {};
+let _ovAt = 0;
+function setOverrides(m) { _ov = m || {}; _ovAt = Date.now(); }
+// 'live' (shown by AVA), 'draft' (not yet reviewed), 'held' (sent for lawyer review) or 'suspended' (taken offline).
+function reviewState(e) {
+  const o = _ov[e.id];
+  if (o === 'approved') return 'live';
+  if (o === 'held' || o === 'suspended') return o;
+  return e.reviewed === true ? 'live' : 'draft';
+}
+// Reads the decisions at most once a minute. If the table is missing or unreachable, the last known decisions stay (or the file's own flags).
+async function refreshOverrides(supabase, maxAgeMs) {
+  if (!supabase || Date.now() - _ovAt < (maxAgeMs == null ? 60000 : maxAgeMs)) return;
+  try {
+    const { data, error } = await supabase.from('legal_review').select('entry_id, status');
+    if (error) { _ovAt = Date.now(); return; }
+    const m = {}; for (const r of (data || [])) m[r.entry_id] = r.status;
+    setOverrides(m);
+  } catch (e) { _ovAt = Date.now(); }
+}
+
 function visible(e) {
-  if (e.kind === 'guide' || e.kind === 'procedure') return e.reviewed === true && !!e.source_url;
+  if (e.kind === 'guide' || e.kind === 'procedure') return reviewState(e) === 'live' && !!e.source_url;
   return !!e.source_url;
 }
 const STOP = new Set(['the','a','an','of','to','for','in','on','and','or','is','are','do','does','i','my','me','how','what','can','act','law','laws','about','where','who','when','get','need','want','have']);
@@ -61,4 +83,4 @@ function describeForModel(r) {
   return lines.join('\n') + '\n' + rules;
 }
 
-module.exports = { lookup, describeForModel, load, resetCache, visible };
+module.exports = { lookup, describeForModel, load, resetCache, visible, setOverrides, refreshOverrides, reviewState };

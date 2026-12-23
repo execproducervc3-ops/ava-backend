@@ -40,4 +40,21 @@ t('unique ids', new Set(all.map(e => e.id)).size === all.length);
 const m = L.describeForModel(L.lookup('maintenance act'));
 t('rules present', /never legal advice/.test(m) && /does not hold the full text/.test(m));
 t('no-hit tells model not to answer from knowledge', /do not answer the law from your own knowledge/.test(L.describeForModel({ hits: [] })));
+
+// Decisions made in the admin Legal tab sit on top of each guide's own flag.
+{
+  const draft = L.load().entries.find(e => e.id === 'p-pre-action'), live = L.load().entries.find(e => e.id === 'g-driving-licence');
+  t('draft is hidden by default', draft && !L.visible(draft) && L.reviewState(draft) === 'draft');
+  L.setOverrides({ 'p-pre-action': 'approved' });
+  t('approving shows a draft', L.visible(draft) && L.reviewState(draft) === 'live');
+  L.setOverrides({ 'p-pre-action': 'held', 'g-driving-licence': 'suspended' });
+  t('held stays hidden', !L.visible(draft) && L.reviewState(draft) === 'held');
+  t('suspending hides a live guide', !L.visible(live) && L.reviewState(live) === 'suspended' && !names('how do I get a driving licence').includes('g-driving-licence'));
+  L.setOverrides({});
+  t('clearing goes back to the file flag', L.visible(live) && !L.visible(draft));
+  const noSource = { kind: 'guide', id: 'x', reviewed: true, source_url: '' };
+  L.setOverrides({ x: 'approved' });
+  t('approval never shows a guide with no source', !L.visible(noSource));
+  L.setOverrides({});
+}
 console.log(bad ? bad + ' failed' : 'legal: all ' + ok + ' pass'); process.exit(bad ? 1 : 0);
