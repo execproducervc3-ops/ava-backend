@@ -225,11 +225,19 @@ exports.handler = async (event) => {
     // A question that will not fit in 15 seconds: say so now and send the full answer a little later as a second message.
     const handOff = async () => {
       if (!process.env.TWILIO_ACCOUNT_SID) return null;
+      // The second message can only go by Twilio's API, so the holding line goes that way too: if the API refuses it
+      // (for example while the Twilio compliance profile is not approved), nothing is handed off and the old reply is used.
+      const sent = await send(to, from, LONG.HOLDING, store).catch(() => false);
+      if (!sent) { console.log('WhatsApp: Twilio API cannot send, so no long answer'); return null; }
       const ok = await LONG.dispatch({ from, to, who, msgs: chat.msgs.slice(-HISTORY_TURNS) }, { secret: token, base: process.env.URL });
-      if (!ok) return null;
+      if (!ok) {
+        await send(to, from, "That one's taking me a while. Send it again in a moment and I'll have it. 🦜", store).catch(() => false);
+        chat.msgs.pop(); await save({ ...chat, at: now });
+        return twiml('');
+      }
       chat.at = now; await save(chat);              // the question stays in the chat; the background function adds the answer
       console.log('WhatsApp: question handed to the long-answer function');
-      return answer(LONG.HOLDING);
+      return twiml('');
     };
     if (!r) {
       console.warn('WhatsApp: AVA took too long');

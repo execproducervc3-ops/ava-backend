@@ -10,10 +10,11 @@ require.cache[require.resolve(root + 'ava-chat.js')] = { exports: { handler: asy
   if (b.long) return { statusCode: 200, body: JSON.stringify({ text: '**Day 1** beach, then lunch', directoryResults: [] }) };
   if (avaMode === 'slow') return { statusCode: 200, body: JSON.stringify({ text: 'That one is taking longer than usual', slow: true }) };
   return { statusCode: 200, body: JSON.stringify({ text: 'quick answer' }) }; } } };
-let calls = [], bgStatus = 202;
+let calls = [], bgStatus = 202, apiOk = true;
 global.fetch = async (u, o) => {
   calls.push({ u, o });
   if (/whatsapp-long-background/.test(u)) return { status: bgStatus, ok: bgStatus < 300, text: async () => '' };
+  if (!apiOk) return { ok: false, status: 401, json: async () => ({ code: 20003, message: 'Primary compliance profile is not approved' }), text: async () => '' };
   return { ok: true, status: 201, json: async () => ({}), text: async () => '' };
 };
 process.env.TWILIO_AUTH_TOKEN = 'secret-token'; process.env.TWILIO_ACCOUNT_SID = 'ACtest'; process.env.URL = 'https://askvincy.com';
@@ -66,14 +67,22 @@ ok(L.open('', 'k') === null && L.open('xx', 'k') === null && L.open(sealed, '') 
   r = await W.handler(ev({ ...p, Body: 'hi' }));
   ok(!calls.some(c => /whatsapp-long-background/.test(c.u)) && /quick answer/.test(JSON.stringify(sentBodies())), 'a quick answer is sent as before');
 
-  // the background function will not take it: the old behaviour comes back
+  // the background function will not take it: the person is told, and can ask again
   calls = []; avaMode = 'slow'; bgStatus = 500;
   r = await W.handler(ev({ ...p, Body: 'again' }));
-  ok(!sentBodies().includes(L.HOLDING), 'no holding line when the hand-off fails');
-  ok(/taking longer/.test(sentBodies().join(' ') + (r.body || '')), 'the earlier slow note is used instead');
+  ok(sentBodies().length === 2 && sentBodies()[0] === L.HOLDING && /taking me a while/.test(sentBodies()[1]), 'a failed hand-off ends with the "taking me a while" message by API');
+  ok(!r.body || !/<Message>/.test(r.body), 'and nothing is sent twice in the reply');
+
+  // Twilio's API refuses to send (compliance profile not approved): no holding line, no hand-off, the old reply in TwiML
+  calls = []; bgStatus = 202; apiOk = false;
+  r = await W.handler(ev({ ...p, Body: 'api blocked' }));
+  ok(!calls.some(c => /whatsapp-long-background/.test(c.u)), 'no hand-off when the API cannot send');
+  ok(/taking longer/.test(r.body || ''), 'the earlier reply comes back in the TwiML');
+  ok(!/Working on that one/.test(r.body || ''), 'no holding line the person would be left waiting on');
+  apiOk = true;
 
   // no Twilio account: no hand-off at all
-  calls = []; bgStatus = 202; delete process.env.TWILIO_ACCOUNT_SID;
+  calls = []; delete process.env.TWILIO_ACCOUNT_SID;
   r = await W.handler(ev({ ...p, Body: 'once more' }));
   ok(!calls.some(c => /whatsapp-long-background/.test(c.u)), 'no hand-off without a Twilio account');
   console.log(`wa-long: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
