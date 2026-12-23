@@ -503,7 +503,10 @@ const WHATSAPP_STYLE = "You are replying inside WhatsApp, on a phone. Keep it sh
   "never more than about 500 characters. Give the direct answer first (the place, price, time or yes/no), then stop. " +
   "List at most 3 options, one per line, each just name and price or the key detail. No headings, no long intros, no " +
   "closing summaries, and don't repeat the question back. If there's more worth knowing, end with one short offer such as " +
-  "\"Want more options?\" instead of including it.";
+  "\"Want more options?\" instead of including it. " +
+  "For a trip or day plan: do all your lookups in ONE round of tool calls (several at once), then answer. Give a short plan, " +
+  "one line per day naming 2 or 3 places, no times, no long tips, then offer to go into any day in detail. " +
+  "A long plan will not finish in time on WhatsApp.";
 
 async function callClaude(messages, opts){
   opts = opts || {};
