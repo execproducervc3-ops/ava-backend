@@ -1,5 +1,5 @@
 // Admin API for the phone numbers of public bodies and essential services (see tools/sql/public-services.sql).
-// The starter 155 numbers ship with the code (public-services-data/public-services.json); "seed" copies them into the
+// The starter numbers ship with the code (public-services-data/public-services.json); "seed" copies them into the
 // table once, without overwriting anything already edited here.
 const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
