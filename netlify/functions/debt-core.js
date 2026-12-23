@@ -25,7 +25,7 @@ function plan(amount, ratePct, months, income, existing) {
   const total = r2(pay * months);
   return {
     months, years: r2(months / 12), monthly_payment: pay, total_repaid: total, total_interest: r2(total - amount),
-    ratio_after_percent: pct(existing + pay, income), left_each_month: r2(income - existing - pay),
+    ratio_after_percent: income > 0 ? pct(existing + pay, income) : null, left_each_month: income > 0 ? r2(income - existing - pay) : null,
   };
 }
 
@@ -41,7 +41,8 @@ function check(input) {
   const target = num(i.target_ratio_percent);
 
   const missing = [];
-  if (!(income > 0)) missing.push('monthly_income');
+  // The payment and interest need no income; only the debt ratio, what is left and the borrowing room do.
+  if (!(income > 0) && target > 0) missing.push('monthly_income');
   if (!(price > 0) && !(target > 0)) missing.push('loan_amount');
   if (!Number.isFinite(rate) || rate < 0) missing.push('annual_rate_percent');
   if (!(months > 0)) missing.push('term_years');
@@ -50,7 +51,7 @@ function check(input) {
     return { result: 'invalid' };
 
   const out = { result: 'ok', income_basis: i.income_is_gross === true ? 'before tax' : (i.income_is_gross === false ? 'after tax' : 'not stated'),
-    monthly_income: r2(income), existing_monthly_debt: r2(existing), ratio_before_percent: pct(existing, income) };
+    monthly_income: income > 0 ? r2(income) : null, existing_monthly_debt: r2(existing), ratio_before_percent: income > 0 ? pct(existing, income) : null };
 
   if (price > 0) {
     const amount = Math.max(0, price - deposit);
@@ -71,19 +72,20 @@ function check(input) {
 }
 
 function describeForModel(r) {
-  if (r.result === 'needs_more') return `Cannot work it out yet. Missing: ${r.missing.join(', ')}. Ask for the missing figures one short question at a time (monthly income and whether it is before or after tax, the amount, the yearly interest rate, how many years). Do not guess any figure.`;
+  if (r.result === 'needs_more') return `Cannot work it out yet. Missing: ${r.missing.join(', ')}. Ask for the missing figures one short question at a time (the amount, the yearly interest rate, how many years). Do not guess any figure.`;
   if (r.result === 'invalid') return 'Those figures do not look right (a negative amount, a rate above 60%, or a term over 50 years). Ask the person to check them. Do not guess.';
   const m = (n) => 'EC$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const L = [];
-  L.push(`Monthly income used: ${m(r.monthly_income)} (${r.income_basis}). Existing monthly debt payments: ${m(r.existing_monthly_debt)}. Debt ratio now (existing payments / income): ${r.ratio_before_percent}%.`);
+  if (r.monthly_income === null) L.push('No income was given, so only the payment and interest are worked out. Give those first. Then say that with their monthly income (and whether it is before or after tax) you can also show the debt ratio and what is left each month, and offer to do that. Do not ask for income before giving the payment.');
+  else L.push(`Monthly income used: ${m(r.monthly_income)} (${r.income_basis}). Existing monthly debt payments: ${m(r.existing_monthly_debt)}. Debt ratio now (existing payments / income): ${r.ratio_before_percent}%.`);
   if (r.main) {
     const x = r.main;
     L.push(`Loan: borrowing ${m(r.amount_borrowed)}${r.deposit ? ` (price ${m(r.loan_price)} less deposit ${m(r.deposit)})` : ''} at ${r.annual_rate_percent}% a year over ${x.years} years.`);
     L.push(`Monthly payment: ${m(x.monthly_payment)}. Total repaid: ${m(x.total_repaid)}, of which interest ${m(x.total_interest)}.`);
-    L.push(`Debt ratio with this loan (all debt payments / income): ${x.ratio_after_percent}%. Left each month after debts: ${m(x.left_each_month)} (before food, rent, bills and other living costs).`);
-    for (const a of r.other_terms) L.push(`Over ${a.years} years instead: payment ${m(a.monthly_payment)}, interest ${m(a.total_interest)}, ratio ${a.ratio_after_percent}%.`);
-    L.push(`If the rate were 1 point higher: payment ${m(r.if_rate_rises_1_point.monthly_payment)}, ratio ${r.if_rate_rises_1_point.ratio_after_percent}%.`);
-    if (r.if_deposit_10_percent_more) L.push(`With a deposit of 10% of the price: payment ${m(r.if_deposit_10_percent_more.monthly_payment)}, ratio ${r.if_deposit_10_percent_more.ratio_after_percent}%.`);
+    if (r.monthly_income !== null) L.push(`Debt ratio with this loan (all debt payments / income): ${x.ratio_after_percent}%. Left each month after debts: ${m(x.left_each_month)} (before food, rent, bills and other living costs).`);
+    for (const a of r.other_terms) L.push(`Over ${a.years} years instead: payment ${m(a.monthly_payment)}, interest ${m(a.total_interest)}${a.ratio_after_percent === null ? '' : `, ratio ${a.ratio_after_percent}%`}.`);
+    L.push(`If the rate were 1 point higher: payment ${m(r.if_rate_rises_1_point.monthly_payment)}${r.if_rate_rises_1_point.ratio_after_percent === null ? '' : `, ratio ${r.if_rate_rises_1_point.ratio_after_percent}%`}.`);
+    if (r.if_deposit_10_percent_more) L.push(`With a deposit of 10% of the price: payment ${m(r.if_deposit_10_percent_more.monthly_payment)}${r.if_deposit_10_percent_more.ratio_after_percent === null ? '' : `, ratio ${r.if_deposit_10_percent_more.ratio_after_percent}%`}.`);
   }
   if (r.target) L.push(`If total debt payments were kept to ${r.target.ratio_percent}% of income: room for a new payment of ${m(r.target.room_for_new_payment)} a month, which carries a loan of about ${m(r.target.max_loan)} at ${r.target.annual_rate_percent}% over ${r.target.months / 12} years.`);
   L.push('How to answer: give the payment, the ratio before and after, what is left each month and the interest in a few short lines, and mention one or two of the what-ifs only if useful. Give NO verdict: do not say whether they should take the loan, whether it is affordable or good, and do not name a limit as an SVG rule. Say that each lender sets its own limit and decides on approval, so they should ask their lender. Say the figures leave out fees, insurance and any change in rate, and that this is a calculator, not financial advice. Never change a figure or calculate your own.');
