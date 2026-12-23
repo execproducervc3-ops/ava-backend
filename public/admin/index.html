@@ -3863,7 +3863,7 @@ async function loadPhoneNumbers(){
     psRows = r.rows || []; psMeta = r;
     const fill = (id, arr) => { const sel = document.getElementById(id); if(sel && !sel.options.length) sel.innerHTML = arr.map(x => '<option>' + escapeHtml(x) + '</option>').join(''); };
     fill('psNewCat', r.categories || []); fill('psNewIsl', r.islands || []);
-    const missing = Math.max(0, (r.starter_count || 0) - psRows.length);
+    const missing = typeof r.missing_count === 'number' ? r.missing_count : Math.max(0, (r.starter_count || 0) - psRows.length);
     document.getElementById('psSeed').style.display = missing ? 'block' : 'none';
     document.getElementById('psSeedBtn').textContent = psRows.length ? 'Add the ' + missing + ' new starter numbers' : 'Load the starter numbers';
     setTabCount('Phone numbers', psRows.filter(x => x.checked === 'to_check' && x.status === 'active').length);

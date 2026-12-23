@@ -91,4 +91,11 @@ function describeForModel(res) {
     'These are public offices only; AVA has no private or residential numbers and cannot look up who owns a number.';
 }
 
-module.exports = { searchPublicServices, lookup, describeForModel, loadEntries, resetCache, tokens, DATA };
+// Starter numbers (from the bundle) whose id is not yet in the admin table, so the admin can offer to add exactly those.
+// Compares ids, not counts: numbers added by hand in the admin must not hide a missing starter number.
+function missingStarters(rows) {
+  const have = new Set((rows || []).map((r) => r && r.id));
+  return DATA.entries.filter((e) => !have.has(e.id));
+}
+
+module.exports = { missingStarters, searchPublicServices, lookup, describeForModel, loadEntries, resetCache, tokens, DATA };

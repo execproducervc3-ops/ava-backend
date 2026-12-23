@@ -5,6 +5,7 @@ const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcryptjs');
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 const bundled = require('./public-services-data/public-services.json');
+const { missingStarters } = require('./public-services-core.js');
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +36,7 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'GET' && action === 'list') {
       const { data, error } = await supabase.from('public_services').select('*').order('category', { ascending: true }).order('name', { ascending: true });
       if (error) return json(notReady(error) ? 409 : 500, { error: notReady(error) ? SETUP_MSG : error.message });
-      return json(200, { rows: data || [], starter_count: bundled.entries.length, categories: CATEGORIES, islands: ISLANDS });
+      return json(200, { rows: data || [], starter_count: bundled.entries.length, missing_count: missingStarters(data || []).length, categories: CATEGORIES, islands: ISLANDS });
     }
 
     if (event.httpMethod !== 'POST') return json(400, { error: 'Unknown action' });
