@@ -640,7 +640,9 @@ exports.handler = async (event) => {
   try{ const nb = require('@netlify/blobs'); nb.connectLambda(event); HEALTH_ST = health.store(nb.getStore); } catch(e){ /* logging is optional */ }
   // WhatsApp (Twilio) drops the reply after about 15 seconds, so the whole request has to finish inside that:
   // a slow lookup must end in a short honest answer, never a timeout the person has to resend.
-  if(REQ_CHANNEL === 'whatsapp'){ HARD_MS = 11000; SOFT_MS = 4000; RESERVE_MS = 3500; MIN_CALL_MS = 3000; }
+  // A long WhatsApp answer (body.long) is run in a background function, which Twilio does not wait for, and sent as a second message.
+  if(REQ_CHANNEL === 'whatsapp' && body.long === true){ HARD_MS = 70000; SOFT_MS = 25000; RESERVE_MS = 6000; MIN_CALL_MS = 4000; }
+  else if(REQ_CHANNEL === 'whatsapp'){ HARD_MS = 11000; SOFT_MS = 4000; RESERVE_MS = 3500; MIN_CALL_MS = 3000; }
   else { HARD_MS = 21000; SOFT_MS = 8000; RESERVE_MS = 6000; MIN_CALL_MS = 4000; }
 
   // A real "Send enquiry" button click, not a conversational message —
@@ -1274,7 +1276,7 @@ IMPORTANT — how to use this: report the most recently announced rate as a fact
       menuResults = top.map(m => ({ id: m.id, name: m.name, island: m.island, address: m.address, items: m.items, more: m.more || 0,
         menu: full[m.id] ? full[m.id].menu_items.map(s => ({ title: s.title || 'Menu', items: (s.items || []).map(i => ({ name: i.name, price: i.price || null, note: i.note || null })) })) : null }));
     }
-    return { statusCode: 200, headers: CORS, body: JSON.stringify({ text: finalText, linkCard, retailResults: retailResults.length ? retailResults : null, newsResults, ferryResults, luckyNumbers, directoryResults, menuResults, deepDives, placeCards, routeMap, signupCard: signupCard || undefined, share }) };
+    return { statusCode: 200, headers: CORS, body: JSON.stringify({ text: finalText, slow: budgetExceeded || undefined, linkCard, retailResults: retailResults.length ? retailResults : null, newsResults, ferryResults, luckyNumbers, directoryResults, menuResults, deepDives, placeCards, routeMap, signupCard: signupCard || undefined, share }) };
   } catch(err){
     console.error('ava-chat error:', err);
     await recordUsage(false, err && err.message, startTime, deviceId);

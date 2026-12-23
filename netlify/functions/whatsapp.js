@@ -21,6 +21,7 @@ const DAILY_CAP = 100;
 const THINK_MS = 13000;               // Twilio gives up after 15 seconds                // messages per number per day, to keep costs in check
 const MAX_LEN = 1500;                // WhatsApp via Twilio allows 1,600 characters per message
 
+const LONG = require('./wa-long-core.js');
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 
 // Twilio's request signature: HMAC-SHA1 over the full URL plus every POST field, sorted by name.
@@ -221,8 +222,22 @@ exports.handler = async (event) => {
     const ava = require('./ava-chat.js');
     const ask = ava.handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify({ messages: chat.msgs.slice(-HISTORY_TURNS), deviceId: 'wa-' + who.slice(0, 24), channel: 'whatsapp' }) });
     const r = await Promise.race([ask, new Promise(res => setTimeout(() => res(null), Math.max(3000, THINK_MS - (Date.now() - t0))))]);
-    if (!r) { console.warn('WhatsApp: AVA took too long'); chat.msgs.pop(); await save({ ...chat, at: now }); return answer("That one's taking me a while. Send it again in a moment and I'll have it. 🦜"); }
+    // A question that will not fit in 15 seconds: say so now and send the full answer a little later as a second message.
+    const handOff = async () => {
+      if (!process.env.TWILIO_ACCOUNT_SID) return null;
+      const ok = await LONG.dispatch({ from, to, who, msgs: chat.msgs.slice(-HISTORY_TURNS) }, { secret: token, base: process.env.URL });
+      if (!ok) return null;
+      chat.at = now; await save(chat);              // the question stays in the chat; the background function adds the answer
+      console.log('WhatsApp: question handed to the long-answer function');
+      return answer(LONG.HOLDING);
+    };
+    if (!r) {
+      console.warn('WhatsApp: AVA took too long');
+      const held = await handOff(); if (held) return held;
+      chat.msgs.pop(); await save({ ...chat, at: now }); return answer("That one's taking me a while. Send it again in a moment and I'll have it. 🦜");
+    }
     const out = JSON.parse(r.body || '{}');
+    if (out.slow) { const held = await handOff(); if (held) return held; }
     reply = out.text || out.error || '';
     const more = extras(out);
     reply = forWhatsApp(reply) + (more ? '\n\n' + more : '');
@@ -249,4 +264,4 @@ exports.handler = async (event) => {
   return answer(reply);
 };
 
-exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton, LOTTERY };
+exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton, LOTTERY, send };
