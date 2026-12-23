@@ -521,6 +521,8 @@ async function callClaude(messages, opts){
       ...(REQ_CHANNEL === 'whatsapp' ? [{ type: 'text', text: WHATSAPP_STYLE }] : []),
     ],
     messages,
+    // WhatsApp has about 11 seconds: thinking tokens eat the reply cap and the clock (the answer call came back as thinking only, no text)
+    ...(REQ_CHANNEL === 'whatsapp' ? { thinking: { type: 'disabled' } } : {}),
     tools: (opts.model ? TOOLS.filter(t => !t.type) : TOOLS).filter(t => !(REQ_CHANNEL === 'whatsapp' && t.name === 'generate_lucky_numbers')),   // nothing lottery-related is offered on the WhatsApp number (Meta restricts gambling content)
   };
   // Deterministic, not prompt-hope: tool_choice none makes it impossible for
@@ -531,17 +533,23 @@ async function callClaude(messages, opts){
     body.system.push({ type: 'text', text: "Time is short. Answer now in plain text from what you already have. Do not search or look anything up. If AVA's data had nothing on what was asked, say it isn't in AVA's data yet and that you couldn't verify it in time — never claim it doesn't exist." });
   }
   let res;
+  const post = () => fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': ANTHROPIC_KEY,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify(body),
+    signal: controller.signal,
+  });
   try{
-    res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': ANTHROPIC_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    res = await post();
+    if(res.status === 400 && body.thinking){
+      // safety net: if the API refuses the thinking setting for this model, retry once without it rather than failing the answer
+      const t400 = await res.clone().text().catch(() => '');
+      if(/thinking/i.test(t400)){ console.log('Thinking setting refused, retrying without it:', t400.slice(0, 200)); delete body.thinking; res = await post(); }
+    }
   } finally {
     if(timer) clearTimeout(timer);
   }
