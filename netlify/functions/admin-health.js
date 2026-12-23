@@ -32,7 +32,7 @@ exports.handler = async (event) => {
     const qa = await st.get('qa_last', { type: 'json' }).catch(() => null);
     return json(200, {
       now, ...H.report(events, now), qa,
-      freshness: F.check(now),
+      freshness: (await require('./legal-core.js').refreshOverrides(supabase, 0), F.check(now)),
       models: { main: 'claude-sonnet-5-5', backup: process.env.AVA_FALLBACK_MODEL || 'claude-haiku-5-5' },
       alerts_on: !!process.env.WATCH_BOT_TOKEN,
     });

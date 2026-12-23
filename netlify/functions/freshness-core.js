@@ -31,7 +31,8 @@ function check(now = Date.now()) {
   // Legal information: draft guides waiting for review, and an overall age.
   const le = read('legal-data/entries.json');
   if (le && Array.isArray(le.entries)) {
-    const pending = le.entries.filter(e => e.reviewed === false).length;
+    const legalCore = require('./legal-core.js');
+    const pending = le.entries.filter(e => (e.kind === 'guide' || e.kind === 'procedure') && legalCore.reviewState(e) === 'draft').length;
     const age = le.updated ? days(D(le.updated), now) : null;
     add({ id: 'legal', label: 'Legal information', asOf: le.updated || null, stale: age != null && age > 120, reason: age != null && age > 120 ? `last updated ${le.updated}` : `updated ${le.updated}`,
       how: 'Review, then refresh from the sources in tools/legal' });
