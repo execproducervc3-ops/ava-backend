@@ -514,7 +514,7 @@ async function callClaude(messages, opts){
   const timer = opts.timeoutMs ? setTimeout(() => controller.abort(), opts.timeoutMs) : null;
   const body = {
     model: opts.model || CHAT_MODEL,
-    max_tokens: REQ_CHANNEL === 'whatsapp' ? (opts.noTools ? 320 : 700) : 1000,   // the lookup round (several tool calls at once) needs room; only the final plain-text answer is kept short
+    max_tokens: REQ_CHANNEL === 'whatsapp' ? (opts.noTools ? 600 : 700) : 1000,   // the lookup round (several tool calls at once) needs room; only the final plain-text answer is kept short
     system: [
       { type: 'text', text: buildSystemPrompt(), cache_control: { type: 'ephemeral', ttl: CACHE_TTL } },
       // after the cached block, so the cache is shared with the website
@@ -553,6 +553,9 @@ async function callClaude(messages, opts){
     throw apiErr;
   }
   const data = await res.json();
+  if(!(data.content || []).some(b => b.type === 'text' && b.text)){
+    console.log(`Model reply had no text — stop_reason: ${data.stop_reason}, blocks: ${(data.content || []).map(b => b.type + (b.name ? ':' + b.name : '')).join(',') || 'none'}, output tokens: ${data.usage && data.usage.output_tokens}`);
+  }
   if(data.usage && REQ){
     REQ.input += data.usage.input_tokens || 0;
     REQ.output += data.usage.output_tokens || 0;
