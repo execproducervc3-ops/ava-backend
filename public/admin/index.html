@@ -487,6 +487,16 @@
   </div>
 
   <div class="panel">
+    <h2>Import knowledge</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Load a file of knowledge articles (for example the handbook's drafts, as a .json file). They arrive as pending drafts in the Agent drafts tab, where you read, edit and approve each one. Nothing reaches AVA until you approve it, and a draft you have already approved or rejected is never added again.</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+      <input type="file" id="importFile" accept=".json,application/json" style="width:auto; max-width:100%;">
+      <button class="btn-secondary" id="importGo" disabled>Load as drafts</button>
+    </div>
+    <div class="empty-note" id="importMsg" style="display:none; white-space:pre-wrap;"></div>
+  </div>
+
+  <div class="panel">
     <h2>Agent drafts</h2>
     <div class="empty-note" style="margin-bottom:10px;">Drafts and findings from the research and data-quality agents. Nothing goes live until you approve it here.</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
@@ -2588,7 +2598,7 @@ async function loadAgentDrafts(){
     return;
   }
   // grouped by topic, biggest group first, so a run of the same kind can be waved through together
-  const topicOf = d => { const p = d.payload || {}; const t = p.type === 'phone_number' ? 'phone numbers' : p.category || (d.kind === 'poi' ? 'places' : d.kind === 'reference' ? 'overviews' : 'data checks'); return String(t).replace(/_/g, ' '); };
+  const topicOf = d => { const p = d.payload || {}; const t = p.type === 'phone_number' ? 'phone numbers' : p.type === 'deep_dive' ? 'handbook articles' : p.category || (d.kind === 'poi' ? 'places' : d.kind === 'reference' ? 'overviews' : 'data checks'); return String(t).replace(/_/g, ' '); };
   const groups = {}; agentDrafts.forEach((d, i) => (groups[topicOf(d)] ||= []).push(i));
   const order = Object.keys(groups).sort((x, y) => groups[y].length - groups[x].length || x.localeCompare(y));
   listEl.innerHTML = order.map(t => `<div class="agentgroup" data-topic="${escapeHtml(t)}"><div style="display:flex; align-items:center; gap:8px; margin:14px 0 6px; font-weight:700; text-transform:capitalize;">${agentStatus === 'pending' ? `<input type="checkbox" class="a-grp" aria-label="Select all ${escapeHtml(t)}" style="width:18px; height:18px; margin:0;">` : ''}${escapeHtml(t)} <span class="reviewreason" style="display:inline; font-weight:400; text-transform:none;">${groups[t].length}</span></div>` + groups[t].map(i => { const d = agentDrafts[i];
@@ -2630,6 +2640,15 @@ async function loadAgentDrafts(){
           <div><label>Island</label><select class="a-pisl">${agentOpts(agentMeta.islands, p.island)}</select></div>
           <div><label>Type</label><select class="a-pcat">${agentOpts(['Emergency', 'Police', 'Fire', 'Health', 'Government', 'Customs and tax', 'Immigration', 'Airport', 'Port', 'Utility'], p.category)}</select></div>`}
         </div>${agentLinks(p.sources)}<div class="reviewreason" style="margin-top:6px;">Approving adds it as <b>To check</b> in the Phone numbers tab.</div>`;
+    } else if(p.type === 'deep_dive'){
+      h += `<div class="placement-name" style="margin-bottom:4px;">${escapeHtml(p.title)}</div>
+        <div class="reviewreason">Handbook article &middot; ${escapeHtml(String((p.body || '').split(/\s+/).filter(Boolean).length))} words &middot; web name: ${escapeHtml(p.slug)}</div>
+        ${p.review_note ? `<div style="font-size:13.5px; margin:6px 0 8px; padding:8px 10px; border-left:3px solid var(--line); color:var(--soft);">Check before approving: ${escapeHtml(p.review_note)}</div>` : ''}
+        <div class="draftfields">
+          <div><label>Category</label><select class="a-dcat">${agentOpts(agentMeta.categories.reference, p.category)}</select></div>
+          <div><label>Title</label><input class="a-dtitle" value="${escapeHtml(p.title)}"></div>
+          <div class="full"><label>Text, as AVA will know it</label><textarea class="a-dbody" style="min-height:260px;">${escapeHtml(p.body)}</textarea></div>
+        </div>`;
     } else if(p.type === 'news_fact'){
       h += `<div class="placement-name" style="margin-bottom:4px;">${escapeHtml(d.subject)}</div>
         <div class="reviewreason">From: ${escapeHtml(p.article_title || 'a news article')}${p.one_source ? ' &middot; one source so far: check it before approving' : ''}</div>
@@ -2648,7 +2667,7 @@ async function loadAgentDrafts(){
     }
     if(agentStatus === 'pending'){
       h += `<div class="reviewactions" style="margin-top:12px; flex-wrap:wrap;">
-        <button class="btn-publish" data-agent-act="approve">${d.kind === 'finding' && p.type !== 'news_fact' && p.type !== 'phone_number' ? 'Acknowledge' : 'Approve &amp; publish'}</button>
+        <button class="btn-publish" data-agent-act="approve">${d.kind === 'finding' && p.type !== 'news_fact' && p.type !== 'phone_number' && p.type !== 'deep_dive' ? 'Acknowledge' : 'Approve &amp; publish'}</button>
         <button class="btn-danger" data-agent-act="reject">${d.kind === 'finding' ? 'Dismiss' : 'Reject'}</button>
         ${d.kind !== 'finding' ? '<button class="btn-danger" data-agent-act="reject_dismiss">Reject &amp; dismiss question</button>' : ''}
       </div>`;
@@ -2683,6 +2702,10 @@ function agentApproveBody(card, d){
     const v = sel => { const el = card.querySelector(sel); return el ? el.value : undefined; };
     body.edits = { phone: v('.a-pphone'), name: v('.a-pname'), location: v('.a-ploc'), island: v('.a-pisl'), category: v('.a-pcat') };
     Object.keys(body.edits).forEach(k => body.edits[k] === undefined && delete body.edits[k]);
+  } else if(d.payload && d.payload.type === 'deep_dive'){
+    body.category = card.querySelector('.a-dcat').value;
+    body.title = card.querySelector('.a-dtitle').value;
+    body.body = card.querySelector('.a-dbody').value;
   } else if(d.payload && d.payload.type === 'news_fact'){
     body.category = card.querySelector('.a-ncat').value;
     body.subject = card.querySelector('.a-nsub').value;
@@ -2762,6 +2785,7 @@ document.getElementById('agentDraftsList').addEventListener('click', async (e) =
     if(d.kind === 'poi'){ if(!confirm(`Publish ${body.include_only.length} place(s) to AVA now?`)) return; }
     else if(d.kind === 'reference'){ if(!confirm('Publish this overview to AVA now?')) return; }
     else if(d.payload && d.payload.type === 'phone_number'){ if(!confirm('Add this number to the Phone numbers list (as To check) now?')) return; }
+    else if(d.payload && d.payload.type === 'deep_dive'){ if(!confirm('Publish this article to AVA\'s knowledge now?')) return; }
     else if(d.payload && d.payload.type === 'news_fact'){ if(!confirm('Add this to AVA\'s knowledge now?')) return; }
   } else {
     if(!confirm(act === 'reject_dismiss' ? 'Reject and remove this question from the gaps list?' : 'Reject this draft?')) return;
@@ -2795,6 +2819,36 @@ async function runAgentNow(agent, btn){
 document.getElementById('agentRunGap').addEventListener('click', e => runAgentNow('gap_research', e.currentTarget));
 document.getElementById('agentRunDq').addEventListener('click', e => runAgentNow('data_quality', e.currentTarget));
 document.getElementById('agentRunPhones').addEventListener('click', e => runAgentNow('phone_numbers', e.currentTarget));
+
+// ----------------------------------------------------- Import knowledge ---
+let importDrafts = null;
+function importSay(text, isErr){
+  const el = document.getElementById('importMsg');
+  el.style.display = text ? 'block' : 'none';
+  el.style.color = isErr ? 'var(--danger)' : 'var(--live)';
+  el.textContent = text || '';
+}
+document.getElementById('importFile').addEventListener('change', async (e) => {
+  importDrafts = null; document.getElementById('importGo').disabled = true; importSay('');
+  const f = e.target.files && e.target.files[0]; if(!f) return;
+  try{
+    const list = JSON.parse(await f.text());
+    if(!Array.isArray(list) || !list.length || !list.every(x => x && typeof x === 'object' && x.slug && x.title && x.body)) throw new Error('That file is not a list of articles (each needs a slug, title and body).');
+    importDrafts = list; document.getElementById('importGo').disabled = false;
+    importSay(`${list.length} articles found in ${f.name}. Press "Load as drafts" to add them to Agent drafts.`, false);
+  } catch(err){ importSay(err.message || 'Could not read that file.', true); }
+});
+document.getElementById('importGo').addEventListener('click', async (e) => {
+  if(!importDrafts) return;
+  e.target.disabled = true; importSay('Loading…', false);
+  try{
+    const r = await agentApi('import_deep_dives', 'POST', { drafts: importDrafts });
+    const why = (r.skipped || []).map(x => `${x.slug}: ${x.why}`).join('\n');
+    importSay(`Added ${r.added}${r.updated ? `, refreshed ${r.updated}` : ''}${r.skipped && r.skipped.length ? `, skipped ${r.skipped.length}` : ''}. Review them in the Agent drafts tab.${why ? '\n' + why : ''}`, !!(r.skipped && r.skipped.length && !r.added && !r.updated));
+    loadAgentDrafts();
+  } catch(err){ importSay(err.message, true); }
+  e.target.disabled = false;
+});
 
 // ------------------------------------------------------------- Events ---
 const EVENTS_API = '/.netlify/functions/admin-events';
@@ -3505,7 +3559,7 @@ function atoOpen(card, changeId, srcUrl){
 }
 
 // ---- Admin tabs: one tab per existing panel. Panels are only shown or hidden, never changed. ----
-const ADMIN_TAB_FIRST = ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Featured food','Pending review','Agent drafts','Place photos','Source watch'];
+const ADMIN_TAB_FIRST = ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Featured food','Pending review','Agent drafts','Import knowledge','Place photos','Source watch'];
 let adminTabsReady = false;
 function initAdminTabs(){
   const root = document.getElementById('adminPanel');
