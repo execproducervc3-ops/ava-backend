@@ -21,7 +21,7 @@ function from(name) {
         then: (res) => res({ data: rows.filter((r) => f.every((g) => g(r))), error: null }) };
       return q;
     },
-    insert: async (r) => { rows.push({ id: nextId++, created_at: 'now', ...r }); return { error: null }; },
+    insert: async (r) => { if (name === 'agent_drafts' && !['gap_research', 'data_quality', 'local_ava'].includes(r.agent)) return { error: { message: 'violates check constraint "agent_drafts_agent_check"' } }; rows.push({ id: nextId++, created_at: 'now', ...r }); return { error: null }; },
     update: (patch) => { const f = []; const q = { eq: (c, v) => { f.push((r) => r[c] === v); return q; },
       then: (res) => { rows.filter((r) => f.every((g) => g(r))).forEach((r) => Object.assign(r, patch)); return res({ error: null }); } }; return q; },
   };
@@ -46,7 +46,7 @@ const art = (slug, extra = {}) => ({ category: 'history', slug, title: `Title of
     art('has-link', { body: text(4) + ' See https://example.com' }),
   ] });
   ok('two good drafts are added, four bad ones skipped', r.status === 200 && r.added === 2 && r.skipped.length === 4, JSON.stringify(r));
-  ok('drafts are pending findings of type deep_dive', tables.agent_drafts.length === 2 && tables.agent_drafts.every((d) => d.status === 'pending' && d.kind === 'finding' && d.payload.type === 'deep_dive' && d.agent === 'handbook'));
+  ok('drafts are pending findings of type deep_dive', tables.agent_drafts.length === 2 && tables.agent_drafts.every((d) => d.status === 'pending' && d.kind === 'finding' && d.payload.type === 'deep_dive' && d.agent === 'gap_research'));
   ok('nothing is published by importing', tables.knowledge_deep_dives.length === 0);
 
   r = await call('import_deep_dives', 'POST', { drafts: [art('good-one', { title: 'Better title' })] });
