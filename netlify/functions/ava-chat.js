@@ -1187,6 +1187,9 @@ IMPORTANT — how to use this: report the most recently announced rate as a fact
                 parts.push(`A matching deep-dive document ("${searchData.deepDiveMatch.title}") also exists, but a full document has already been retrieved this request — mention it by name if relevant, don't fetch its full text.`);
               }
             }
+            if(searchData.otherDeepDives && searchData.otherDeepDives.length){
+              parts.push(`Other documents that also mention this (titles only): ${searchData.otherDeepDives.map(o => `"${o.title}"`).join('; ')}. If the person wants more, name them or ask which they want.`);
+            }
             content = parts.length ? parts.join('\n\n') : (searchData.note || 'Nothing found.');
           }
 
