@@ -492,6 +492,7 @@
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
       <input type="file" id="importFile" accept=".json,application/json" style="width:auto; max-width:100%;">
       <button class="btn-secondary" id="importGo" disabled>Load as drafts</button>
+      <label style="font-size:13px; display:flex; gap:6px; align-items:center;"><input type="checkbox" id="importReplace" style="width:auto;"> Also replace articles already published (updates their text now)</label>
     </div>
     <div class="empty-note" id="importMsg" style="display:none; white-space:pre-wrap;"></div>
   </div>
@@ -2842,9 +2843,9 @@ document.getElementById('importGo').addEventListener('click', async (e) => {
   if(!importDrafts) return;
   e.target.disabled = true; importSay('Loading…', false);
   try{
-    const r = await agentApi('import_deep_dives', 'POST', { drafts: importDrafts });
+    const r = await agentApi('import_deep_dives', 'POST', { drafts: importDrafts, replace_published: document.getElementById('importReplace').checked });
     const why = (r.skipped || []).map(x => `${x.slug}: ${x.why}`).join('\n');
-    importSay(`Added ${r.added}${r.updated ? `, refreshed ${r.updated}` : ''}${r.skipped && r.skipped.length ? `, skipped ${r.skipped.length}` : ''}. Review them in the Agent drafts tab.${why ? '\n' + why : ''}`, !!(r.skipped && r.skipped.length && !r.added && !r.updated));
+    importSay(`Added ${r.added}${r.replaced ? `, replaced ${r.replaced} published` : ''}${r.updated ? `, refreshed ${r.updated}` : ''}${r.skipped && r.skipped.length ? `, skipped ${r.skipped.length}` : ''}. Review them in the Agent drafts tab.${why ? '\n' + why : ''}`, !!(r.skipped && r.skipped.length && !r.added && !r.updated));
     loadAgentDrafts();
   } catch(err){ importSay(err.message, true); }
   e.target.disabled = false;

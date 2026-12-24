@@ -76,6 +76,18 @@ const art = (slug, extra = {}) => ({ category: 'history', slug, title: `Title of
   r = await call('import_deep_dives', 'POST', { drafts: [art('good-two')] });
   ok('a rejected draft is not revived', r.added === 0 && /rejected/.test(r.skipped[0].why), JSON.stringify(r));
 
+  // replacing an article that is already published (opt-in only)
+  tables.agent_drafts.length = 0; tables.knowledge_deep_dives.length = 0;
+  tables.knowledge_deep_dives.push({ slug: 'flag', category: 'history', title: 'Old', body: 'old body', review_status: 'published' });
+  r = await call('import_deep_dives', 'POST', { drafts: [art('flag', { title: 'New flag' })] });
+  ok('a published article is left alone by default', r.replaced === 0 && tables.knowledge_deep_dives[0].body === 'old body' && /already in/.test(r.skipped[0].why), JSON.stringify(r));
+  r = await call('import_deep_dives', 'POST', { drafts: [art('flag', { title: 'New flag' })], replace_published: true });
+  ok('with the box ticked its text is replaced', r.replaced === 1 && tables.knowledge_deep_dives[0].title === 'New flag' && tables.knowledge_deep_dives[0].body.length > 200 && tables.agent_drafts.length === 0, JSON.stringify(r));
+  r = await call('import_deep_dives', 'POST', { drafts: [art('brand-new')], replace_published: true });
+  ok('with the box ticked a new article still arrives as a draft', r.added === 1 && r.replaced === 0, JSON.stringify(r));
+  r = await call('import_deep_dives', 'POST', { drafts: [{ ...art('flag'), body: 'too short' }], replace_published: true });
+  ok('a bad replacement is refused and the published text stays', r.replaced === 0 && tables.knowledge_deep_dives[0].title === 'New flag', JSON.stringify(r));
+
   // the real file
   const real = require('fs').existsSync(__dirname + '/fixtures/knowledge-drafts.json') ? require('./fixtures/knowledge-drafts.json') : null;
   if (real) {
