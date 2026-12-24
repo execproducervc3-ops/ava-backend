@@ -21,6 +21,18 @@ async function checkAuth(pw){
   return !!(hash && pw && await bcrypt.compare(pw, hash));
 }
 
+// One handbook article, as the deep-dive table needs it: a known category, a url-safe slug, a title and 200 to 20000 characters of plain text.
+function deepDiveProblem(d){
+  if (!d || typeof d !== 'object') return 'Not a draft.';
+  if (!core.REFERENCE_CATEGORIES.includes(d.category)) return `Unknown category "${d.category}".`;
+  if (!/^[a-z0-9-]{1,100}$/.test(String(d.slug || ''))) return 'The slug must be lowercase letters, numbers and hyphens.';
+  if (!String(d.title || '').trim() || String(d.title).length > 200) return 'A title of up to 200 characters is needed.';
+  const n = String(d.body || '').trim().length;
+  if (n < 200 || n > 20000) return 'The text must be between 200 and 20000 characters.';
+  if (/https?:\/\//i.test(String(d.body))) return 'The text contains a link; AVA\'s knowledge texts carry none.';
+  return null;
+}
+
 async function resolveGap(text){
   if(text) await supabase.from('unanswered_queries').update({ resolved: true }).ilike('query_text', text);
 }
@@ -41,6 +53,34 @@ exports.handler = async (event) => {
       const { error } = await supabase.from('agent_drafts').upsert({ agent: 'local_ava', kind: 'finding', subject: '__key__', payload: { hash, made_at: new Date().toISOString() }, status: 'rejected' }, { onConflict: 'agent,subject' });
       if (error) throw error;
       return json(200, { ok: true, key });
+    }
+
+    // Import knowledge: the handbook's deep-dive drafts (a JSON file) go in as pending drafts. Nothing is published
+    // until each one is approved in Agent drafts; a draft already approved or rejected is never re-added.
+    if (event.httpMethod === 'POST' && action === 'import_deep_dives') {
+      const body = JSON.parse(event.body || '{}');
+      const list = Array.isArray(body.drafts) ? body.drafts.slice(0, 200) : null;
+      if (!list || !list.length) return json(400, { error: 'No drafts found in that file.' });
+      const out = { added: 0, updated: 0, skipped: [] };
+      for (const d of list) {
+        const check = deepDiveProblem(d);
+        const slug = String((d && d.slug) || '').trim();
+        if (check) { out.skipped.push({ slug: slug || '(no slug)', why: check }); continue; }
+        const subject = `deep_dive:${slug}`;
+        const payload = { type: 'deep_dive', origin: 'handbook', category: d.category, slug, title: String(d.title).trim(),
+          body: String(d.body).replace(/\r/g, '').trim(), review_note: String(d.review_note || '').slice(0, 600), sources: [] };
+        const { data: prior, error: pErr } = await supabase.from('agent_drafts').select('id, status').eq('agent', 'handbook').eq('subject', subject).maybeSingle();
+        if (pErr) throw pErr;
+        if (prior && prior.status !== 'pending') { out.skipped.push({ slug, why: `already ${prior.status}` }); continue; }
+        const { data: live } = await supabase.from('knowledge_deep_dives').select('slug').eq('slug', slug).maybeSingle();
+        if (live) { out.skipped.push({ slug, why: 'already in AVA\'s knowledge' }); continue; }
+        const { error } = prior
+          ? await supabase.from('agent_drafts').update({ payload }).eq('id', prior.id)
+          : await supabase.from('agent_drafts').insert({ agent: 'handbook', kind: 'finding', subject, payload, status: 'pending' });
+        if (error) { out.skipped.push({ slug, why: error.message }); continue; }
+        if (prior) out.updated++; else out.added++;
+      }
+      return json(200, { ok: true, ...out });
     }
 
     if (event.httpMethod === 'GET' && action === 'list') {
@@ -131,6 +171,17 @@ exports.handler = async (event) => {
         if (error) throw error;
         published = 1;
         await resolveGap(draft.subject);
+      } else if (draft.kind === 'finding' && payload.type === 'deep_dive') {
+        // a handbook article: becomes a published deep-dive; your edits to the category, title and text are used
+        const rec = { category: body.category || payload.category, slug: payload.slug, title: body.title != null ? body.title : payload.title, body: body.body != null ? body.body : payload.body };
+        const problem = deepDiveProblem(rec);
+        if (problem) return json(400, { error: problem });
+        const { data: exists } = await supabase.from('knowledge_deep_dives').select('slug').eq('slug', rec.slug).maybeSingle();
+        if (exists) return json(409, { error: `A deep-dive called "${rec.slug}" already exists in AVA's knowledge. Reject this draft.` });
+        const { error } = await supabase.from('knowledge_deep_dives')
+          .insert({ category: rec.category, slug: rec.slug, title: String(rec.title).trim(), body: String(rec.body).replace(/\r/g, '').trim(), source_url: null, last_verified_at: now, review_status: 'published' });
+        if (error) throw error;
+        published = 1;
       } else if (draft.kind === 'finding' && payload.type === 'phone_number') {
         // a public office's number: added (or changed) in the Phone numbers table, as "To check"; your edits on the card are used
         const r = await phones.publishPhoneNumber(supabase, payload, body.edits);
