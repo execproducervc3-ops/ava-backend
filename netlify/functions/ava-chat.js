@@ -521,7 +521,7 @@ const WHATSAPP_STYLE = "You are replying inside WhatsApp, on a phone. Keep it sh
   "For a trip or day plan: do all your lookups in ONE round of tool calls (several at once), then answer. Give a short plan, " +
   "one line per day naming 2 or 3 places, no times, no long tips, then offer to go into any day in detail. " +
   "A long plan will not finish in time on WhatsApp. " +
-  "Never describe what you are doing or about to do (no \"Let me look that up\", no \"I'll check the web\"), and never comment on your own earlier answers or tools: write only the answer itself.";
+  "Never describe what you are doing or about to do (no \"Let me look that up\", no \"I'll check the web\"), and never comment on your own earlier answers or tools: write only the answer itself. Speak as \"I\": never say \"AVA's data\" or \"I can now\"; if something is not in what you found, say plainly \"I don't have that\" and offer what you do have.";
 
 async function callClaude(messages, opts){
   opts = opts || {};

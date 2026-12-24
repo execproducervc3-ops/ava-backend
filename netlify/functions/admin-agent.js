@@ -61,7 +61,8 @@ exports.handler = async (event) => {
       const body = JSON.parse(event.body || '{}');
       const list = Array.isArray(body.drafts) ? body.drafts.slice(0, 200) : null;
       if (!list || !list.length) return json(400, { error: 'No drafts found in that file.' });
-      const out = { added: 0, updated: 0, skipped: [] };
+      const replacePublished = body.replace_published === true;
+      const out = { added: 0, updated: 0, replaced: 0, skipped: [] };
       for (const d of list) {
         const check = deepDiveProblem(d);
         const slug = String((d && d.slug) || '').trim();
@@ -69,6 +70,15 @@ exports.handler = async (event) => {
         const subject = `deep_dive:${slug}`;
         const payload = { type: 'deep_dive', origin: 'handbook', category: d.category, slug, title: String(d.title).trim(),
           body: String(d.body).replace(/\r/g, '').trim(), review_note: String(d.review_note || '').slice(0, 600), sources: [] };
+        if (replacePublished) {
+          // Opt-in: an article that is already published gets its text replaced (the way to push a correction or an added paragraph).
+          const { data: pub } = await supabase.from('knowledge_deep_dives').select('slug').eq('slug', slug).maybeSingle();
+          if (pub) {
+            const { error: uErr } = await supabase.from('knowledge_deep_dives').update({ category: d.category, title: payload.title, body: payload.body, last_verified_at: new Date().toISOString(), review_status: 'published' }).eq('slug', slug);
+            if (uErr) out.skipped.push({ slug, why: uErr.message }); else out.replaced++;
+            continue;
+          }
+        }
         const { data: prior, error: pErr } = await supabase.from('agent_drafts').select('id, status').eq('agent', 'gap_research').eq('subject', subject).maybeSingle();
         if (pErr) throw pErr;
         if (prior && prior.status !== 'pending') { out.skipped.push({ slug, why: `already ${prior.status}` }); continue; }
