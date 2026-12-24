@@ -55,7 +55,7 @@ exports.handler = async (event) => {
       return json(200, { ok: true, key });
     }
 
-    // Import knowledge: the handbook's deep-dive drafts (a JSON file) go in as pending drafts. Nothing is published
+    // Import knowledge (stored under the agent name gap_research, one of the names agent_drafts accepts; payload.origin says 'handbook'): the deep-dive drafts (a JSON file) go in as pending drafts. Nothing is published
     // until each one is approved in Agent drafts; a draft already approved or rejected is never re-added.
     if (event.httpMethod === 'POST' && action === 'import_deep_dives') {
       const body = JSON.parse(event.body || '{}');
@@ -69,14 +69,14 @@ exports.handler = async (event) => {
         const subject = `deep_dive:${slug}`;
         const payload = { type: 'deep_dive', origin: 'handbook', category: d.category, slug, title: String(d.title).trim(),
           body: String(d.body).replace(/\r/g, '').trim(), review_note: String(d.review_note || '').slice(0, 600), sources: [] };
-        const { data: prior, error: pErr } = await supabase.from('agent_drafts').select('id, status').eq('agent', 'handbook').eq('subject', subject).maybeSingle();
+        const { data: prior, error: pErr } = await supabase.from('agent_drafts').select('id, status').eq('agent', 'gap_research').eq('subject', subject).maybeSingle();
         if (pErr) throw pErr;
         if (prior && prior.status !== 'pending') { out.skipped.push({ slug, why: `already ${prior.status}` }); continue; }
         const { data: live } = await supabase.from('knowledge_deep_dives').select('slug').eq('slug', slug).maybeSingle();
         if (live) { out.skipped.push({ slug, why: 'already in AVA\'s knowledge' }); continue; }
         const { error } = prior
           ? await supabase.from('agent_drafts').update({ payload }).eq('id', prior.id)
-          : await supabase.from('agent_drafts').insert({ agent: 'handbook', kind: 'finding', subject, payload, status: 'pending' });
+          : await supabase.from('agent_drafts').insert({ agent: 'gap_research', kind: 'finding', subject, payload, status: 'pending' });
         if (error) { out.skipped.push({ slug, why: error.message }); continue; }
         if (prior) out.updated++; else out.added++;
       }
