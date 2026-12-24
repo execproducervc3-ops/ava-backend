@@ -499,6 +499,20 @@ function lastUserText(msgs){
 
 // Set per request (one request at a time per function instance): where the answer will be shown.
 let REQ_CHANNEL = 'web';
+// The part of one model response that is the answer to read out: the text after its last tool or search block.
+// A response that is still working (it called one of our tools, or paused mid-search) has no answer yet, so it gives ''.
+// A response with no tool blocks at all is plain text and is kept whole.
+function answerText(content, stillWorking){
+  if(stillWorking) return '';
+  const isTool = b => b && b.type !== 'text' && b.type !== 'thinking' && b.type !== 'redacted_thinking';
+  let last = -1;
+  content.forEach((b, i) => { if(isTool(b)) last = i; });
+  const parts = content.slice(last + 1).filter(b => b.type === 'text').map(b => b.text);
+  if(!parts.join('').trim() && last >= 0) return '';
+  return parts.join('\n\n');
+}
+module.exports.answerText = answerText;
+
 const WHATSAPP_STYLE = "You are replying inside WhatsApp, on a phone. Keep it short: usually 1 to 3 short sentences, " +
   "never more than about 500 characters. Give the direct answer first (the place, price, time or yes/no), then stop. " +
   "List at most 3 options, one per line, each just name and price or the key detail. No headings, no long intros, no " +
@@ -506,7 +520,8 @@ const WHATSAPP_STYLE = "You are replying inside WhatsApp, on a phone. Keep it sh
   "\"Want more options?\" instead of including it. " +
   "For a trip or day plan: do all your lookups in ONE round of tool calls (several at once), then answer. Give a short plan, " +
   "one line per day naming 2 or 3 places, no times, no long tips, then offer to go into any day in detail. " +
-  "A long plan will not finish in time on WhatsApp.";
+  "A long plan will not finish in time on WhatsApp. " +
+  "Never describe what you are doing or about to do (no \"Let me look that up\", no \"I'll check the web\"), and never comment on your own earlier answers or tools: write only the answer itself.";
 
 async function callClaude(messages, opts){
   opts = opts || {};
@@ -765,7 +780,10 @@ exports.handler = async (event) => {
       const data = await callWithBudget(messages, startTime);
       if(data.skipped || data.timedOut){ budgetExceeded = true; break; }
       const toolUseBlocks = (data.content || []).filter(b => b.type === 'tool_use' && CUSTOM_TOOL_NAMES.includes(b.name));
-      const textBlocks = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n\n');
+      // Only the words she writes AFTER her lookups are the answer. Text written before or between tool calls is her
+      // thinking out loud ("Let me look that up", "neither tool had it, so I'll search the web"), and a pause_turn
+      // response is not finished yet, so none of that is kept for the person to read.
+      const textBlocks = answerText(data.content || [], toolUseBlocks.length > 0 || data.stop_reason === 'pause_turn');
       if(textBlocks) finalText += (finalText ? '\n\n' : '') + textBlocks;
 
       if(toolUseBlocks.length){
