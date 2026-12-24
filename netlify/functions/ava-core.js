@@ -1399,35 +1399,86 @@ async function queryDeepDive(category, slug){
 // content only, in one call: a matching reference_knowledge summary is
 // always short and safe; a matching deep-dive is bounded to one document,
 // the same safe limit already proven for query_deep_dive itself.
+// Words that carry no meaning in a search ("tell me about the national flag" is about "national flag").
+const SEARCH_STOP = new Set(['the','and','for','with','from','about','what','whats','tell','told','give','show','how','who','was','were','are','our','their','his','her','its','you','your','any','all','can','did','does','has','have','that','this','these','those','into','than','then','when','where','which','why','also','please','more','some','info','information']);
+function searchTokens(q){
+  return [...new Set(String(q || '').toLowerCase().replace(/[^a-z0-9\u00c0-\u024f'\- ]+/g, ' ').split(/\s+/)
+    .map(t => t.replace(/^['-]+|['-]+$/g, '')).filter(t => t.length >= 3 && !SEARCH_STOP.has(t)))].slice(0, 8);
+}
+const cleanForFilter = (t) => String(t).replace(/[,()%*\\]/g, ' ').trim();   // keep a typed term from breaking the PostgREST filter
+const countIn = (hay, needle) => { let n = 0, i = 0; if(!needle) return 0; while((i = hay.indexOf(needle, i)) !== -1){ n++; i += needle.length; } return n; };
+
+// Best-first order for what a search found. A whole-phrase hit in the title beats everything, then words in the
+// title, then the whole phrase in the text, then how often the words appear, with a nudge towards the shorter,
+// more specific document. A broad timeline that merely mentions the word no longer shadows the article about it.
+// Several words must mostly be present (at least two, or all of them when there are fewer) unless the phrase matched.
+function rankSearchHits(rows, query, textKey){
+  const phrase = String(query || '').trim().toLowerCase();
+  const tokens = searchTokens(phrase);
+  const need = Math.min(2, tokens.length);
+  const scored = [];
+  for(const row of rows || []){
+    const title = String(row.title || '').toLowerCase(), text = String(row[textKey] || '').toLowerCase();
+    const phraseTitle = !!phrase && title.includes(phrase), phraseText = !!phrase && text.includes(phrase);
+    let present = 0, score = 0;
+    for(const t of tokens){
+      const inTitle = title.includes(t), n = countIn(text, t);
+      if(inTitle || n) present++;
+      if(inTitle) score += 20;
+      score += Math.min(5, n) * 2;
+    }
+    if(!(phraseTitle || phraseText) && present < need) continue;
+    if(phraseTitle) score += 100 + (title.startsWith(phrase) ? 15 : 0);   // a title that begins with what was asked is the likeliest article
+    if(phraseText && !phraseTitle) score += 30;
+    if(tokens.length && present === tokens.length) score += 40;
+    score -= Math.min(20, text.length / 2000);
+    scored.push({ row, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).map(x => x.row);
+}
+
 async function searchKnowledgeBase(query){
   const q = (query || '').trim();
   if(!q) return { note: 'No search term given.' };
   try{
-    const { data: refMatches, error: refErr } = await supabase
+    const phrase = cleanForFilter(q), tokens = searchTokens(q).map(cleanForFilter);
+    const terms = [...new Set([phrase, ...tokens])].filter(Boolean);
+    const orFor = (cols) => terms.flatMap(t => cols.map(c => `${c}.ilike.%${t}%`)).join(',');
+
+    const { data: refRows, error: refErr } = await supabase
       .from('reference_knowledge')
       .select('category, title, summary, source_url')
       .eq('active', true)
-      .or(`title.ilike.%${q}%,summary.ilike.%${q}%`)
-      .limit(1);
+      .or(orFor(['title', 'summary']))
+      .limit(12);
     if(refErr) throw refErr;
 
-    const { data: deepMatches, error: deepErr } = await supabase
-      .from('knowledge_deep_dives')
-      .select('slug, category, title, body, source_url')
-      .eq('review_status', 'published')
-      .or(`title.ilike.%${q}%,body.ilike.%${q}%`)
-      .limit(1);
+    // Titles first (a handful, cheap), then up to a dozen more that only mention it in the text.
+    const DEEP_COLS = 'slug, category, title, body, source_url';
+    const { data: byTitle, error: deepErr } = await supabase
+      .from('knowledge_deep_dives').select(DEEP_COLS).eq('review_status', 'published')
+      .or(orFor(['title'])).limit(12);
     if(deepErr) throw deepErr;
+    const { data: byText, error: textErr } = await supabase
+      .from('knowledge_deep_dives').select(DEEP_COLS).eq('review_status', 'published')
+      .or(orFor(['body'])).limit(12);
+    if(textErr) throw textErr;
+    const seen = new Set();
+    const deepRows = [...(byTitle || []), ...(byText || [])].filter(r => !seen.has(r.slug) && seen.add(r.slug));
 
-    const refResult = refMatches && refMatches.length ? refMatches[0] : null;
-    const deepResult = deepMatches && deepMatches.length ? deepMatches[0] : null;
+    const refRanked = rankSearchHits(refRows, q, 'summary');
+    const deepRanked = rankSearchHits(deepRows, q, 'body');
+    const refResult = refRanked.length ? refRanked[0] : null;
+    const deepResult = deepRanked.length ? deepRanked[0] : null;
+    // Other documents that also matched: titles only, so she can name them or ask a narrower question.
+    const otherDeepDives = deepRanked.slice(1, 4).map(r => ({ slug: r.slug, title: r.title }));
 
     // Approved facts from the news ("News updates: <category>" deep dives): just the dated entries that match,
     // newest first, so a recent change is seen even when an older write-up matched above.
     let newsUpdates = [];
     try{
       const { data: upd } = await supabase.from('knowledge_deep_dives').select('title, body')
-        .eq('review_status', 'published').like('slug', 'news-updates-%').ilike('body', `%${q}%`).limit(5);
+        .eq('review_status', 'published').like('slug', 'news-updates-%').ilike('body', `%${phrase}%`).limit(5);
       const ql = q.toLowerCase();
       newsUpdates = (upd || []).flatMap(d => d.body.split(/\n(?=## )/).filter(e => e.startsWith('## ') && e.toLowerCase().includes(ql))
         .map(e => ({ from: d.title, entry: e.trim() }))).reverse().slice(0, 3);
@@ -1437,7 +1488,7 @@ async function searchKnowledgeBase(query){
       await logUnansweredQuery(q, 'knowledge_search');
       return { note: `Nothing found for "${q}" in AVA's reference or deep-dive knowledge.` };
     }
-    return { referenceMatch: refResult, deepDiveMatch: deepResult, ...(newsUpdates.length ? { newsUpdates, newsUpdatesNote: 'Recent approved changes from SVG news; newer than the write-ups above, each with its date and source.' } : {}) };
+    return { referenceMatch: refResult, deepDiveMatch: deepResult, ...(otherDeepDives.length ? { otherDeepDives } : {}), ...(newsUpdates.length ? { newsUpdates, newsUpdatesNote: 'Recent approved changes from SVG news; newer than the write-ups above, each with its date and source.' } : {}) };
   } catch(err){
     console.error('searchKnowledgeBase error:', err);
     return { note: 'Could not reach the knowledge base right now.' };
@@ -1844,7 +1895,7 @@ async function submitBusinessLead(f, ctx){
   }
 }
 
-module.exports = { getMenus,
+module.exports = { rankSearchHits, searchTokens, getMenus,
   queryDirections, searchGooglePlaces, findPointOfInterestByName, listDeepDives, matchSpeciesPhotos,
   queryRetailPriceDB, queryMultipleRetailPrices, queryNewsDB, queryEconomicData, queryImfData,
   queryFerrySchedule, generateLuckyNumbers, queryDirectory, queryMenuItems, queryHealthData,
