@@ -468,6 +468,7 @@ function noteShown(kind, ids){
 async function recordUsage(ok, errorText, startTime, deviceId, question){
   const r = REQ; REQ = null;
   if(!r) return;
+  if(r.skipLog) return;   // AVA's own daily quality check: not a real visitor, keep it out of the usage numbers
   try{
     const device = hashDeviceId(deviceId);
     if(r.webSearches > 0) r.tools.add('web_search');
@@ -709,6 +710,8 @@ exports.handler = async (event) => {
 
   const startTime = Date.now();
   REQ = newReq();
+  { const hh = event.headers || {}; const key = hh['x-agent-key'] || hh['X-Agent-Key'];
+    REQ.skipLog = body.qa === true && !!process.env.ADMIN_SECRET && key === process.env.ADMIN_SECRET; }
   try{
     // Cost control: only the last few turns go to Claude. Older turns are
     // re-billed on every request, and rarely matter for a concierge chat.

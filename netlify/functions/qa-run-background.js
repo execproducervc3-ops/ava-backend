@@ -13,7 +13,7 @@ exports.handler = async (event) => {
   const base = process.env.URL || process.env.DEPLOY_PRIME_URL;
   if (!base) return { statusCode: 500, body: 'no site URL' };
   const st = H.store(getStore), started = Date.now();
-  const ask = Q.askOverHttp(`${base}/.netlify/functions/ava-chat`);
+  const ask = Q.askOverHttp(`${base}/.netlify/functions/ava-chat`, { 'x-agent-key': process.env.ADMIN_SECRET });
   const results = [];
   for (const q of Q.load()) {
     if (Date.now() - started > MAX_MS) { console.log('qa-run: stopped at the time limit'); break; }

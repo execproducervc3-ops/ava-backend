@@ -30,9 +30,9 @@ async function runAll(ask, { only, delayMs = 400 } = {}) {
 }
 
 // One question through the live function over HTTP. channel 'whatsapp' gets the short style, as on the 784 number.
-function askOverHttp(url) {
+function askOverHttp(url, headers) {
   return async (q) => {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channel: q.channel || 'web', messages: [{ role: 'user', content: q.q }] }), signal: AbortSignal.timeout(30000) });
+    const res = await fetch(url, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, headers || {}), body: JSON.stringify({ qa: !!headers, channel: q.channel || 'web', messages: [{ role: 'user', content: q.q }] }), signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const j = await res.json(); return j.text || '';
   };
