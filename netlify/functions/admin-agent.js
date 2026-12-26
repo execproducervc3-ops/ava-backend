@@ -100,7 +100,7 @@ exports.handler = async (event) => {
         .eq('status', status).not('subject', 'in', '("__run_lock__","__news_cursor__","__ckg_cursor__","__key__","__phones_lock__","__phones_cursor__")')
         .not('subject', 'like', 'asked:%').not('subject', 'like', 'wanted:%').order('created_at', { ascending: false }).limit(200);
       if (error) throw error;
-      return json(200, { drafts: data || [], categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES, news: newsFacts.CATEGORIES }, islands: core.ISLANDS });
+      return json(200, { drafts: (data || []).filter((d) => !(d.payload && d.payload.merged_into)), categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES, news: newsFacts.CATEGORIES }, islands: core.ISLANDS });
     }
 
     if (event.httpMethod === 'POST' && ['approve', 'reject', 'run', 'drop_item'].includes(action)) {
@@ -121,6 +121,10 @@ exports.handler = async (event) => {
           if (waitMins) return json(200, { ok: true, message: `The phone-number agent already ran recently. It can run again in about ${waitMins} minutes. (This limit stops runaway API costs.)` });
           await core.triggerBackground('agent-phone-numbers-background');
           return json(200, { ok: true, message: 'The phone-number agent started. Any numbers it finds appear here as drafts in a few minutes.' });
+        }
+        if (body.agent === 'merge_finds') {
+          await core.triggerBackground('agent-consolidate-background');
+          return json(200, { ok: true, message: "Merging started. Pending finds that share a topic are being folded into one draft each; refresh the list in a minute." });
         }
         return json(400, { error: 'Unknown agent' });
       }

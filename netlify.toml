@@ -61,6 +61,10 @@
 [functions."agent-port"]
   schedule = "20 8 * * *"
 
+# Folds local AVA's pending finds that share a topic into one draft each, so the review list stays short.
+[functions."agent-consolidate"]
+  schedule = "40 10 * * *"
+
 [functions."agent-data-quality"]
   schedule = "@weekly"
 
