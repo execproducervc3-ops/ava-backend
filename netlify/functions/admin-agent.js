@@ -5,7 +5,8 @@ const bcrypt = require('bcryptjs');
 const core = require('./agent-core');
 const newsFacts = require('./news-facts.js');
 const phones = require('./agent-phones-core.js');
-const { tidy } = require('./brain-drafts.js');   // strips markdown and stray symbols from what goes into AVA's knowledge
+const { tidy, askHaiku, paragraphOk } = require('./brain-drafts.js');
+const { consolidate, joined } = require('./brain-consolidate.js');   // strips markdown and stray symbols from what goes into AVA's knowledge
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 const CORS = {
@@ -102,7 +103,7 @@ exports.handler = async (event) => {
       return json(200, { drafts: data || [], categories: { poi: core.POI_CATEGORIES, reference: core.REFERENCE_CATEGORIES, news: newsFacts.CATEGORIES }, islands: core.ISLANDS });
     }
 
-    if (event.httpMethod === 'POST' && ['approve', 'reject', 'run'].includes(action)) {
+    if (event.httpMethod === 'POST' && ['approve', 'reject', 'run', 'drop_item'].includes(action)) {
       const body = JSON.parse(event.body || '{}');
 
       if (action === 'run') {
@@ -130,6 +131,26 @@ exports.handler = async (event) => {
       if (draft.status !== 'pending') return json(409, { error: `Draft already ${draft.status}` });
       const payload = draft.payload || {};
       const now = new Date().toISOString();
+
+      // a merged draft: take one find out (it was wrong). With two or more left the paragraph is written again from them; with one left it is that find as it came.
+      if (action === 'drop_item') {
+        const items = Array.isArray(payload.items) ? payload.items : [];
+        const at = Number(body.index);
+        if (!Number.isInteger(at) || at < 0 || at >= items.length) return json(400, { error: 'That find is not in this draft.' });
+        const left = items.filter((_, i) => i !== at);
+        if (!left.length) { await supabase.from('agent_drafts').update({ status: 'rejected', reviewed_at: now }).eq('id', draft.id); return json(200, { ok: true, remaining: 0 }); }
+        const next = { ...payload, sources: [...new Set(left.map(i => i.source))] };
+        next.one_source = next.sources.length < 2;
+        if (left.length === 1) { next.items = undefined; next.fact = left[0].fact; next.quote = left[0].quote; next.article_title = left[0].title; }
+        else {
+          const gs = await consolidate(left.map(i => ({ category: payload.category, subject: draft.subject, fact: i.fact, quote: i.quote, url: i.source, title: i.title })), askHaiku, paragraphOk);
+          next.items = left; next.article_title = `${left.length} finds on one topic`;
+          next.fact = gs.length === 1 && gs[0].items.length === left.length ? gs[0].paragraph : joined(left.map(i => ({ fact: i.fact })));
+        }
+        const { error } = await supabase.from('agent_drafts').update({ payload: next }).eq('id', draft.id);
+        if (error) throw error;
+        return json(200, { ok: true, remaining: left.length });
+      }
 
       if (action === 'reject') {
         if (body.dismiss_gap) await resolveGap(payload.resolve_gap_text || draft.subject);

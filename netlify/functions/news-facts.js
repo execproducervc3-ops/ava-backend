@@ -66,13 +66,13 @@ async function publishNewsFact(payload, edited){
   const category = CATEGORIES.includes(edited.category) ? edited.category : payload.category;
   const fact = String(edited.fact || payload.fact || '').trim();
   const subject = String(edited.subject || payload.subject || '').trim();
-  const src = (payload.sources || [])[0] || null;
+  const srcs = [...new Set((payload.sources || []).filter(Boolean))], src = srcs[0] || null;
   if(!fact || fact.length < 20) throw new Error('The fact is too short to publish.');
   // Facts local AVA found on the web go in their own write-up per category, apart from news.
   const web = payload.origin === 'local_ava';
   const slug = web ? `researched-${category.replace(/_/g, '-')}` : `news-updates-${category.replace(/_/g, '-')}`;
   const day = new Date().toISOString().slice(0, 10);
-  const entry = `## ${day} · ${subject}\n${fact}${src ? `\nSource: ${src}` : ''}${payload.one_source && !edited.confirmed ? '\n(One source so far.)' : ''}`;
+  const entry = `## ${day} · ${subject}\n${fact}${srcs.length > 1 ? `\nSources: ${srcs.join(' ; ')}` : src ? `\nSource: ${src}` : ''}${payload.one_source && !edited.confirmed ? '\n(One source so far.)' : ''}`;
   const now = new Date().toISOString();
   const { data: doc } = await supabase.from('knowledge_deep_dives').select('slug, body').eq('slug', slug).maybeSingle();
   if(doc){
