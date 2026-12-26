@@ -2633,6 +2633,7 @@ async function loadAgentDrafts(){
       h += `<div class="placement-name" style="margin-bottom:4px;">${isChange ? 'Change a number' : 'New number'}: ${escapeHtml(isChange ? (p.current_name || p.name) : p.name)}</div>
         <div class="reviewreason">${p.official ? 'From an official gov.vc page' : 'Not a gov.vc page: check it before approving'} &middot; ${escapeHtml(({ miss: 'people asked AVA for this', wanted: 'a public body AVA has no number for', recheck: 'a re-check of a number AVA holds' })[p.why] || '')}</div>
         ${isChange ? `<div style="font-size:13.5px; margin:6px 0;">AVA holds <b>${escapeHtml(p.current_phone)}</b>. The source now says <b>${escapeHtml(p.phone)}</b>.</div>` : ''}
+        ${Array.isArray(p.items) && p.items.length > 1 ? `<details style="margin:6px 0 8px;"><summary style="cursor:pointer; font-size:13px; color:var(--soft);">Built from ${p.items.length} finds: check each against its page</summary>${p.items.map((it, ix) => `<div style="font-size:13px; margin:6px 0; padding:6px 10px; border-left:3px solid var(--line);"><div>${escapeHtml(it.fact)}${agentStatus === 'pending' ? ` <button class="btn-danger" data-agent-act="drop" data-item="${ix}" style="float:right; padding:2px 8px; font-size:12px;">Remove this one</button>` : ''}</div><div style="color:var(--soft); margin-top:2px;">The page says: &ldquo;${escapeHtml(it.quote)}&rdquo; &middot; <a href="${escapeHtml(it.source)}" target="_blank" rel="noopener">${escapeHtml(it.title || it.source)}</a></div></div>`).join('')}</details>` : ''}
         ${p.quote ? `<div style="font-size:13.5px; margin:6px 0 8px; padding:8px 10px; border-left:3px solid var(--line); color:var(--soft);">The page says: &ldquo;${escapeHtml(p.quote)}&rdquo;</div>` : ''}
         <div class="draftfields">
           <div><label>Phone</label><input class="a-pphone" value="${escapeHtml(p.phone)}"></div>
@@ -2657,7 +2658,7 @@ async function loadAgentDrafts(){
         <div class="draftfields">
           <div><label>Goes under</label><select class="a-ncat">${agentOpts((agentMeta.categories && agentMeta.categories.news) || [p.category], p.category)}</select></div>
           <div><label>Label</label><input class="a-nsub" value="${escapeHtml(d.subject)}"></div>
-          <div class="full"><label>The fact, as AVA will know it</label><textarea class="a-nfact" style="min-height:80px;">${escapeHtml(p.fact)}</textarea></div>
+          <div class="full"><label>The fact, as AVA will know it</label><textarea class="a-nfact" style="min-height:${Array.isArray(p.items) && p.items.length > 1 ? 150 : 80}px;">${escapeHtml(p.fact)}</textarea></div>
           <div class="full"><label><input type="checkbox" class="a-nconf" style="width:auto; margin:0 6px 0 0;">I've confirmed this from another source</label></div>
         </div>${agentLinks(p.sources)}`;
     } else {
@@ -2788,6 +2789,15 @@ document.getElementById('agentDraftsList').addEventListener('click', async (e) =
     else if(d.payload && d.payload.type === 'phone_number'){ if(!confirm('Add this number to the Phone numbers list (as To check) now?')) return; }
     else if(d.payload && d.payload.type === 'deep_dive'){ if(!confirm('Publish this article to AVA\'s knowledge now?')) return; }
     else if(d.payload && d.payload.type === 'news_fact'){ if(!confirm('Add this to AVA\'s knowledge now?')) return; }
+  } else if(act === 'drop'){
+    if(!confirm('Take this find out? The text above is written again from the others, so any edits you made to it are replaced.')) return;
+    btn.disabled = true;
+    try{
+      const r = await agentApi('drop_item', 'POST', { id: d.id, index: +btn.dataset.item });
+      agentSay(r.remaining ? `Removed. ${r.remaining} left in this draft.` : 'Removed; nothing was left, so the draft was rejected.', false);
+      loadAgentDrafts();
+    } catch(err){ agentSay(err.message, true); btn.disabled = false; }
+    return;
   } else {
     if(!confirm(act === 'reject_dismiss' ? 'Reject and remove this question from the gaps list?' : 'Reject this draft?')) return;
     body.dismiss_gap = act === 'reject_dismiss';
