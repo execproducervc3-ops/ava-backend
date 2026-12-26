@@ -267,6 +267,23 @@
   </div>
 
   <div class="panel">
+    <h2>Port schedule</h2>
+    <div class="empty-note" style="margin-bottom:10px;">Cruise ship calls from the Port Authority's public schedule (svgpa.portcall.com). AVA pulls it once a day and keeps a log of what changed: new calls, calls dropped, a status moving between Requested, Booked and Conflicted, and changed times, berths or guest numbers. Guest numbers are the ship's capacity, not how many come ashore.</div>
+    <div class="empty-note" id="ptMsg" style="display:none; margin-bottom:8px;"></div>
+    <div id="ptRun" style="color:var(--soft); font-size:13px; margin-bottom:8px;"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+      <button type="button" class="btn-secondary" id="ptRunBtn">Pull it now</button>
+      <label style="margin:0;">Changes in the last</label>
+      <select id="ptDays"><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select>
+    </div>
+    <b>What changed</b>
+    <div id="ptChanges" style="margin-bottom:14px;"></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;"><b>Coming up (next 45 days)</b>
+      <label style="display:flex; gap:6px; align-items:center; margin:0;"><input type="checkbox" id="ptPier" style="width:auto; margin:0;"> Kingstown cruise piers only</label></div>
+    <div id="ptUpcoming"></div>
+  </div>
+
+  <div class="panel">
     <h2>Live streams</h2>
     <div class="empty-note" style="margin-bottom:10px;">Streams AVA can point people to: what is live now, what is coming up, and past streams as replays. AVA watches the YouTube channels below every 15 minutes. For Facebook or anything else, add the link by hand. When someone asks AVA about an event such as Nine Mornings, it offers the live link and the replays.</div>
     <div class="empty-note" id="lsMsg" style="display:none; margin-bottom:8px;"></div>
@@ -825,6 +842,7 @@ async function tryLogin(password, showErrors){
   loadPhoneNumbers();
   loadLegal();
   loadStreams();
+  loadPort();
   loadTours();
   return true;
 }
@@ -3839,6 +3857,48 @@ document.addEventListener('click', async (e) => {
     else if(a === 'del'){ if(!confirm('Delete this stop?')) return; await trApi('delete_stop', 'POST', { id }); }
     trSay('Saved.', true); await loadTours();
   } catch(err){ trSay(err.message); }
+});
+
+// ---------------------------------------------------------------- Port schedule
+const PT_API = '/.netlify/functions/admin-port';
+let ptData = { changes: [], upcoming: [], last_run: null };
+function ptSay(t, ok){ const m = document.getElementById('ptMsg'); if(!m) return; m.style.display = t ? 'block' : 'none'; m.textContent = t; m.style.color = ok === 'warn' ? '#d9a03c' : ok ? '' : '#b3261e'; }
+async function ptApi(action, method, qs){
+  const res = await fetch(PT_API + '?action=' + action + (qs ? '&' + qs : ''), { method, headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: method === 'POST' ? '{}' : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+const ptTime = (iso, short) => iso ? new Date(iso).toLocaleString('en-GB', Object.assign({ timeZone: 'America/St_Vincent', hour12: true }, short ? { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })) : '';
+const PT_KIND = { new: 'New', removed: 'Dropped', status: 'Status', time: 'Time', berth: 'Berth', guests: 'Guests', vessel: 'Ship' };
+async function loadPort(){
+  const el = document.getElementById('ptChanges'); if(!el) return;
+  try{ ptData = await ptApi('list', 'GET', 'days=' + document.getElementById('ptDays').value); ptSay(''); } catch(e){ ptSay(e.message); el.innerHTML = ''; document.getElementById('ptUpcoming').innerHTML = ''; return; }
+  renderPort();
+}
+function renderPort(){
+  const lr = ptData.last_run, run = document.getElementById('ptRun');
+  if(lr){ const s = lr.data || {}; const n = Object.values(s.changes || {}).reduce((a, b) => a + b, 0);
+    run.textContent = 'Last pulled ' + ptTime(lr.fetched_at) + ': ' + s.visits + ' calls' + (s.baseline ? ' (first pull, saved as the starting point)' : ', ' + n + ' change' + (n === 1 ? '' : 's')) + (s.errors && s.errors.length ? ' \u00b7 problems: ' + s.errors.join('; ') : '') + '.'; }
+  else run.textContent = 'Not pulled yet. It runs every morning, or press "Pull it now".';
+  const el = document.getElementById('ptChanges');
+  el.innerHTML = ptData.changes.map(c => `<div style="border-top:1px solid var(--line); padding:8px 0;">
+      <div><b>${escapeHtml(c.vessel || '')}</b> <span style="color:var(--soft); font-size:12px;">${escapeHtml(PT_KIND[c.kind] || c.kind)} \u00b7 ${escapeHtml(ptTime(c.arrival, true))}${c.berth ? ' \u00b7 ' + escapeHtml(c.berth) : ''}</span></div>
+      <div style="font-size:13px;">${escapeHtml(c.note || '')}${c.kind === 'time' && c.before && c.after ? ' (' + escapeHtml(ptTime(c.before.arrival, true)) + ' to ' + escapeHtml(ptTime(c.after.arrival, true)) + ')' : ''}</div>
+      <div style="color:var(--soft); font-size:12px;">seen ${escapeHtml(ptTime(c.seen_at, true))}</div></div>`).join('') || '<div class="empty-note">No changes in this period.</div>';
+  const pier = document.getElementById('ptPier').checked;
+  const rows = ptData.upcoming.filter(v => !pier || /cruise pier/i.test(v.berth || ''));
+  document.getElementById('ptUpcoming').innerHTML = rows.map(v => `<div style="border-top:1px solid var(--line); padding:6px 0; font-size:13px; display:flex; gap:10px; flex-wrap:wrap; justify-content:space-between;">
+      <span><b>${escapeHtml(v.vessel)}</b> \u00b7 ${escapeHtml(ptTime(v.arrival, true))}${v.departure ? ' to ' + escapeHtml(ptTime(v.departure, true)) : ''}</span>
+      <span style="color:var(--soft);">${escapeHtml(v.berth || '')}${v.expected_guests ? ' \u00b7 up to ' + escapeHtml(String(v.expected_guests)) + ' guests' : ''} \u00b7 ${escapeHtml(v.status_label)}</span></div>`).join('') || '<div class="empty-note">Nothing in this period.</div>';
+}
+document.getElementById('ptDays').addEventListener('change', loadPort);
+document.getElementById('ptPier').addEventListener('change', renderPort);
+document.getElementById('ptRunBtn').addEventListener('click', async (e) => {
+  e.target.disabled = true; ptSay('Pulling the schedule\u2026', true);
+  try{ const r = await ptApi('run', 'POST'); const s = r.summary || {}; ptSay('Done: ' + s.visits + ' calls' + (s.baseline ? ' saved as the starting point.' : '.') + (s.errors && s.errors.length ? ' Problems: ' + s.errors.join('; ') : ''), s.errors && s.errors.length ? 'warn' : true); await loadPort(); }
+  catch(err){ ptSay(err.message); }
+  e.target.disabled = false;
 });
 
 // ---------------------------------------------------------------- Live streams
