@@ -57,6 +57,10 @@
 [functions."agent-streams"]
   schedule = "*/15 * * * *"
 
+# Pulls the Port Authority's public cruise schedule once a day and logs what changed. A few small requests.
+[functions."agent-port"]
+  schedule = "20 8 * * *"
+
 [functions."agent-data-quality"]
   schedule = "@weekly"
 
