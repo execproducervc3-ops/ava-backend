@@ -273,6 +273,12 @@
     <div style="margin-bottom:10px;"><button type="button" class="btn-secondary" id="kvRefresh">Refresh</button> <span id="kvAsOf" style="color:var(--soft); font-size:12px;"></span></div>
     <div id="kvTotal" style="font-size:15px; margin-bottom:10px;"></div>
     <div id="kvGroups"></div>
+    <div style="margin-top:14px; border-top:1px solid var(--line); padding-top:12px;">
+      <b>Coverage check</b>
+      <div class="empty-note" style="margin:6px 0 8px;">Counts the words in her written knowledge and checks how many of her documents mention each subject on a checklist (parishes, islands, history, law, economy, culture, everyday life). It matches on keywords, so treat it as a guide to what is thin, not a verdict. It takes a few seconds.</div>
+      <button type="button" class="btn-secondary" id="kvCovBtn">Run coverage check</button>
+      <div id="kvCov" style="margin-top:10px;"></div>
+    </div>
   </div>
 
   <div class="panel">
@@ -3899,6 +3905,21 @@ async function loadKnowledge(){
   }catch(e){ msg.style.display = 'block'; msg.textContent = e.message; msg.style.color = '#b3261e'; }
 }
 document.getElementById('kvRefresh').addEventListener('click', loadKnowledge);
+document.getElementById('kvCovBtn').addEventListener('click', async (e) => {
+  const out = document.getElementById('kvCov'); e.target.disabled = true; out.innerHTML = '<div class="empty-note">Checking\u2026</div>';
+  try{
+    const res = await fetch('/.netlify/functions/admin-knowledge?action=coverage', { headers: { 'X-Admin-Secret': secret } });
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+    const n = (x) => x.toLocaleString('en-GB'), col = { none: '#b3261e', thin: '#d9a03c', ok: '', strong: '#2e7d32' }, tag = { none: 'nothing', thin: 'thin', ok: 'ok', strong: 'strong' };
+    out.innerHTML = `<div style="margin-bottom:8px;"><b>${n(d.words.total)}</b> words of written knowledge (articles ${n(d.words.articles)} \u00b7 deep dives ${n(d.words.deep_dives)} \u00b7 reference ${n(d.words.reference)}) across ${n(d.documents.articles + d.documents.deep_dives + d.documents.reference)} documents.</div>
+      <div style="margin-bottom:8px;">Of ${d.checked} subjects checked: <b style="color:#b3261e;">${d.none} with nothing</b>, <b style="color:#d9a03c;">${d.thin} thin</b> (under 3 documents).</div>` +
+      d.groups.map(g => `<details style="border-top:1px solid var(--line); padding:6px 0;"><summary style="cursor:pointer;"><b>${escapeHtml(g.group)}</b> <span style="color:var(--soft);">\u00b7 ${g.items.filter(i => i.level === 'none' || i.level === 'thin').length} to improve</span></summary>` +
+        g.items.slice().sort((a, b) => a.docs - b.docs).map(i => `<div style="display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:2px 0;"><span>${escapeHtml(i.label)}</span><span style="color:${col[i.level]};">${n(i.docs)} \u00b7 ${tag[i.level]}</span></div>`).join('') + '</details>').join('');
+  }catch(err){ out.innerHTML = '<div class="empty-note" style="color:#b3261e;">' + escapeHtml(err.message) + '</div>'; }
+  e.target.disabled = false;
+});
+
 
 // ---------------------------------------------------------------- Port schedule
 const PT_API = '/.netlify/functions/admin-port';
