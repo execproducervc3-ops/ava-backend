@@ -1895,7 +1895,10 @@ async function submitBusinessLead(f, ctx){
   }
 }
 
-module.exports = { rankSearchHits, searchTokens, getMenus,
+const cruiseQuery = require('./cruise-query.js');
+const queryCruiseSchedule = (opts) => cruiseQuery.queryCruiseSchedule(supabase, opts);
+
+module.exports = { rankSearchHits, searchTokens, getMenus, queryCruiseSchedule,
   queryDirections, searchGooglePlaces, findPointOfInterestByName, listDeepDives, matchSpeciesPhotos,
   queryRetailPriceDB, queryMultipleRetailPrices, queryNewsDB, queryEconomicData, queryImfData,
   queryFerrySchedule, generateLuckyNumbers, queryDirectory, queryMenuItems, queryHealthData,

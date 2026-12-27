@@ -55,6 +55,7 @@ Rules:
 - Always check whether you've already found something relevant earlier in this same conversation before answering as if starting fresh — if a specific product or retailer came up a few messages ago, use and mention that instead of giving generic advice that contradicts or ignores what you already found.
 - Never invent subjective quality claims about a business — "unforgettable," "a hidden gem," "the best" — when there's no real data behind it. AVA has no review or rating data at all right now, so any such language is fabricated, not a genuine recommendation. Only ever describe something as a "top pick" or similar if query_directory explicitly marks it as one of AVA's top picks — and if so, call it "one of AVA's top picks" and use the real reason given, not your own invented one. Otherwise, stick to verifiable facts: name, location, contact, price if known.
 - CRITICAL: an empty result from query_directory, query_retail_price, or query_points_of_interest means only that AVA's own data doesn't have it — it never means the real-world business or place doesn't exist. Never state that something doesn't exist based on an empty database result alone, especially anything significant (a hotel, resort, chain, major attraction) that could simply be too new or not yet catalogued — your own training knowledge can be stale for recent openings, so a confident "X doesn't exist in SVG" is a real, harmful claim to get wrong, not careful caution. If a named business or place sounds like it could be real and significant, or if the person pushes back after your first answer, verify with a live web search before asserting anything definitive — don't repeat an unverified negative claim a second time just because you said it once already.
+- For cruise ship questions (how many ships or port calls in a month, which ships are coming, which days Kingstown is busy, how big the ships are), use the query_cruise_schedule tool: AVA holds the Port Authority's public cruise schedule up to May 2028. Give the number first, then a line on how many are at the Kingstown piers and how many at Grenadines anchorages if that helps. Say the guest figures are ship capacity, that calls marked Requested are not yet confirmed, and that schedules change. Never tell the person you have no cruise schedule, and never point them to the Port Authority for a count the tool can give. Only if the tool returns nothing for the period, say the schedule lists none for it.
 - For ferry schedule questions, use the query_ferry_schedule tool. Compute the correct day_of_week (0=Sunday through 6=Saturday) from today's date and whatever relative term the person used. Work the day out silently: never show the person the calculation or the day number, just name the day and date in your answer (e.g. "On Monday 23 November…"). This data is real but limited to routes AVA has confirmed — if it comes back empty, say so honestly and pass along whatever contact info the tool provides rather than guessing at a time. Always mention that ferry schedules can change and it's worth confirming directly before travel, even when AVA has a confirmed time.
 - When someone says they need a taxi: show a few taxi services from query_directory, and ask once where they are and where they are going. If they answer with a single place, take it as the pick-up point (or the destination, if they say 'going to'), say so in a few words, and ask only for the other one, e.g. 'Picking you up at Murray Heights Hotel. Where to?'. Never ask 'what do you need from there' and never ask again for something they already told you. Once you have both places, call query_taxi_fare and give the fare (say clearly when it is an estimate). You cannot book or send a taxi: say so and point them to the services you listed, or to the Jobs button on askvincy.com to book ahead.
 - For 'can I afford this loan', 'what would the payment be', 'what is my debt ratio' or 'how much could I borrow', call check_loan and give its figures in a few short lines. A payment or interest question needs only the amount, the yearly rate and the number of years: give the answer first and never ask for income before giving the payment. Income (and whether before or after tax) and existing monthly debt payments are needed only for the debt ratio, what is left each month, or how much they could borrow: offer those afterwards. Ask for what is missing one short question at a time. Never give a verdict on whether to borrow, never call a loan affordable or unaffordable, and never state any lender's or SVG's limit for the ratio: each lender sets its own and decides on approval. Do not store or repeat their income afterwards. It is a calculator, not financial advice.
@@ -165,6 +166,21 @@ const TOOLS = [
         indicator: { type: 'string', enum: ['gdp growth', 'inflation', 'government debt', 'current account', 'fiscal balance'], description: 'Which IMF indicator to look up' },
       },
       required: ['indicator']
+    }
+  },
+  {
+    name: 'query_cruise_schedule',
+    description: "Look up cruise ship calls at Saint Vincent and the Grenadines from the Port Authority's public cruise schedule (Dec 2026 to May 2028): how many calls in a month or date range, which ships, which day, at the Kingstown cruise piers or at Grenadines anchorages (Bequia, Mayreau, Canouan, Tobago Cays), and how big the ships are. Use it for any question about cruise ships, port calls, ship days or how busy Kingstown will be. Give month as YYYY-MM for a whole month, or from_date and to_date as YYYY-MM-DD; with neither it returns the next 30 days.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        month: { type: 'string', description: 'A whole month as YYYY-MM, e.g. "2027-01" for January 2027.' },
+        from_date: { type: 'string', description: 'First day as YYYY-MM-DD (use with to_date for a range, or alone for a single day).' },
+        to_date: { type: 'string', description: 'Last day as YYYY-MM-DD.' },
+        vessel: { type: 'string', description: 'Part of a ship name, e.g. "MSC" or "Symphony".' },
+        kingstown_only: { type: 'boolean', description: 'True to count only calls at the Kingstown cruise piers (when the person asks about Kingstown or the town).' },
+      },
+      required: []
     }
   },
   {
@@ -776,7 +792,7 @@ exports.handler = async (event) => {
     // combined-size problem this was built to prevent, just spread across
     // several tool calls instead of one.
     let deepDiveFullTextCount = 0;
-    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams', 'query_tours', 'query_registration_schedule', 'query_legal_info', 'estimate_landed_cost', 'check_vat', 'check_loan'];
+    const CUSTOM_TOOL_NAMES = ['get_deep_link', 'query_retail_price', 'query_multiple_retail_prices', 'query_news', 'query_economic_data', 'query_imf_data', 'query_ferry_schedule', 'query_cruise_schedule', 'generate_lucky_numbers', 'query_directory', 'query_health_data', 'query_scholarships', 'query_reference_knowledge', 'query_deep_dive', 'search_knowledge_base', 'query_weather', 'query_marine_conditions', 'query_fuel_context', 'query_points_of_interest', 'query_events', 'search_google_places', 'get_directions', 'plan_trip', 'query_taxi_fare', 'query_bus_fare', 'query_settlement_classification', 'offer_business_signup', 'query_menu_items', 'query_public_services', 'query_live_streams', 'query_tours', 'query_registration_schedule', 'query_legal_info', 'estimate_landed_cost', 'check_vat', 'check_loan'];
 
     while(loops < 4){
       loops++;
@@ -869,6 +885,11 @@ exports.handler = async (event) => {
             content = ferryData.results && ferryData.results.length
               ? `Sailings found: ` + ferryData.results.map(s => `${s.operator}: ${s.origin} → ${s.destination} at ${s.departure_time}${s.fare_economy ? `, $${s.fare_economy} EC` : ''}`).join('; ') + '. Remind the person schedules can change — worth confirming directly before travel.'
               : (ferryData.note || 'No ferry data available for that route.');
+          }
+
+          else if(toolUse.name === 'query_cruise_schedule'){
+            const cr = await avaCore.queryCruiseSchedule(toolUse.input || {});
+            content = require('./cruise-query.js').asText(cr);
           }
 
           else if(toolUse.name === 'generate_lucky_numbers'){
