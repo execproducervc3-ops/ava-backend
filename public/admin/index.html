@@ -2781,13 +2781,13 @@ async function agentBulk(act){
   if(!confirm(msg)) return;
   const btns = ['agentBulkApprove','agentBulkReject','agentSelAll'].map(id => document.getElementById(id));
   btns.forEach(b => b.disabled = true);
-  let done = 0, failed = 0, published = 0, lastErr = '';
+  let done = 0, failed = 0, stale = 0, published = 0, lastErr = '';
   for(const x of ok){
     agentSay(`${act === 'approve' ? 'Approving' : 'Rejecting'} ${done + failed + 1} of ${ok.length}…`, false);
     try{ const r = await agentApi(act, 'POST', x.body); done++; if(r && r.published) published += Number(r.published) || 1; }
-    catch(err){ failed++; lastErr = err.message; }
+    catch(err){ if(/already (approved|rejected)/i.test(err.message)) stale++; else { failed++; lastErr = err.message; } }
   }
-  agentSay(`${act === 'approve' ? 'Approved' : 'Rejected'} ${done}${failed ? `, ${failed} failed (${lastErr})` : ''}${skip ? `, ${skip} skipped` : ''}.`, !!failed);
+  agentSay(`${act === 'approve' ? 'Approved' : 'Rejected'} ${done}${failed ? `, ${failed} failed (${lastErr})` : ''}${stale ? `, ${stale} already dealt with (probably merged)` : ''}${skip ? `, ${skip} skipped` : ''}.`, !!failed);
   btns.forEach(b => b.disabled = false);
   loadAgentDrafts(); loadGaps();
 }
@@ -2844,8 +2844,10 @@ document.getElementById('agentDraftsList').addEventListener('click', async (e) =
     loadAgentDrafts();
     loadGaps();
   } catch(err){
-    agentSay(err.message, true);
-    btn.disabled = false;
+    if(/already (approved|rejected)/i.test(err.message)){
+      agentSay('That draft was already dealt with (most likely it was merged into a bigger one). The list has been refreshed.', false);
+      loadAgentDrafts();
+    } else { agentSay(err.message, true); btn.disabled = false; }
   }
 });
 
@@ -2865,7 +2867,7 @@ async function runAgentNow(agent, btn){
 document.getElementById('agentRunGap').addEventListener('click', e => runAgentNow('gap_research', e.currentTarget));
 document.getElementById('agentRunDq').addEventListener('click', e => runAgentNow('data_quality', e.currentTarget));
 document.getElementById('agentRunPhones').addEventListener('click', e => runAgentNow('phone_numbers', e.currentTarget));
-document.getElementById('agentMergeFinds').addEventListener('click', e => runAgentNow('merge_finds', e.currentTarget));
+document.getElementById('agentMergeFinds').addEventListener('click', async e => { await runAgentNow('merge_finds', e.currentTarget); [20000, 60000, 120000].forEach(ms => setTimeout(() => { if(agentStatus === 'pending') loadAgentDrafts(); }, ms)); });
 
 // ----------------------------------------------------- Import knowledge ---
 let importDrafts = null;
