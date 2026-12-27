@@ -1398,7 +1398,7 @@ document.getElementById('addBizBtn').addEventListener('click', async () => {
       const added = (await res.clone().json()).listing;
       if(added && added.id){
         const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-secondary'; b.style.cssText = 'margin-left:10px;'; b.textContent = 'Create vendor code';
-        b.addEventListener('click', () => { document.querySelector('.admintab[data-tab="Vendor connections"]').click(); vcCreate(added.id, false, added.name || name); });
+        b.addEventListener('click', () => { adminShow('Vendor connections'); vcCreate(added.id, false, added.name || name); });
         errorEl.appendChild(b);
       }
     } catch(e){}
@@ -3605,41 +3605,58 @@ function atoOpen(card, changeId, srcUrl){
   });
 }
 
-// ---- Admin tabs: one tab per existing panel. Panels are only shown or hidden, never changed. ----
-const ADMIN_TAB_FIRST = ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Featured food','Pending review','Agent drafts','Import knowledge','Place photos','Source watch'];
-let adminTabsReady = false;
+// ---- Admin navigation: one drop-down, grouped. Each item is an existing panel; panels are only shown or hidden, never changed. ----
+// A panel whose title is not listed here lands in "More", so a new panel always shows up somewhere.
+const ADMIN_NAV = [
+  ['Needs your approval', ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Pending review','Agent drafts','Legal','Featured food','Place photos','Uploaded photos']],
+  ['Knowledge', ['What AVA knows','Import knowledge','Knowledge gaps','Source watch','Phone numbers','Direction landmarks','Street tours']],
+  ['Businesses and shops', ['Add a business','Businesses with no submissions','Vendor connections','Edit retail listings','Stock imports','Add product manually','Product interest','Top picks','Current top picks','Add a sponsor','Current placements']],
+  ['Live and schedules', ['Events','Live streams','Port schedule']],
+  ['System', ['Usage','Health','Change password']],
+];
+let adminTabsReady = false, adminItems = [];
 function initAdminTabs(){
   const root = document.getElementById('adminPanel');
   const panels = [...root.children].filter(el => el.classList.contains('panel'));
   if(!panels.length || adminTabsReady) return;
   adminTabsReady = true;
-  const items = panels.map((el, i) => {
+  adminItems = panels.map((el, i) => {
     const h = el.querySelector('h2');
-    return { el, i, name: (h ? h.textContent : 'Section ' + (i + 1)).trim() };
+    return { el, i, name: (h ? h.textContent : 'Section ' + (i + 1)).trim(), count: 0 };
   });
-  const rank = n => { const k = ADMIN_TAB_FIRST.indexOf(n); return k < 0 ? 999 : k; };
-  const ordered = items.slice().sort((a, b) => (rank(a.name) - rank(b.name)) || (a.i - b.i));
-  const bar = document.createElement('div');
-  bar.className = 'admintabs'; bar.setAttribute('role', 'tablist');
-  ordered.forEach(it => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'admintab'; b.setAttribute('role', 'tab');
-    b.dataset.tab = it.name; b.innerHTML = escapeHtml(it.name) + '<span class="tabcount" style="display:none"></span>';
-    it.btn = b; bar.appendChild(b);
-  });
-  panels[0].parentNode.insertBefore(bar, panels[0]);
+  const sel = document.createElement('select'); sel.id = 'adminNav'; sel.setAttribute('aria-label', 'Go to section');
+  sel.style.cssText = 'width:100%; font-size:15px; font-weight:600; padding:10px 12px;';
+  const placed = new Set();
+  const addGroup = (title, names) => {
+    const items = names.map(n => adminItems.find(it => it.name === n)).filter(Boolean);
+    if(!items.length) return;
+    const g = document.createElement('optgroup'); g.label = title;
+    items.forEach(it => { const o = document.createElement('option'); o.value = it.name; o.textContent = it.name; it.opt = o; it.group = title; placed.add(it); g.appendChild(o); });
+    sel.appendChild(g);
+  };
+  ADMIN_NAV.forEach(([title, names]) => addGroup(title, names));
+  addGroup('More', adminItems.filter(it => !placed.has(it)).map(it => it.name));
+  const wrap = document.createElement('div'); wrap.className = 'adminnav'; wrap.style.cssText = 'display:flex; gap:10px; align-items:center; margin:0 0 18px;';
+  const need = document.createElement('span'); need.id = 'adminNeed'; need.className = 'badge'; need.style.cssText = 'display:none; white-space:nowrap; cursor:pointer;'; need.title = 'Items waiting for you';
+  wrap.appendChild(sel); wrap.appendChild(need);
+  panels[0].parentNode.insertBefore(wrap, panels[0]);
   function show(name){
-    let hit = ordered.find(it => it.name === name) || ordered[0];
-    ordered.forEach(it => { const on = it === hit; it.el.style.display = on ? '' : 'none'; it.btn.classList.toggle('on', on); it.btn.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    const hit = adminItems.find(it => it.name === name && it.opt) || adminItems.find(it => it.opt);
+    adminItems.forEach(it => { it.el.style.display = it === hit ? '' : 'none'; });
+    sel.value = hit.name;
     try{ sessionStorage.setItem('ava_admin_tab', hit.name); }catch(e){}
   }
-  bar.addEventListener('click', e => { const b = e.target.closest('.admintab'); if(b) show(b.dataset.tab); });
+  sel.addEventListener('change', () => show(sel.value));
+  need.addEventListener('click', () => { const w = adminItems.find(it => it.group === 'Needs your approval' && it.count > 0); if(w) show(w.name); });
+  window.adminShow = show;
   let last = ''; try{ last = sessionStorage.getItem('ava_admin_tab') || ''; }catch(e){}
-  show(last);
+  show(last || ADMIN_NAV[0][1].find(n => adminItems.some(it => it.name === n)));
 }
 function setTabCount(name, n){
-  const b = [...document.querySelectorAll('.admintab')].find(x => x.dataset.tab === name); if(!b) return;
-  const c = b.querySelector('.tabcount'); c.textContent = n; c.style.display = n > 0 ? 'inline-block' : 'none';
+  const it = adminItems.find(x => x.name === name); if(!it || !it.opt) return;
+  it.count = n; it.opt.textContent = name + (n > 0 ? '  (' + n + ')' : '');
+  const total = adminItems.filter(x => x.group === 'Needs your approval').reduce((a, x) => a + (x.count || 0), 0);
+  const need = document.getElementById('adminNeed'); if(need){ need.textContent = total + ' waiting'; need.style.display = total > 0 ? 'inline-block' : 'none'; }
 }
 initAdminTabs();
 
