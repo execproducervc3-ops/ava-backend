@@ -1,0 +1,36 @@
+// The admin page navigation is one grouped drop-down; every panel is reachable, counts show, only one panel is visible.
+// Run: node tests/admin-nav.js (needs jsdom)
+const fs = require('fs'), path = require('path');
+const { JSDOM } = require('jsdom');
+let pass = 0, fail = 0;
+const ok = (n, c, i = '') => { c ? pass++ : fail++; console.log(`${c ? 'ok  ' : 'FAIL'} ${n}${i && !c ? ' - ' + String(i).slice(0, 200) : ''}`); };
+const html = fs.readFileSync(path.join(__dirname, '../public/admin/index.html'), 'utf8');
+const titles = [...html.matchAll(/<h2>(.*?)<\/h2>/g)].map((m) => m[1]);
+const s = html.indexOf('const ADMIN_NAV'), e = html.indexOf('initAdminTabs();\n', s) + 'initAdminTabs();\n'.length;
+const code = html.slice(s, e);
+const dom = new JSDOM(`<div id="adminPanel">${titles.map((t) => `<div class="panel"><h2>${t}</h2></div>`).join('')}</div>`, { runScripts: 'outside-only' });
+const w = dom.window;
+w.eval('function escapeHtml(x){return x}; var secret="x";');
+w.eval(code.replace(/\bconst ADMIN_NAV/, 'var ADMIN_NAV').replace(/\blet adminTabsReady = false, adminItems = \[\];/, 'var adminTabsReady = false, adminItems = [];'));
+const d = w.document, sel = d.getElementById('adminNav');
+const visible = () => [...d.querySelectorAll('.panel')].filter((p) => p.style.display !== 'none').map((p) => p.querySelector('h2').textContent);
+ok('there is one drop-down and no tab buttons', !!sel && d.querySelectorAll('.admintab').length === 0);
+const opts = [...sel.querySelectorAll('option')].map((o) => o.value);
+ok('every panel is in the drop-down exactly once', titles.every((t) => opts.filter((o) => o === t).length === 1) && opts.length === titles.length, JSON.stringify(titles.filter((t) => !opts.includes(t))));
+ok('five groups, approvals first', [...sel.querySelectorAll('optgroup')].map((g) => g.label).join('|') === 'Needs your approval|Knowledge|Businesses and shops|Live and schedules|System', [...sel.querySelectorAll('optgroup')].map((g) => g.label).join('|'));
+ok('opens on the first approval panel and shows only it', visible().length === 1 && visible()[0] === 'Jobs awaiting approval', visible().join());
+sel.value = 'Port schedule'; sel.dispatchEvent(new w.Event('change'));
+ok('choosing an item shows just that panel', visible().length === 1 && visible()[0] === 'Port schedule', visible().join());
+w.eval("setTabCount('Agent drafts', 3); setTabCount('Legal', 1); setTabCount('Port schedule', 5);");
+const txt = (n) => [...sel.querySelectorAll('option')].find((o) => o.value === n).textContent;
+ok('a count shows beside the item', /Agent drafts\s+\(3\)/.test(txt('Agent drafts')) && /Legal\s+\(1\)/.test(txt('Legal')));
+const need = d.getElementById('adminNeed');
+ok('the "waiting" pill totals only the approval group', need.style.display !== 'none' && need.textContent === '4 waiting', need.textContent);
+w.eval("setTabCount('Agent drafts', 0); setTabCount('Legal', 0);");
+ok('the pill hides when nothing is waiting', need.style.display === 'none' && txt('Agent drafts') === 'Agent drafts');
+w.eval("setTabCount('Agent drafts', 2);"); need.click();
+ok('clicking the pill jumps to something waiting', visible()[0] === 'Agent drafts', visible().join());
+w.adminShow('Vendor connections');
+ok('adminShow opens any panel by name and the drop-down follows', visible()[0] === 'Vendor connections' && sel.value === 'Vendor connections');
+ok('the page no longer clicks a tab button', !/\.admintab\[data-tab/.test(html));
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
