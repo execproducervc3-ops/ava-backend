@@ -267,6 +267,15 @@
   </div>
 
   <div class="panel">
+    <h2>What AVA knows</h2>
+    <div class="empty-note" style="margin-bottom:10px;">How much AVA holds, by group. Counts are entries (rows) in each store; drafts waiting for your approval are shown separately because they are not part of her knowledge yet.</div>
+    <div class="empty-note" id="kvMsg" style="display:none; margin-bottom:8px;"></div>
+    <div style="margin-bottom:10px;"><button type="button" class="btn-secondary" id="kvRefresh">Refresh</button> <span id="kvAsOf" style="color:var(--soft); font-size:12px;"></span></div>
+    <div id="kvTotal" style="font-size:15px; margin-bottom:10px;"></div>
+    <div id="kvGroups"></div>
+  </div>
+
+  <div class="panel">
     <h2>Port schedule</h2>
     <div class="empty-note" style="margin-bottom:10px;">Cruise ship calls from the Port Authority's public schedule (svgpa.portcall.com). AVA pulls it once a day and keeps a log of what changed: new calls, calls dropped, a status moving between Requested, Booked and Conflicted, and changed times, berths or guest numbers. Guest numbers are the ship's capacity, not how many come ashore.</div>
     <div class="empty-note" id="ptMsg" style="display:none; margin-bottom:8px;"></div>
@@ -844,6 +853,7 @@ async function tryLogin(password, showErrors){
   loadLegal();
   loadStreams();
   loadPort();
+  loadKnowledge();
   loadTours();
   return true;
 }
@@ -3870,6 +3880,25 @@ document.addEventListener('click', async (e) => {
     trSay('Saved.', true); await loadTours();
   } catch(err){ trSay(err.message); }
 });
+
+// ---------------------------------------------------------------- What AVA knows
+async function loadKnowledge(){
+  const msg = document.getElementById('kvMsg'); if(!msg) return;
+  try{
+    const res = await fetch('/.netlify/functions/admin-knowledge?action=overview', { headers: { 'X-Admin-Secret': secret } });
+    const d = await res.json().catch(() => ({}));
+    if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+    msg.style.display = 'none';
+    document.getElementById('kvTotal').innerHTML = '<b>' + d.total_known.toLocaleString('en-GB') + '</b> entries in the stores she answers from';
+    document.getElementById('kvAsOf').textContent = 'as of ' + new Date(d.as_of).toLocaleString('en-GB', { timeZone: 'America/St_Vincent', hour12: true });
+    document.getElementById('kvGroups').innerHTML = d.groups.map(g => `<details style="border-top:1px solid var(--line); padding:8px 0;" ${g.key === 'knowledge' ? 'open' : ''}>
+      <summary style="cursor:pointer;"><b>${escapeHtml(g.title)}</b> <span style="color:var(--soft);">\u00b7 ${g.total.toLocaleString('en-GB')}</span></summary>
+      <div style="color:var(--soft); font-size:12px; margin:4px 0 6px;">${escapeHtml(g.note)}</div>
+      ${g.stores.map(s => `<div style="display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:3px 0;"><span>${escapeHtml(s.label)}</span><span style="color:var(--soft);">${s.missing ? 'not set up' : s.count.toLocaleString('en-GB')}</span></div>`).join('')}
+    </details>`).join('');
+  }catch(e){ msg.style.display = 'block'; msg.textContent = e.message; msg.style.color = '#b3261e'; }
+}
+document.getElementById('kvRefresh').addEventListener('click', loadKnowledge);
 
 // ---------------------------------------------------------------- Port schedule
 const PT_API = '/.netlify/functions/admin-port';
