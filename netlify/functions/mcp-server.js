@@ -67,6 +67,19 @@ function getServer() {
   );
 
   server.tool(
+    "query_cruise_schedule",
+    "Cruise ship calls at SVG from the Port Authority's public schedule: counts, ships, days and berths for a month or date range.",
+    {
+      month: z.string().optional().describe("A whole month as YYYY-MM, e.g. '2027-01'"),
+      from_date: z.string().optional().describe("First day, YYYY-MM-DD"),
+      to_date: z.string().optional().describe("Last day, YYYY-MM-DD"),
+      vessel: z.string().optional().describe("Part of a ship name"),
+      kingstown_only: z.boolean().optional().describe("Only the Kingstown cruise piers"),
+    },
+    async (args) => asToolResult(await ava.queryCruiseSchedule(args))
+  );
+
+  server.tool(
     "generate_lucky_numbers",
     "Generates real, valid lottery number sets for SVG's National Lottery games.",
     { game: z.string().describe("Lottery game, e.g. 'super6', 'lotto', '3d', 'play4'") },
