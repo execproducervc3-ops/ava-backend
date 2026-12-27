@@ -525,6 +525,7 @@
       <button class="btn-secondary" id="agentRunGap">Run gap research</button>
       <button class="btn-secondary" id="agentRunDq">Run data check</button>
       <button class="btn-secondary" id="agentRunPhones">Look for phone numbers</button>
+      <button class="btn-secondary" id="agentMergeFinds" title="Fold the pending finds that share a topic into one draft each">Merge similar finds</button>
       <button class="btn-secondary" id="agentBrainKey" title="Make the key that lets AVA on your Mac send what she finds here">Connect local AVA</button>
     </div>
     <div id="agentKeyBox" class="empty-note" style="display:none; margin-bottom:10px; white-space:normal;"></div>
@@ -2848,6 +2849,7 @@ async function runAgentNow(agent, btn){
 document.getElementById('agentRunGap').addEventListener('click', e => runAgentNow('gap_research', e.currentTarget));
 document.getElementById('agentRunDq').addEventListener('click', e => runAgentNow('data_quality', e.currentTarget));
 document.getElementById('agentRunPhones').addEventListener('click', e => runAgentNow('phone_numbers', e.currentTarget));
+document.getElementById('agentMergeFinds').addEventListener('click', e => runAgentNow('merge_finds', e.currentTarget));
 
 // ----------------------------------------------------- Import knowledge ---
 let importDrafts = null;

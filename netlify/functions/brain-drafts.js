@@ -37,13 +37,13 @@ function copied(fact, quote) {
 
 // Claude Haiku folds the finds of one batch that share a topic into one paragraph. Any failure or delay (it must
 // finish inside the function's time limit) just means the finds of a category are joined as written instead.
-async function askHaiku(system, user) {
+async function askHaiku(system, user, opts = {}) {
   const key = process.env.ANTHROPIC_API_KEY; if (!key) return null;
-  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 7000);
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), opts.timeoutMs || 7000);
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: ctl.signal,
       headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 2500, system, messages: [{ role: 'user', content: user }] }) });
+      body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: opts.maxTokens || 2500, system, messages: [{ role: 'user', content: user }] }) });
     if (!r.ok) return null;
     const j = await r.json();
     return ((j && j.content) || []).map(c => c.text || '').join('');
@@ -74,7 +74,7 @@ exports.handler = async (event) => {
   let body; try { body = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Bad JSON' }); }
   const list = Array.isArray(body.drafts) ? body.drafts.slice(0, 50) : [];
   const since = new Date(Date.now() - 86400e3).toISOString();
-  const { count } = await supabase.from('agent_drafts').select('id', { count: 'exact', head: true }).eq('agent', 'local_ava').gte('created_at', since).neq('subject', '__key__');
+  const { count } = await supabase.from('agent_drafts').select('id', { count: 'exact', head: true }).eq('agent', 'local_ava').gte('created_at', since).neq('subject', '__key__').is('payload->>merged_into', null);
   let room = Math.max(0, DAILY_CAP - (count || 0));
   const out = { added: 0, skipped: [], merged: 0 };
   const good = [];
@@ -87,8 +87,15 @@ exports.handler = async (event) => {
     if (why) { out.skipped.push({ subject, why }); continue; }
     good.push({ category: d.category, subject, fact, quote, url, title: String(d.source_title || '').slice(0, 160) || url, model: String(d.model || '').slice(0, 40) });
   }
+  // a find that was already sent (alone, or inside a merged draft) is not sent again
+  const have = new Set();
+  for (let i = 0; i < good.length; i += 100) {
+    const { data } = await supabase.from('agent_drafts').select('subject').eq('agent', 'local_ava').in('subject', good.slice(i, i + 100).map(g => g.subject));
+    (data || []).forEach(r => have.add(r.subject));
+  }
+  const fresh = good.filter(g => { if (!have.has(g.subject)) return true; out.skipped.push({ subject: g.subject, why: 'already sent' }); return false; });
   // the finds of this batch that share a topic become one fuller draft each (a find with no partner stays as it was)
-  const groups = await consolidate(good, body.consolidate === false ? null : askHaiku, paragraphOk);
+  const groups = await consolidate(fresh, body.consolidate === false ? null : askHaiku, paragraphOk);
   const day = new Date().toISOString().slice(0, 10), found_at = new Date().toISOString();
   for (const g of groups) {
     if (!room) { g.items.forEach(i => out.skipped.push({ subject: i.subject, why: 'daily limit' })); continue; }
@@ -104,7 +111,11 @@ exports.handler = async (event) => {
       const { error, data } = await supabase.from('agent_drafts')
         .upsert({ agent: 'local_ava', kind: 'finding', subject, payload, status: 'pending' }, { onConflict: 'agent,subject', ignoreDuplicates: true }).select('id');
       if (error) { out.skipped.push({ subject, why: error.message }); placed = true; break; }
-      if (data && data.length) { out.added++; if (many) out.merged += g.items.length; room--; placed = true; }
+      if (data && data.length) {
+        out.added++; if (many) out.merged += g.items.length; room--; placed = true;
+        // every find folded into a merged draft keeps its own record, so the same find sent again is recognised and skipped
+        if (many) await supabase.from('agent_drafts').upsert(g.items.map(i => ({ agent: 'local_ava', kind: 'finding', subject: i.subject, status: 'rejected', payload: { merged_into: subject } })), { onConflict: 'agent,subject', ignoreDuplicates: true });
+      }
       else if (!many) { out.skipped.push({ subject, why: 'already sent' }); placed = true; }
     }
     if (!placed) out.skipped.push({ subject: g.topic, why: 'already sent' });
