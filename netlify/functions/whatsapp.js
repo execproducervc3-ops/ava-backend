@@ -132,6 +132,9 @@ const twiml = (body, mediaUrl) => ({ statusCode: 200, headers: { 'Content-Type':
 // down everything else AVA does there. A lottery question is answered with a fixed line before AVA is even asked.
 // No numbers, no draw link, nothing about prizes or playing.
 const LOTTERY = /\b(lott(o|ery|eries)|super\s?6|play\s?4|3d\s+(draw|game|results?|numbers?)|nla|jackpot|powerball|mega\s?millions|winning\s+numbers?|draw\s+results?|lucky\s+numbers?|numbers?\s+to\s+play|draw\s+numbers?)\b/i;
+// "#2027" opens the "What's on your mind for 2027?" camera frame (public/mind). Exact keyword only, so ordinary questions are untouched.
+const FRAME_2027 = /^\s*#\s*2027\s*[.!]?\s*$/;
+const FRAME_2027_REPLY = "Happy New Year! 🦜 Tap this link on your phone: https://askvincy.com/mind/\n\nAllow the camera, shake your head to change what's on your mind for 2027, nod twice to choose it, then share your picture. Your camera stays on your phone and nothing is uploaded.";
 const LOTTERY_REPLY = 'Lottery results come from the National Lotteries Authority. Their website is nlasvg.net.';
 
 exports.handler = async (event) => {
@@ -169,6 +172,7 @@ exports.handler = async (event) => {
   if (!text && media && !photo) return answer("I can only read typed messages and pictures of items with a price for now. Type your question and I'll help. 🦜");
   if (!text && !photo) return twiml('');
   if (text && LOTTERY.test(text)) return answer(LOTTERY_REPLY);
+  if (text && FRAME_2027.test(text)) return answer(FRAME_2027_REPLY);
 
   // Lambda-style functions must hand Netlify's blob credentials over from the event first.
   // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
@@ -272,4 +276,4 @@ exports.handler = async (event) => {
   return answer(reply);
 };
 
-exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton, LOTTERY, send };
+exports._test = { validSignature, forWhatsApp, extras, TOUR_LINK, sendTourButton, LOTTERY, FRAME_2027, send };
