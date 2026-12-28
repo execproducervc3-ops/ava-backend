@@ -31,6 +31,10 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   ok(asked[0].channel === 'whatsapp', 'tells AVA it is a WhatsApp chat (short answers)');
   await W.handler(ev({ ...p, Body: 'and in Bequia?' })); ok(asked[1].messages.length === 3 && asked[1].messages[2].content === 'and in Bequia?', 'remembers the conversation');
   r = await W.handler(ev({ ...p, Body: '', NumMedia: '1', MediaContentType0: 'audio/ogg' })); ok(/typed messages/.test(msgOf(r)) && asked.length === 2, 'voice note gets a typed-only reply');
+  const before = asked.length;
+  for (const kw of ['#2027', ' #2027 ', '# 2027!']) { r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550222', Body: kw })); ok(/askvincy\.com\/mind\//.test(msgOf(r) || '') && !/lott/i.test(msgOf(r)), '"' + kw + '" opens the 2027 frame'); }
+  ok(asked.length === before, '#2027 does not use an AVA chat turn');
+  r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550222', Body: 'what happened in 2027' })); ok(!/\/mind\//.test(msgOf(r) || ''), 'ordinary 2027 question goes to AVA'); asked.pop();
   const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 100; mem[k] = JSON.stringify(c);
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(/limit for today/.test(msgOf(r)) && asked.length === 2, 'daily cap message');
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(msgOf(r) === null, 'then silence for the rest of the day');
