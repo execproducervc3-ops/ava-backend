@@ -20,7 +20,6 @@
   #result img { width:100%; height:calc(100% - 76px); object-fit:contain; display:block; flex:none; }
   #resbar { position:absolute; left:0; right:0; bottom:0; height:76px; display:flex; gap:10px; align-items:center; justify-content:center; padding:0 14px; background:#000; }
   #resbar button { flex:1; max-width:160px; }
-  .flagbar { display:flex; gap:4px; } .flagbar i { display:block; height:5px; border-radius:3px; } .flagbar i:nth-child(1){width:18px;background:var(--blue)} .flagbar i:nth-child(2){width:32px;background:var(--yellow)} .flagbar i:nth-child(3){width:18px;background:var(--green)}
   h1 { margin:0; font-weight:900; font-size:clamp(30px, 9.5vw, 46px); line-height:1.02; letter-spacing:-.02em; }
   h1 small { display:block; font-size:.45em; font-weight:600; letter-spacing:0; opacity:.92; margin-bottom:2px; }
   p { margin:0; color:rgba(255,255,255,.82); font-size:clamp(14px, 3.8vw, 16px); max-width:32ch; }
@@ -48,7 +47,6 @@
   <div id="toast" hidden></div>
   <div id="debug" hidden></div>
   <div id="intro">
-    <div class="flagbar"><i></i><i></i><i></i></div>
     <h1><small>What's on your mind for</small>2027?</h1>
     <p>Shake your head to change the topic. Nod twice to choose yours. Then share it.</p>
     <button class="primary" id="btnStart">Start camera</button>

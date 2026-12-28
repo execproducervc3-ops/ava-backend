@@ -75,9 +75,6 @@
     ctx.fillStyle = g; ctx.fillRect(0, 820, CW, CH - 820);
     ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     var X = 72;
-    ctx.fillStyle = BLUE; ctx.fillRect(X, 1006, 44, 12);
-    ctx.fillStyle = YELLOW; ctx.fillRect(X + 48, 1006, 76, 12);
-    ctx.fillStyle = GREEN; ctx.fillRect(X + 128, 1006, 44, 12);
     ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = '600 50px ' + SANS;
     ctx.fillText("What's on your mind for", X, 1086);
     ctx.fillStyle = '#fff'; ctx.font = '900 270px ' + SANS;
