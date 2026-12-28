@@ -138,6 +138,17 @@
     ctx.restore();
   }
 
+  // Countdown ring at the right, below the face area; it is never in the saved picture.
+  function drawCountdown(n, frac) {
+    var x = CW - 120, y = 930, r = 70;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fill();
+    ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.strokeStyle = YELLOW; ctx.lineCap = 'round'; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = '900 84px ' + SANS; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(n), x, y + 5);
+    ctx.restore();
+  }
+
   function render(t) {
     var dt = lastFrameT ? Math.min(100, t - lastFrameT) : 16; lastFrameT = t;
     fpsN++; if (t - fpsT > 1000) { fps = fpsN; fpsN = 0; fpsT = t; }
@@ -151,7 +162,7 @@
       if (di !== idx) { idx = di; popAt = t; }
       drawBubble(CW / 2, 520, TOPICS[idx], 1.0, (t - popAt) / 300, false);
     } else if (live) {
-      var seen = head && (t - headSeen) < 1500;
+      var seen = head && (state === 'confirming' || (t - headSeen) < 1500);   // keep the chosen topic on screen through the countdown
       if (head) {
         var k = 1 - Math.exp(-dt / 70);
         head.sx = head.sx == null ? head.x : head.sx + (head.x - head.sx) * k;
@@ -166,7 +177,11 @@
         $('hint').textContent = 'Move your face into the picture';
       }
       if (seen && state === 'live') $('hint').textContent = 'Shake your head to change \u00B7 Nod twice to confirm';
-      if (state === 'confirming' && t - confirmAt > 900) capture();
+      if (state === 'confirming') {
+        var el = t - confirmAt;
+        if (el >= COUNTDOWN_MS) capture();                     // this frame has no countdown on it, so the picture is clean
+        else { drawCountdown(Math.ceil((COUNTDOWN_MS - el) / 1000), ((COUNTDOWN_MS - el) % 1000) / 1000); $('hint').textContent = 'Hold still \u2014 taking your picture'; }
+      }
     }
     if (DEBUG) updateDebug(t);
     requestAnimationFrame(render);
@@ -182,7 +197,7 @@
     state = 'confirming'; confirmAt = now(); popAt = confirmAt; $('controls').hidden = true;
     if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) {} }
   }
-  var EVENTS = [], SAMPLES = [], MOVE = [], MOVE_LIMIT = 0.18;
+  var EVENTS = [], SAMPLES = [], MOVE = [], MOVE_LIMIT = 0.18, COUNTDOWN_MS = 3000;   // time to settle and smile after nodding
   function onGesture(g) {
     EVENTS.push({ g: g, t: Math.round(now()) });
     if (g === 'shake') { next(); toast('\u2194 ' + TOPICS[idx].word, 700); }
@@ -220,7 +235,7 @@
     if (state === 'live' && !travelling) { var g = detector.push(t, p.yaw, p.pitch); if (g) onGesture(g); }
   }
   function trackLoop() {
-    if (tracking && !busy && faceMesh && (state === 'live') && video.readyState >= 2) {
+    if (tracking && !busy && faceMesh && (state === 'live' || state === 'confirming') && video.readyState >= 2) {
       busy = true;
       faceMesh.send({ image: video }).then(function () { busy = false; }, function () { busy = false; });
     }
