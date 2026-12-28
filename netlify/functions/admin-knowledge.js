@@ -84,7 +84,7 @@ const CHECKLIST = [
     ['Ministries', ['ministry of']], ['Taxes and customs', ['customs', 'vat', 'inland revenue']], ['Immigration and passports', ['immigration', 'passport']], ['Electoral Office and ID cards', ['electoral office', 'id card']] ] },
   { group: 'Economy', items: [
     ['Agriculture, arrowroot and bananas', ['arrowroot', 'banana', 'agricultur']], ['Fishing', ['fishing', 'fisher']], ['Tourism', ['tourism']], ['Banking and finance', ['bank', 'eccb', 'credit union']],
-    ['Electricity (VINLEC)', ['vinlec', 'electricity']], ['Telecoms', ['digicel', 'flow', 'telecom']], ['Shipping and ports', ['port', 'shipping', 'ferry']], ['Airports (Argyle, Canouan, Union)', ['airport']],
+    ['Electricity (VINLEC)', ['vinlec', 'electricity']], ['Telecoms', ['digicel', 'flow', 'telecom']], ['Shipping and ports', ['port', 'shipping', 'ferry']], ['Argyle International Airport', ['argyle international', 'argyle airport']], ['Bequia airport (J. F. Mitchell)', ['mitchell airport', 'bequia airport']], ['Mustique airport', ['mustique airport']], ['Canouan airport', ['canouan airport']], ['Union Island airport', ['union island airport']],
     ['Cost of living and prices', ['price', 'cost of living']], ['Employment and wages', ['wage', 'employment', 'unemployment']], ['Real estate and land', ['land', 'real estate']], ['Cruise ships', ['cruise']] ] },
   { group: 'Culture and people', items: [
     ['Vincy Mas', ['vincy mas']], ['Nine Mornings', ['nine mornings']], ['Calypso and soca', ['calypso', 'soca']], ['Steelpan', ['steelpan', 'pan ']], ['Big Drum', ['big drum']], ['Food and cuisine', ['breadfruit', 'jackfish', 'cuisine']],
