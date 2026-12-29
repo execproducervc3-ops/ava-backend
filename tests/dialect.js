@@ -131,5 +131,13 @@ const say = async (from, text, extra = {}) => {
   ok(/couldn't hear/.test(o5[0] || '') && !hits.some(h => /openai/.test(h.u)), 'if the own server is down, the person is asked to resend: no silent fallback to OpenAI');
   global.fetch = realFetch; if (savedUrl) process.env.STT_URL = savedUrl; else delete process.env.STT_URL; if (savedKey2) process.env.OPENAI_API_KEY = savedKey2; else delete process.env.OPENAI_API_KEY;
 
+  // the store is opened with strong reads, and falls back where Netlify cannot serve them
+  const opened = []; const mkOk = o => { opened.push(o); return store; };
+  let st = D.open(null, mkOk); await st.get('person/x', { type: 'json' });
+  ok(opened.length === 1 && opened[0].consistency === 'strong' && opened[0].name === D.STORE, 'dialect data is read with strong consistency');
+  const mkNoStrong = o => ({ get: async () => { if (o.consistency === 'strong') throw new Error('The blob store is configured with strong consistency but no uncachedEdgeURL'); return { ok: 'plain' }; }, setJSON: async () => {}, delete: async () => {}, list: async () => ({ blobs: [] }) });
+  st = D.open(null, mkNoStrong); ok((await st.get('k')).ok === 'plain', 'where strong reads are unavailable, the normal store is used');
+  const mkBroken = () => ({ get: async () => { throw new Error('network down'); } }); st = D.open(null, mkBroken); let thrown = false; try { await st.get('k'); } catch (e) { thrown = true; } ok(thrown, 'a real storage error is not hidden');
+
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

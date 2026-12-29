@@ -62,10 +62,23 @@ function consentText() {
 const promptText = idx => `Question ${idx + 1} of ${PROMPTS.length}:\n${PROMPTS[idx].text}\n\nSend a voice note 🎙️ (or type #skip).`;
 const DONE_TEXT = "That's all of them. Thank you! 🦜 Your words are saved. Rohan will tell you if there is more to do.";
 
+// Strong consistency first, so the next message always sees the state the last one saved. (Netlify's normal reads can be up to a
+// minute behind: a voice note sent right after "YES" would still see "waiting for YES", and saving that would undo the YES.)
+// Where Netlify cannot serve strong reads ("uncachedEdgeURL"), fall back to the normal store, as Green Lane does.
 function open(event, getStoreFn) {
   const blobs = require('@netlify/blobs');
   try { if (event) blobs.connectLambda(event); } catch (e) {}
-  return (getStoreFn || blobs.getStore)({ name: STORE });
+  const mk = getStoreFn || blobs.getStore;
+  const strong = mk({ name: STORE, consistency: 'strong' });
+  let normal = null; const plain = () => normal || (normal = mk({ name: STORE }));
+  const noStrong = e => /uncachedEdgeURL|strong consistency/i.test(String(e && e.message || e));
+  const run = async fn => { try { return await fn(strong); } catch (e) { if (noStrong(e)) return fn(plain()); throw e; } };
+  return {
+    get: (k, o) => run(st => st.get(k, o)),
+    setJSON: (k, v) => run(st => st.setJSON(k, v)),
+    delete: k => run(st => st.delete(k)),
+    list: o => run(st => st.list(o)),
+  };
 }
 
 const getPerson = (store, who) => store.get('person/' + who, { type: 'json' });
