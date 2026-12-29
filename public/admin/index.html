@@ -282,6 +282,26 @@
   </div>
 
   <div class="panel">
+    <h2>Dialect</h2>
+    <div class="empty-note" style="margin-bottom:10px;">People helping teach AVA how Vincentians really speak. They send <b>#dialect</b> to AVA on WhatsApp (AVA never messages first), agree to what is kept, then answer short questions with voice notes. AVA types what she heard and the person corrects her. Only the words are kept, never the recording. A phone number is turned into a code when you add it and cannot be read back.</div>
+    <div class="empty-note" id="dlMsg" style="display:none; margin-bottom:8px;"></div>
+    <div id="dlStt" style="font-size:13px; margin-bottom:10px;"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px;">
+      <div><label style="margin:0;">Phone number</label><input type="text" id="dlNumber" placeholder="784 555 0100" autocomplete="off" style="width:170px;"></div>
+      <div><label style="margin:0;">Name (only you see it)</label><input type="text" id="dlLabel" placeholder="First name" autocomplete="off" style="width:150px;"></div>
+      <div><label style="margin:0;">Where from (optional)</label><input type="text" id="dlRegion" placeholder="e.g. Georgetown" autocomplete="off" style="width:150px;"></div>
+      <button type="button" class="btn-secondary" id="dlAdd">Add</button>
+    </div>
+    <b>People</b>
+    <div id="dlPeople" style="margin-bottom:14px;"></div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+      <button type="button" class="btn-secondary" id="dlRefresh">Refresh</button>
+      <button type="button" class="btn-secondary" id="dlExport">Download everything (CSV)</button>
+    </div>
+    <div id="dlDetail"></div>
+  </div>
+
+  <div class="panel">
     <h2>Port schedule</h2>
     <div class="empty-note" style="margin-bottom:10px;">Cruise ship calls from the Port Authority's public schedule (svgpa.portcall.com). AVA pulls it once a day and keeps a log of what changed: new calls, calls dropped, a status moving between Requested, Booked and Conflicted, and changed times, berths or guest numbers. Guest numbers are the ship's capacity, not how many come ashore.</div>
     <div class="empty-note" id="ptMsg" style="display:none; margin-bottom:8px;"></div>
@@ -859,6 +879,7 @@ async function tryLogin(password, showErrors){
   loadLegal();
   loadStreams();
   loadPort();
+  loadDialect();
   loadKnowledge();
   loadTours();
   return true;
@@ -3611,7 +3632,7 @@ function atoOpen(card, changeId, srcUrl){
 // A panel whose title is not listed here lands in "More", so a new panel always shows up somewhere.
 const ADMIN_NAV = [
   ['Needs your approval', ['Jobs awaiting approval','Businesses awaiting approval','Business sign-ups','Pending review','Agent drafts','Legal','Featured food','Place photos','Uploaded photos']],
-  ['Knowledge', ['What AVA knows','Import knowledge','Knowledge gaps','Source watch','Phone numbers','Direction landmarks','Street tours']],
+  ['Knowledge', ['What AVA knows','Import knowledge','Knowledge gaps','Source watch','Phone numbers','Direction landmarks','Street tours','Dialect']],
   ['Businesses and shops', ['Add a business','Businesses with no submissions','Vendor connections','Edit retail listings','Stock imports','Add product manually','Product interest','Top picks','Current top picks','Add a sponsor','Current placements']],
   ['Live and schedules', ['Events','Live streams','Port schedule']],
   ['System', ['Usage','Health','Change password']],
@@ -3939,6 +3960,63 @@ document.getElementById('kvCovBtn').addEventListener('click', async (e) => {
   e.target.disabled = false;
 });
 
+
+// ---------------------------------------------------------------- Dialect
+const DL_API = '/.netlify/functions/admin-dialect';
+function dlSay(t, ok){ const m = document.getElementById('dlMsg'); if(!m) return; m.style.display = t ? 'block' : 'none'; m.textContent = t; m.style.color = ok ? '' : '#b32'; }
+async function dlApi(qs, body){
+  const res = await fetch(DL_API + (qs ? '?' + qs : ''), { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': secret }, body: body ? JSON.stringify(body) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+  return d;
+}
+const dlWhen = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'America/St_Vincent' }) : 'never';
+async function loadDialect(){
+  const el = document.getElementById('dlPeople'); if(!el) return;
+  let d; try{ d = await dlApi(''); dlSay(''); } catch(e){ dlSay(e.message); el.innerHTML = ''; return; }
+  document.getElementById('dlStt').innerHTML = d.stt_ready ? 'Voice notes: <b>switched on</b>.' : '<span style="color:#b32;">Voice notes are not switched on.</span> Add OPENAI_API_KEY in Netlify so AVA can listen.';
+  el.innerHTML = d.people.map(p => {
+    const pct = p.samples ? Math.round(100 * p.right / p.samples) + '% heard right' : 'no answers yet';
+    const st = p.status === 'withdrawn' ? 'withdrew' : p.status === 'paused' ? 'paused' : p.consent ? 'agreed' : 'invited, not started';
+    return `<div style="border-top:1px solid var(--line); padding:8px 0;">
+      <div><b>${escapeHtml(p.label)}</b>${p.region ? ' <span style="color:var(--soft);">\u00b7 ' + escapeHtml(p.region) + '</span>' : ''} <span style="color:var(--soft); font-size:12px;">${escapeHtml(st)}</span></div>
+      <div style="font-size:13px;">Question ${p.progress} of ${p.total} done \u00b7 ${p.samples} answers \u00b7 ${escapeHtml(pct)} \u00b7 last active ${escapeHtml(dlWhen(p.last))}</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+        <button type="button" class="btn-secondary" data-dl="view" data-who="${escapeHtml(p.who)}" data-name="${escapeHtml(p.label)}">What they corrected</button>
+        ${p.status === 'withdrawn' ? '' : p.status === 'paused' ? `<button type="button" class="btn-secondary" data-dl="resume" data-who="${escapeHtml(p.who)}">Resume</button>` : `<button type="button" class="btn-secondary" data-dl="pause" data-who="${escapeHtml(p.who)}">Pause</button>`}
+        <button type="button" class="btn-secondary" data-dl="remove" data-who="${escapeHtml(p.who)}" data-name="${escapeHtml(p.label)}">Remove and delete their words</button>
+      </div></div>`;
+  }).join('') || '<div class="empty-note">Nobody added yet.</div>';
+}
+document.getElementById('dlAdd').addEventListener('click', async (e) => {
+  const num = document.getElementById('dlNumber'), lab = document.getElementById('dlLabel'), reg = document.getElementById('dlRegion');
+  e.target.disabled = true;
+  try{ await dlApi('', { action: 'add', number: num.value, label: lab.value, region: reg.value }); num.value = ''; lab.value = ''; reg.value = ''; dlSay('Added. Ask them to send #dialect to AVA on WhatsApp.', true); await loadDialect(); }
+  catch(err){ dlSay(err.message); }
+  e.target.disabled = false;
+});
+document.getElementById('dlRefresh').addEventListener('click', loadDialect);
+document.getElementById('dlPeople').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-dl]'); if(!b) return;
+  const who = b.dataset.who, act = b.dataset.dl;
+  try{
+    if(act === 'pause' || act === 'resume'){ await dlApi('', { action: 'status', who, status: act === 'pause' ? 'paused' : 'active' }); await loadDialect(); }
+    else if(act === 'remove'){ if(!confirm('Remove ' + b.dataset.name + ' and permanently delete everything kept about them? This cannot be undone.')) return; const r = await dlApi('', { action: 'remove', who }); dlSay('Removed. ' + r.deleted_samples + ' answers deleted.', true); document.getElementById('dlDetail').innerHTML = ''; await loadDialect(); }
+    else if(act === 'view'){
+      const r = await dlApi('action=samples&who=' + encodeURIComponent(who)); const miss = r.samples.filter(s => !s.ok);
+      document.getElementById('dlDetail').innerHTML = `<h3 style="font-size:14px; margin:14px 0 6px;">${escapeHtml(b.dataset.name)}: ${miss.length} corrected out of ${r.samples.length}</h3>` +
+        (miss.map(s => `<div style="border-top:1px solid var(--line); padding:6px 0; font-size:13px;"><div style="color:var(--soft);">${escapeHtml(s.prompt)}</div><div>AVA heard: ${escapeHtml(s.ai)}</div><div><b>They said: ${escapeHtml(s.final)}</b></div></div>`).join('') || '<div class="empty-note">Nothing corrected yet.</div>');
+    }
+  } catch(err){ dlSay(err.message); }
+});
+document.getElementById('dlExport').addEventListener('click', async () => {
+  try{
+    const r = await dlApi('action=export'); const cols = ['speaker','region','prompt_id','prompt','ai_heard','said','ai_was_right','at'];
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = [cols.join(',')].concat(r.rows.map(row => cols.map(c => q(row[c])).join(','))).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'dialect-answers.csv'; document.body.appendChild(a); a.click(); a.remove();
+  } catch(err){ dlSay(err.message); }
+});
 
 // ---------------------------------------------------------------- Port schedule
 const PT_API = '/.netlify/functions/admin-port';

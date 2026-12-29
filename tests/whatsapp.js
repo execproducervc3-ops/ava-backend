@@ -38,6 +38,14 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 100; mem[k] = JSON.stringify(c);
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(/limit for today/.test(msgOf(r)) && asked.length === 2, 'daily cap message');
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(msgOf(r) === null, 'then silence for the rest of the day');
+  // the dialect exercise: an invited number is taken into it; everyone else is untouched
+  const dFrom = 'whatsapp:+17845550333', dWho = crypto.createHash('sha256').update('ava-wa-salt:' + dFrom).digest('hex');
+  mem['person/' + dWho] = JSON.stringify({ who: dWho, label: 'T', status: 'invited', state: 'idle', idx: 0 });
+  const nAsked = asked.length;
+  r = await W.handler(ev({ ...p, From: dFrom, Body: '#dialect' })); ok(/18 or older/.test(msgOf(r) || '') && asked.length === nAsked, 'dialect: an invited number gets the consent message and uses no AVA chat turn');
+  r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550444', Body: '#dialect' })); ok(/isn't open to everyone/.test(msgOf(r) || '') && asked.length === nAsked, 'dialect: #dialect from anyone else is politely closed');
+  r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550444', Body: '', NumMedia: '1', MediaContentType0: 'audio/ogg' })); ok(/typed messages/.test(msgOf(r) || ''), 'dialect: a stranger\'s voice note still gets the typed-only reply');
+  ok(!JSON.stringify(mem).includes('7845550333'), 'dialect: the invited number is not stored either');
   const long = W._test.forWhatsApp('word '.repeat(600)); ok(long.length <= 1500 && /askvincy\.com$/.test(long), 'long answers trimmed');
   blobsDown = true; r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550199', Body: 'hi' })); ok(/Roti/.test(msgOf(r) || ''), 'still answers when storage is down');
   blobsDown = false; slow = true; const t0 = Date.now(); r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550188', Body: 'slow one' }));

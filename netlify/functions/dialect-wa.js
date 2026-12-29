@@ -1,0 +1,238 @@
+// The dialect exercise: a few invited people help teach AVA how Vincentians really speak, by WhatsApp voice notes.
+//
+// How it works (all of it only for numbers Rohan has added in the admin "Dialect" tab; everyone else is untouched):
+//   1. The person sends #dialect. AVA never messages first. AVA explains what is kept and asks for a YES (18 or over).
+//   2. AVA asks one short question at a time; the person answers with a voice note.
+//   3. AVA transcribes it, says what she heard, and the person confirms ("right") or types what they actually said.
+//   4. Only the words are kept (what AVA heard, what the person said). The recording is never stored.
+//   #stop pauses, #skip moves on, #withdraw deletes everything kept about the person.
+//
+// Privacy: like AVA's chat memory, the phone number is never stored. The allowlist is keyed by the same salted hash.
+// Data lives in its own Netlify Blobs store, apart from the code. Everything fails closed: if storage or the allowlist
+// cannot be read, the message is handled as an ordinary WhatsApp message.
+//
+// Needs, for voice notes to be understood: OPENAI_API_KEY in Netlify (optional STT_MODEL, default gpt-4o-transcribe).
+const crypto = require('crypto');
+const PROMPTS = require('./dialect-prompts.js');
+
+const STORE = 'ava-dialect';
+const CONSENT_VERSION = 'v1-2026-12-28';
+const SESSION_MS = 2 * 3600e3;          // after two hours of silence a session is closed; #dialect picks it up again
+const DAILY_TX = 40;                    // voice notes transcribed per person per day, to keep costs in check
+const MAX_AUDIO = 10 * 1024 * 1024;
+const STT_MS = 11000;                   // Twilio waits 15 s in total
+
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const whoOf = from => sha('ava-wa-salt:' + from);            // the same derivation whatsapp.js uses
+
+// "1784-433-5012", "784 433 5012", "+1 (784) 433-5012", "4335012" -> "whatsapp:+17844335012"
+function normaliseNumber(input) {
+  const d = String(input || '').replace(/\D/g, '');
+  if (d.length === 7) return 'whatsapp:+1784' + d;
+  if (d.length === 10) return 'whatsapp:+1' + d;
+  if (d.length >= 11 && d.length <= 15) return 'whatsapp:+' + d;
+  return null;
+}
+
+const KEYWORD = /^\s*#\s*(dialect|stop|skip|withdraw)\s*[.!]?\s*$/i;
+const YES = /^\s*(yes|y|yeah|yep|yea|i agree|i do|ok|okay)\b/i;
+const RIGHT = /^\s*(right|yes|yep|yeah|correct|ok|okay|good|perfect|that'?s?\s*(it|right|correct|good))\W*$/i;
+
+const CONSENT_TEXT = [
+  'Thank you for helping teach AVA how Vincentians really speak. 🦜',
+  '',
+  "Here's the deal:",
+  '• I ask short questions. You answer with a voice note, about 30 seconds or less.',
+  '• I type back what I heard, and you tell me if I got it wrong.',
+  '• I keep the words (what I heard and what you said). I do not keep the recording.',
+  '• The words are used to help AVA understand how people speak here, and are seen by the AVA team.',
+  '• Stop any time with #stop. Send #withdraw and everything kept about you is deleted.',
+  '',
+  'Reply YES if you are 18 or older and happy to go ahead.',
+].join('\n');
+
+const promptText = idx => `Question ${idx + 1} of ${PROMPTS.length}:\n${PROMPTS[idx].text}\n\nSend a voice note 🎙️ (or type #skip).`;
+const DONE_TEXT = "That's all of them. Thank you! 🦜 Your words are saved. Rohan will tell you if there is more to do.";
+
+function open(event, getStoreFn) {
+  const blobs = require('@netlify/blobs');
+  try { if (event) blobs.connectLambda(event); } catch (e) {}
+  return (getStoreFn || blobs.getStore)({ name: STORE });
+}
+
+const getPerson = (store, who) => store.get('person/' + who, { type: 'json' });
+const putPerson = (store, p) => store.setJSON('person/' + p.who, p);
+async function audit(store, who, label, action, actor) {
+  const at = Date.now();
+  try { await store.setJSON('audit/' + String(at).padStart(14, '0') + '-' + crypto.randomBytes(3).toString('hex'), { at, who: who.slice(0, 8), label, action, actor }); } catch (e) {}
+}
+
+async function listKeys(store, prefix) {
+  const out = []; const r = await store.list({ prefix });
+  for (const b of (r && r.blobs) || []) out.push(b.key);
+  return out;
+}
+async function deleteSamples(store, who) {
+  const keys = await listKeys(store, 'sample/' + who + '/');
+  for (const k of keys) await store.delete(k);
+  return keys.length;
+}
+
+// ---- speech to text ----
+const EXT = { 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/amr': 'amr', 'audio/webm': 'webm', 'audio/wav': 'wav', 'audio/x-wav': 'wav' };
+async function fetchAudio(url, auth) {
+  const r = await fetch(url, { headers: { Authorization: auth }, redirect: 'follow' });
+  if (!r.ok) throw new Error('audio fetch ' + r.status);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > MAX_AUDIO) throw new Error('audio too large');
+  return buf;
+}
+async function transcribeOpenAI(buf, type) {
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) { const e = new Error('no STT key'); e.code = 'NO_KEY'; throw e; }
+  const base = String(type || 'audio/ogg').split(';')[0].trim().toLowerCase();
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type: base }), 'voice.' + (EXT[base] || 'ogg'));
+  fd.append('model', process.env.STT_MODEL || 'gpt-4o-transcribe');
+  fd.append('response_format', 'json');
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), STT_MS);
+  try {
+    const r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd, signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('stt ' + r.status + ' ' + JSON.stringify(j).slice(0, 200));
+    return String(j.text || '').trim();
+  } finally { clearTimeout(timer); }
+}
+
+// ---- the WhatsApp side ----
+// ctx: { event, params, text, media, who, answer, twilioAuth, now?, store?, fetchAudio?, transcribe? }
+// Returns the answer() result when the message belongs to the exercise, or null to let AVA handle it as usual.
+async function handle(ctx) {
+  const { params, text, media, who, answer } = ctx;
+  const now = ctx.now || Date.now();
+  const audio = media > 0 && /^audio\//i.test(params.MediaContentType0 || '');
+  const kwm = KEYWORD.exec(text || ''); const kw = kwm ? kwm[1].toLowerCase() : null;
+  if (!kw && !audio && !text) return null;
+
+  let store, p;
+  try { store = ctx.store || open(ctx.event); p = await getPerson(store, who); } catch (e) { console.error('Dialect: storage', e && e.message); return null; }
+  if (!p) return kw === 'dialect' ? answer("That isn't open to everyone yet. 🦜") : null;
+  if (p.status === 'withdrawn') return kw === 'dialect' ? answer('Your words were deleted and this is closed for you. Ask Rohan if you would like to join again.') : null;
+  if (p.status === 'paused') return kw === 'dialect' ? answer('This is paused for the moment. 🦜') : null;
+
+  if (p.state !== 'idle' && now - (p.last || 0) > SESSION_MS) p.state = 'idle';
+  p.last = now;
+  const save = () => putPerson(store, p);
+  const ask = async () => { await save(); return answer(promptText(p.idx)); };
+  const finish = async () => { p.state = 'idle'; await save(); await audit(store, p.who, p.label, 'finished', 'person'); return answer(DONE_TEXT); };
+  const next = async () => { p.idx++; p.pending = null; if (p.idx >= PROMPTS.length) return finish(); p.state = 'voice'; return ask(); };
+
+  if (kw === 'withdraw') {
+    const n = await deleteSamples(store, p.who);
+    p.status = 'withdrawn'; p.state = 'idle'; p.pending = null; await save(); await audit(store, p.who, p.label, 'withdrew (' + n + ' samples deleted)', 'person');
+    return answer('Done. Everything kept about you has been deleted. Thank you for trying it. 🦜');
+  }
+  if (kw === 'stop') { p.state = 'idle'; p.pending = null; await save(); return answer('Stopped. Send #dialect whenever you want to carry on. 🦜'); }
+  if (kw === 'dialect') {
+    p.status = 'active';
+    if (!p.consentAt) { p.state = 'consent'; await save(); return answer(CONSENT_TEXT); }
+    if (p.idx >= PROMPTS.length) { p.state = 'idle'; await save(); return answer(DONE_TEXT); }
+    p.state = 'voice'; p.pending = null; return ask();
+  }
+  if (kw === 'skip') {
+    if (p.state === 'voice' || p.state === 'check') return next();
+    return null;
+  }
+
+  if (p.state === 'idle') return audio ? (await save(), answer('Send #dialect to start the exercise. 🦜')) : null;
+
+  if (p.state === 'consent') {
+    if (text && YES.test(text)) {
+      p.consentAt = now; p.consentVersion = CONSENT_VERSION; p.adult = true; p.state = 'voice'; p.idx = p.idx || 0;
+      await audit(store, p.who, p.label, 'consented (18+) ' + CONSENT_VERSION, 'person');
+      return ask();
+    }
+    await save(); return answer('Reply YES if you are 18 or older and happy to go ahead, or send #stop.');
+  }
+
+  if (p.state === 'check' && text && !audio) {
+    const right = RIGHT.test(text);
+    const at = now, pr = PROMPTS[p.idx];
+    await store.setJSON('sample/' + p.who + '/' + String(at).padStart(14, '0') + '-' + pr.id, { pid: pr.id, prompt: pr.text, ai: p.pending.ai, final: right ? p.pending.ai : text.trim(), ok: right, at });
+    return next();
+  }
+
+  if (audio) {
+    const today = new Date(now).toISOString().slice(0, 10);
+    if (p.day !== today) { p.day = today; p.tx = 0; }
+    if (p.tx >= DAILY_TX) { await save(); return answer("That's plenty for today. Thank you! Send #dialect tomorrow to carry on. 🦜"); }
+    let heard;
+    try {
+      const buf = await (ctx.fetchAudio || fetchAudio)(params.MediaUrl0, ctx.twilioAuth ? ctx.twilioAuth() : '');
+      p.tx++;
+      heard = await (ctx.transcribe || transcribeOpenAI)(buf, params.MediaContentType0);
+    } catch (e) {
+      console.error('Dialect: transcription failed', e && e.code || '', e && e.message);
+      await save();
+      return answer(e && e.code === 'NO_KEY' ? "I can't listen to voice notes just yet. Rohan is switching that on. 🦜" : "I couldn't hear that one. Please try sending it again.");
+    }
+    if (!heard) { await save(); return answer("I couldn't make that out. Try again closer to the phone, or send #skip."); }
+    p.pending = { ai: heard }; p.state = 'check'; await save();
+    return answer(`I heard: “${heard}”\n\nIf that's right, reply *right*. If not, type what you actually said.`);
+  }
+
+  // in a session, but typed text where a voice note was expected
+  if (p.state === 'voice') { await save(); return answer('Please send a voice note 🎙️ so I can hear it, or type #skip.'); }
+  await save();
+  return answer('Reply *right* if I heard you correctly, type what you said, or send the voice note again.');
+}
+
+// ---- the admin side (used by admin-dialect.js) ----
+async function addPerson(store, { number, label, region }, now = Date.now()) {
+  const n = normaliseNumber(number); if (!n) throw new Error('That does not look like a phone number.');
+  const who = whoOf(n); const existing = await getPerson(store, who).catch(() => null);
+  if (existing && existing.status !== 'withdrawn') throw new Error('That number is already in the list.');
+  const p = { who, label: String(label || '').trim().slice(0, 60) || 'Unnamed', region: String(region || '').trim().slice(0, 60), status: 'invited', state: 'idle', idx: 0, pending: null, added: now, last: 0, tx: 0, day: '' };
+  await putPerson(store, p); await audit(store, who, p.label, 'added', 'admin');
+  return p;
+}
+async function listPeople(store) {
+  const people = [];
+  for (const k of await listKeys(store, 'person/')) {
+    const p = await store.get(k, { type: 'json' }); if (!p) continue;
+    const samples = []; for (const sk of await listKeys(store, 'sample/' + p.who + '/')) { const s = await store.get(sk, { type: 'json' }); if (s) samples.push(s); }
+    people.push({ who: p.who, label: p.label, region: p.region, status: p.status, state: p.state, progress: Math.min(p.idx || 0, PROMPTS.length), total: PROMPTS.length, consent: !!p.consentAt, samples: samples.length, right: samples.filter(s => s.ok).length, last: p.last || 0, added: p.added });
+  }
+  return people.sort((a, b) => a.added - b.added);
+}
+async function samplesOf(store, who) {
+  const out = []; for (const k of await listKeys(store, 'sample/' + who + '/')) { const s = await store.get(k, { type: 'json' }); if (s) out.push(s); }
+  return out.sort((a, b) => a.at - b.at);
+}
+async function setStatus(store, who, status) {
+  if (!['active', 'paused', 'invited'].includes(status)) throw new Error('Unknown status');
+  const p = await getPerson(store, who); if (!p) throw new Error('No such person');
+  if (p.status === 'withdrawn') throw new Error('This person withdrew. Add them again if they ask to rejoin.');
+  p.status = status === 'invited' && p.consentAt ? 'active' : status; if (status === 'paused') p.state = 'idle';
+  await putPerson(store, p); await audit(store, who, p.label, 'status ' + p.status, 'admin'); return p;
+}
+async function removePerson(store, who) {
+  const p = await getPerson(store, who); if (!p) throw new Error('No such person');
+  const n = await deleteSamples(store, who); await store.delete('person/' + who);
+  await audit(store, who, p.label, 'removed by admin (' + n + ' samples deleted)', 'admin'); return n;
+}
+async function exportAll(store) {
+  const rows = [];
+  for (const k of await listKeys(store, 'person/')) {
+    const p = await store.get(k, { type: 'json' }); if (!p) continue;
+    for (const s of await samplesOf(store, p.who)) rows.push({ speaker: p.label, region: p.region, prompt_id: s.pid, prompt: s.prompt, ai_heard: s.ai, said: s.final, ai_was_right: s.ok, at: new Date(s.at).toISOString() });
+  }
+  return rows;
+}
+async function auditLog(store, limit = 50) {
+  const keys = (await listKeys(store, 'audit/')).sort().slice(-limit).reverse(); const out = [];
+  for (const k of keys) { const a = await store.get(k, { type: 'json' }); if (a) out.push(a); }
+  return out;
+}
+
+module.exports = { handle, open, STORE, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, CONSENT_TEXT } };

@@ -169,6 +169,9 @@ exports.handler = async (event) => {
   const media = Number(params.NumMedia || 0);
 
   const photo = media > 0 && /^image\//i.test(params.MediaContentType0 || '');
+  // The dialect exercise: only numbers added in the admin "Dialect" tab are affected; for everyone else this returns null and nothing changes.
+  try { const dia = await require('./dialect-wa.js').handle({ event, params, text, media, who, answer, twilioAuth }); if (dia) return dia; }
+  catch (e) { console.error('WhatsApp: dialect step failed', e && e.message); }
   if (!text && media && !photo) return answer("I can only read typed messages and pictures of items with a price for now. Type your question and I'll help. 🦜");
   if (!text && !photo) return twiml('');
   if (text && LOTTERY.test(text)) return answer(LOTTERY_REPLY);
