@@ -5,13 +5,10 @@ const path = require('path');
 const D = require(path.join(__dirname, '../netlify/functions/dialect-wa.js'));
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log('FAIL', m)); };
 
-const mem = new Map();
-const store = {
-  get: async (k, o) => (mem.has(k) ? JSON.parse(mem.get(k)) : null),
-  setJSON: async (k, v) => { mem.set(k, JSON.stringify(v)); },
-  delete: async k => { mem.delete(k); },
-  list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }),
-};
+const fakeSupabase = require('./fake-kv-supabase.js');
+const rows = new Map(); const store = D.kvStore(fakeSupabase(rows));
+const mem = { values: () => rows.values(), keys: () => rows.keys() };   // the saved records, for the privacy checks below
+
 const NUM = '1784-555-0100', FROM = 'whatsapp:+17845550100', STRANGER = 'whatsapp:+17845550999';
 const sentences = []; let heardNext = 'where yuh going', sttFail = false, fetched = 0;
 const fetchAudio = async () => { fetched++; return Buffer.from('ogg'); };
@@ -36,7 +33,7 @@ const say = async (from, text, extra = {}) => {
   // add by admin: only a hash is stored
   const p = await D.addPerson(store, { number: NUM, label: 'Zonika', region: 'Kingstown' }, clock);
   ok(p.who === D.whoOf(FROM), 'person is keyed by the same salted hash the chat uses');
-  ok(![...mem.values()].some(v => /7845550100|17845550100|5550100/.test(v)) && ![...mem.keys()].some(k => /5550100/.test(k)), 'the phone number is never stored');
+  ok(![...rows.values()].some(v => /7845550100|17845550100|5550100/.test(JSON.stringify(v))) && ![...rows.keys()].some(k => /5550100/.test(k)), 'the phone number is never stored');
   let threw = false; try { await D.addPerson(store, { number: '784-555-0100', label: 'again' }); } catch (e) { threw = true; } ok(threw, 'adding the same number twice is refused');
 
   // consent and adult check
@@ -131,13 +128,17 @@ const say = async (from, text, extra = {}) => {
   ok(/couldn't hear/.test(o5[0] || '') && !hits.some(h => /openai/.test(h.u)), 'if the own server is down, the person is asked to resend: no silent fallback to OpenAI');
   global.fetch = realFetch; if (savedUrl) process.env.STT_URL = savedUrl; else delete process.env.STT_URL; if (savedKey2) process.env.OPENAI_API_KEY = savedKey2; else delete process.env.OPENAI_API_KEY;
 
-  // the store is opened with strong reads, and falls back where Netlify cannot serve them
-  const opened = []; const mkOk = o => { opened.push(o); return store; };
-  let st = D.open(null, mkOk); await st.get('person/x', { type: 'json' });
-  ok(opened.length === 1 && opened[0].consistency === 'strong' && opened[0].name === D.STORE, 'dialect data is read with strong consistency');
-  const mkNoStrong = o => ({ get: async () => { if (o.consistency === 'strong') throw new Error('The blob store is configured with strong consistency but no uncachedEdgeURL'); return { ok: 'plain' }; }, setJSON: async () => {}, delete: async () => {}, list: async () => ({ blobs: [] }) });
-  st = D.open(null, mkNoStrong); ok((await st.get('k')).ok === 'plain', 'where strong reads are unavailable, the normal store is used');
-  const mkBroken = () => ({ get: async () => { throw new Error('network down'); } }); st = D.open(null, mkBroken); let thrown = false; try { await st.get('k'); } catch (e) { thrown = true; } ok(thrown, 'a real storage error is not hidden');
+  // the store: always the latest saved value, prefix listing, and real errors are not hidden
+  const kv = D.kvStore(fakeSupabase(new Map()));
+  await kv.setJSON('person/a', { n: 1 }); await kv.setJSON('person/a', { n: 2 });
+  ok((await kv.get('person/a')).n === 2, 'a write is read back at once, and overwrites the earlier one');
+  ok(await kv.get('person/none') === null, 'a missing key reads as null');
+  await kv.setJSON('person/b', {}); await kv.setJSON('sample/a/1', {}); await kv.setJSON('sample/a_x/1', {});
+  ok((await kv.list({ prefix: 'person/' })).blobs.map(x => x.key).sort().join() === 'person/a,person/b', 'listing by prefix');
+  ok((await kv.list({ prefix: 'sample/a/' })).blobs.length === 1, 'a prefix with an underscore-like neighbour does not leak across');
+  await kv.delete('person/a'); ok(await kv.get('person/a') === null, 'delete removes it');
+  const bad = D.kvStore(fakeSupabase(new Map(), { fail: 'relation "dialect_kv" does not exist' })); let thrown = '';
+  try { await bad.get('k'); } catch (e) { thrown = e.message; } ok(/dialect_kv/.test(thrown), 'a missing table or outage is an error, not silence');
 
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

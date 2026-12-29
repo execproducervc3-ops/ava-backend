@@ -8,7 +8,7 @@
 //   #stop pauses, #skip moves on, #withdraw deletes everything kept about the person.
 //
 // Privacy: like AVA's chat memory, the phone number is never stored. The allowlist is keyed by the same salted hash.
-// Data lives in its own Netlify Blobs store, apart from the code. Everything fails closed: if storage or the allowlist
+// Data lives in its own Supabase table (dialect_kv), apart from the code. Everything fails closed: if storage or the allowlist
 // cannot be read, the message is handled as an ordinary WhatsApp message.
 //
 // Speech to text, one of two (never both, and never a silent switch to a third party):
@@ -18,7 +18,6 @@
 const crypto = require('crypto');
 const PROMPTS = require('./dialect-prompts.js');
 
-const STORE = 'ava-dialect';
 const CONSENT_VERSION = 'v2-2026-12-28';  // v2: the wording names where the voice note is processed
 const SESSION_MS = 2 * 3600e3;          // after two hours of silence a session is closed; #dialect picks it up again
 const DAILY_TX = 40;                    // voice notes transcribed per person per day, to keep costs in check
@@ -62,23 +61,21 @@ function consentText() {
 const promptText = idx => `Question ${idx + 1} of ${PROMPTS.length}:\n${PROMPTS[idx].text}\n\nSend a voice note 🎙️ (or type #skip).`;
 const DONE_TEXT = "That's all of them. Thank you! 🦜 Your words are saved. Rohan will tell you if there is more to do.";
 
-// Strong consistency first, so the next message always sees the state the last one saved. (Netlify's normal reads can be up to a
-// minute behind: a voice note sent right after "YES" would still see "waiting for YES", and saving that would undo the YES.)
-// Where Netlify cannot serve strong reads ("uncachedEdgeURL"), fall back to the normal store, as Green Lane does.
-function open(event, getStoreFn) {
-  const blobs = require('@netlify/blobs');
-  try { if (event) blobs.connectLambda(event); } catch (e) {}
-  const mk = getStoreFn || blobs.getStore;
-  const strong = mk({ name: STORE, consistency: 'strong' });
-  let normal = null; const plain = () => normal || (normal = mk({ name: STORE }));
-  const noStrong = e => /uncachedEdgeURL|strong consistency/i.test(String(e && e.message || e));
-  const run = async fn => { try { return await fn(strong); } catch (e) { if (noStrong(e)) return fn(plain()); throw e; } };
+// Where it is kept: a small key/value table in Supabase (tools/sql/dialect.sql), not Netlify Blobs. Blobs can serve a copy that is a
+// minute old, so a voice note sent right after "YES" saw the state from before it and saving that undid the YES. Postgres always
+// returns what was last saved. The four calls below are all the rest of this file uses, so a test can pass in any store with them.
+function kvStore(sb) {
+  const T = 'dialect_kv', fail = e => { throw new Error('dialect store: ' + (e && e.message || e)); };
   return {
-    get: (k, o) => run(st => st.get(k, o)),
-    setJSON: (k, v) => run(st => st.setJSON(k, v)),
-    delete: k => run(st => st.delete(k)),
-    list: o => run(st => st.list(o)),
+    get: async k => { const { data, error } = await sb.from(T).select('value').eq('key', k).maybeSingle(); if (error) fail(error); return data ? data.value : null; },
+    setJSON: async (k, v) => { const { error } = await sb.from(T).upsert({ key: k, value: v, updated_at: new Date().toISOString() }); if (error) fail(error); },
+    delete: async k => { const { error } = await sb.from(T).delete().eq('key', k); if (error) fail(error); },
+    list: async ({ prefix }) => { const { data, error } = await sb.from(T).select('key').like('key', String(prefix).replace(/[\\%_]/g, '\\$&') + '%'); if (error) fail(error); return { blobs: (data || []).map(r => ({ key: r.key })) }; },
   };
+}
+function open() {
+  const { createClient } = require('@supabase/supabase-js');
+  return kvStore(createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }));
 }
 
 const getPerson = (store, who) => store.get('person/' + who, { type: 'json' });
@@ -268,4 +265,4 @@ async function auditLog(store, limit = 50) {
   return out;
 }
 
-module.exports = { handle, usingOwnServer, open, STORE, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, consentText } };
+module.exports = { handle, usingOwnServer, open, kvStore, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, consentText } };
