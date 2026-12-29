@@ -1,0 +1,117 @@
+// The dialect exercise (netlify/functions/dialect-wa.js): allowlist, consent, adult check, prompts, voice-note path, corrections,
+// stop/skip/withdraw, privacy, and that everyone not on the list is untouched.
+// Run: NODE_PATH=/tmp/blobs/node_modules:/home/claude/deps/node_modules node tests/dialect.js
+const path = require('path');
+const D = require(path.join(__dirname, '../netlify/functions/dialect-wa.js'));
+let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : (fail++, console.log('FAIL', m)); };
+
+const mem = new Map();
+const store = {
+  get: async (k, o) => (mem.has(k) ? JSON.parse(mem.get(k)) : null),
+  setJSON: async (k, v) => { mem.set(k, JSON.stringify(v)); },
+  delete: async k => { mem.delete(k); },
+  list: async ({ prefix }) => ({ blobs: [...mem.keys()].filter(k => k.startsWith(prefix)).map(key => ({ key })) }),
+};
+const NUM = '1784-555-0100', FROM = 'whatsapp:+17845550100', STRANGER = 'whatsapp:+17845550999';
+const sentences = []; let heardNext = 'where yuh going', sttFail = false, fetched = 0;
+const fetchAudio = async () => { fetched++; return Buffer.from('ogg'); };
+const transcribe = async () => { if (sttFail) throw new Error('boom'); return heardNext; };
+let clock = Date.UTC(2026, 11, 29, 14, 0, 0);
+const say = async (from, text, extra = {}) => {
+  const out = []; const params = { From: from, NumMedia: extra.audio ? '1' : '0', ...(extra.audio ? { MediaContentType0: 'audio/ogg', MediaUrl0: 'https://api.twilio.com/x' } : {}) };
+  const r = await D.handle({ params, text, media: extra.audio ? 1 : 0, who: D.whoOf(from), answer: async b => { out.push(b); return { sent: b }; }, twilioAuth: () => 'Basic x', store, now: clock += (extra.gap || 1000), fetchAudio, transcribe });
+  return { r, text: out[0] || null };
+};
+(async () => {
+  ok(D.normaliseNumber(NUM) === FROM, 'number written with dashes is normalised');
+  ok(D.normaliseNumber('784 555 0100') === FROM && D.normaliseNumber('+1 (784) 555-0100') === FROM && D.normaliseNumber('5550100') === FROM, 'other spellings and a 7-digit local number');
+  ok(D.normaliseNumber('12') === null && D.normaliseNumber('') === null, 'rubbish is refused');
+
+  // not on the list: untouched
+  let x = await say(FROM, '#dialect'); ok(/isn't open to everyone/.test(x.text), 'keyword from a stranger gets a polite closed message');
+  x = await say(FROM, 'where can I get roti?'); ok(x.r === null, 'ordinary question from a stranger goes to AVA as usual');
+  x = await say(FROM, '', { audio: true }); ok(x.r === null && fetched === 0, 'voice note from a stranger is not fetched or transcribed');
+  x = await say(FROM, '#stop'); ok(x.r === null, '#stop from a stranger is ignored');
+
+  // add by admin: only a hash is stored
+  const p = await D.addPerson(store, { number: NUM, label: 'Zonika', region: 'Kingstown' }, clock);
+  ok(p.who === D.whoOf(FROM), 'person is keyed by the same salted hash the chat uses');
+  ok(![...mem.values()].some(v => /7845550100|17845550100|5550100/.test(v)) && ![...mem.keys()].some(k => /5550100/.test(k)), 'the phone number is never stored');
+  let threw = false; try { await D.addPerson(store, { number: '784-555-0100', label: 'again' }); } catch (e) { threw = true; } ok(threw, 'adding the same number twice is refused');
+
+  // consent and adult check
+  x = await say(STRANGER, 'hello'); ok(x.r === null, 'other numbers still untouched');
+  x = await say(FROM, 'hello there'); ok(x.r === null, 'before #dialect, an invited person chats normally');
+  x = await say(FROM, '', { audio: true }); ok(/Send #dialect/.test(x.text) && fetched === 0, 'voice note before starting: told to send #dialect, nothing transcribed');
+  x = await say(FROM, '#dialect'); ok(/18 or older/.test(x.text) && /do not keep the recording/.test(x.text) && /#withdraw/.test(x.text), 'consent message states 18+, no recording kept, how to withdraw');
+  x = await say(FROM, 'maybe'); ok(/Reply YES/.test(x.text), 'anything but yes does not start it');
+  x = await say(FROM, '', { audio: true }); ok(/Reply YES/.test(x.text) && fetched === 0, 'a voice note before consent is not transcribed');
+  x = await say(FROM, 'YES'); ok(/Question 1 of 10/.test(x.text) && /Send a voice note/.test(x.text), 'YES starts question 1');
+  let pr = await store.get('person/' + p.who); ok(pr.consentAt && pr.adult === true && pr.consentVersion === D.CONSENT_VERSION, 'consent, adult confirmation and wording version recorded');
+
+  // voice note, confirm
+  x = await say(FROM, 'I will type instead'); ok(/send a voice note/i.test(x.text), 'typed text where a voice note is expected is steered back');
+  x = await say(FROM, '', { audio: true }); ok(/I heard: “where yuh going”/.test(x.text) && /\*right\*/.test(x.text) && fetched === 1, 'voice note is transcribed and read back');
+  x = await say(FROM, 'right'); ok(/Question 2 of 10/.test(x.text), '"right" saves it and moves to question 2');
+  let samples = await D.samplesOf(store, p.who); ok(samples.length === 1 && samples[0].ok === true && samples[0].final === 'where yuh going' && samples[0].pid === 'greet', 'confirmed sample saved with its prompt');
+
+  // voice note, correction
+  heardNext = 'hurry up'; x = await say(FROM, '', { audio: true });
+  x = await say(FROM, 'hurry up nuh'); ok(/Question 3 of 10/.test(x.text), 'a typed correction also moves on');
+  samples = await D.samplesOf(store, p.who); ok(samples[1].ok === false && samples[1].ai === 'hurry up' && samples[1].final === 'hurry up nuh', 'correction saved against what AVA heard');
+
+  // sending the note again in the check step replaces what AVA heard
+  heardNext = 'first try'; await say(FROM, '', { audio: true }); heardNext = 'second try'; x = await say(FROM, '', { audio: true });
+  ok(/second try/.test(x.text), 'a second voice note while checking replaces the first reading'); await say(FROM, 'right');
+  samples = await D.samplesOf(store, p.who); ok(samples.at(-1).final === 'second try' && samples.length === 3, 'only the final reading is kept');
+
+  // failures
+  sttFail = true; x = await say(FROM, '', { audio: true }); ok(/couldn't hear/.test(x.text), 'a failed transcription asks to resend, no crash');
+  pr = await store.get('person/' + p.who); ok(pr.state === 'voice' && pr.idx === 3, 'a failure does not lose the place'); sttFail = false;
+  heardNext = ''; x = await say(FROM, '', { audio: true }); ok(/couldn't make that out/.test(x.text), 'an empty transcript is handled'); heardNext = 'x';
+
+  // skip, stop, resume
+  x = await say(FROM, '#skip'); ok(/Question 5 of 10/.test(x.text), '#skip moves on');
+  x = await say(FROM, '#stop'); ok(/Stopped/.test(x.text), '#stop stops');
+  x = await say(FROM, 'hello'); ok(x.r === null, 'after #stop, ordinary chat goes to AVA');
+  x = await say(FROM, '#dialect'); ok(/Question 5 of 10/.test(x.text), '#dialect resumes where she left off, without asking consent again');
+  x = await say(FROM, 'hello', { gap: 3 * 3600e3 }); ok(x.r === null, 'a session left for hours closes, so a later "hello" is normal chat');
+
+  // admin views
+  const list = await D.listPeople(store); ok(list.length === 1 && list[0].samples === 3 && list[0].right === 2 && list[0].progress === 4 && list[0].consent, 'admin list: progress, answers and accuracy');
+  ok((await D.exportAll(store)).length === 3 && (await D.exportAll(store))[0].speaker === 'Zonika', 'export has the words and the speaker label only');
+  ok(!JSON.stringify(await D.exportAll(store)).includes(p.who), 'export does not include the hash');
+  await D.setStatus(store, p.who, 'paused'); x = await say(FROM, '#dialect'); ok(/paused/.test(x.text), 'paused person is told so');
+  x = await say(FROM, '', { audio: true }); ok(x.r === null, 'a paused person\'s voice note is not processed');
+  await D.setStatus(store, p.who, 'active'); x = await say(FROM, '#dialect'); ok(/Question 5 of 10/.test(x.text), 'resumed by admin');
+
+  // finish the set
+  for (let i = 4; i < 10; i++) { await say(FROM, '', { audio: true }); x = await say(FROM, 'right'); }
+  ok(/That's all of them/.test(x.text), 'finishing question 10 says thank you');
+  x = await say(FROM, '#dialect'); ok(/That's all of them/.test(x.text), '#dialect after finishing does not restart');
+
+  // daily cap
+  const q = await D.addPerson(store, { number: '784-555-0111', label: 'Cap' }, clock); const F2 = 'whatsapp:+17845550111';
+  await say(F2, '#dialect'); await say(F2, 'yes');
+  for (let i = 0; i < 3; i++) { await say(F2, '', { audio: true }); await say(F2, 'right'); }
+  const cp = await store.get('person/' + q.who); cp.tx = 40; cp.day = new Date(clock).toISOString().slice(0, 10); await store.setJSON('person/' + q.who, cp);
+  const before = fetched; const last = await say(F2, '', { audio: true });
+  ok(/plenty for today/.test(last.text) && fetched === before, 'daily voice-note cap stops fetching and transcribing');
+
+  // withdraw deletes everything
+  x = await say(FROM, '#withdraw'); ok(/deleted/.test(x.text), '#withdraw confirms');
+  ok((await D.samplesOf(store, p.who)).length === 0, '#withdraw deletes their words');
+  x = await say(FROM, '#dialect'); ok(/deleted and this is closed/.test(x.text), 'a withdrawn person stays out');
+  ok((await D.auditLog(store)).some(a => /withdrew/.test(a.action)) && (await D.auditLog(store)).some(a => /consented/.test(a.action)), 'audit log records consent and withdrawal');
+
+  // admin removal
+  const n = await D.removePerson(store, q.who); ok(n === 3 && !(await store.get('person/' + q.who)), 'admin removal deletes the person and their words');
+
+  // no key configured: told, and the place is kept
+  const realTx = transcribe; const savedKey = process.env.OPENAI_API_KEY; delete process.env.OPENAI_API_KEY;
+  const r3 = await D.addPerson(store, { number: '784-555-0122', label: 'NoKey' }, clock); const F3 = 'whatsapp:+17845550122'; await say(F3, '#dialect'); await say(F3, 'yes');
+  const out = []; const rr = await D.handle({ params: { From: F3, NumMedia: '1', MediaContentType0: 'audio/ogg', MediaUrl0: 'u' }, text: '', media: 1, who: D.whoOf(F3), answer: async b => { out.push(b); return 1; }, twilioAuth: () => '', store, now: clock += 1000, fetchAudio });
+  ok(/switching that on/.test(out[0] || ''), 'no speech key: a clear message, not a crash'); if (savedKey) process.env.OPENAI_API_KEY = savedKey;
+
+  console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();
