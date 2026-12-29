@@ -140,5 +140,18 @@ const say = async (from, text, extra = {}) => {
   const bad = D.kvStore(fakeSupabase(new Map(), { fail: 'relation "dialect_kv" does not exist' })); let thrown = '';
   try { await bad.get('k'); } catch (e) { thrown = e.message; } ok(/dialect_kv/.test(thrown), 'a missing table or outage is an error, not silence');
 
+  // the last voice-note result is recorded for the admin tab: where it failed, how long it took, no addresses
+  const F6 = 'whatsapp:+17845550166'; await D.addPerson(store, { number: '784-555-0166', label: 'Diag' }, clock); await say(F6, '#dialect'); await say(F6, 'yes');
+  const voice = (fa, tr) => D.handle({ params: { From: F6, NumMedia: '1', MediaContentType0: 'audio/ogg', MediaUrl0: 'u' }, text: '', media: 1, who: D.whoOf(F6), answer: async b => b, twilioAuth: () => '', store, now: clock += 1000, fetchAudio: fa, transcribe: tr });
+  await voice(async () => { throw new Error('audio fetch 401'); }, transcribe);
+  let st6 = await store.get('status/stt'); ok(st6 && st6.ok === false && st6.stage === 'audio' && /401/.test(st6.why), 'a failed audio fetch is recorded as the audio step');
+  await voice(fetchAudio, async () => { const e = new Error('fetch failed https://quiet-tunnel.trycloudflare.com/transcribe'); e.cause = { code: 'ENOTFOUND' }; throw e; });
+  st6 = await store.get('status/stt'); ok(st6.stage === 'speech' && /ENOTFOUND/.test(st6.why) && !/trycloudflare/.test(st6.why) && /\[address\]/.test(st6.why), 'a failed speech step is recorded, with the web address removed');
+  await voice(fetchAudio, async () => { const e = new Error('The operation was aborted'); e.name = 'AbortError'; throw e; });
+  st6 = await store.get('status/stt'); ok(/timed out/.test(st6.why), 'a time-out is called a time-out');
+  heardNext = 'ok then'; await voice(fetchAudio, transcribe);
+  st6 = await store.get('status/stt'); ok(st6.ok === true && typeof st6.ms === 'number' && st6.bytes === 3, 'a success records how long it took');
+  ok(!JSON.stringify(st6).includes('ok then'), 'the status never holds what was said');
+
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

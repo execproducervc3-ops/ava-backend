@@ -30,6 +30,6 @@ exports.handler = async (event) => {
     if (q.action === 'samples') return json(200, { samples: await D.samplesOf(store, String(q.who || '')) });
     if (q.action === 'export') return json(200, { rows: await D.exportAll(store) });
     if (q.action === 'audit') return json(200, { audit: await D.auditLog(store) });
-    return json(200, { people: await D.listPeople(store), stt: D.usingOwnServer() ? 'own' : process.env.OPENAI_API_KEY ? 'openai' : 'none', prompts: D.PROMPTS.length, consent_version: D.CONSENT_VERSION });
+    return json(200, { stt_last: await store.get('status/stt').catch(() => null), people: await D.listPeople(store), stt: D.usingOwnServer() ? 'own' : process.env.OPENAI_API_KEY ? 'openai' : 'none', prompts: D.PROMPTS.length, consent_version: D.CONSENT_VERSION });
   } catch (e) { return json(e && /already|does not look|No such|Unknown|withdrew/.test(e.message) ? 400 : 500, { error: e.message }); }
 };

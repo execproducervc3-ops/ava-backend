@@ -134,6 +134,11 @@ async function transcribeOwn(buf, type) {
 }
 const transcribeAny = (buf, type) => (usingOwnServer() ? transcribeOwn : transcribeOpenAI)(buf, type);
 
+// The last voice-note result (worked and how long it took, or where it failed and why), shown in the admin Dialect tab so a failure
+// can be found without digging through logs. Reasons are short, with web addresses removed; no recordings, no words, no secrets.
+const why = e => [e && e.code, e && e.cause && e.cause.code, e && e.name === 'AbortError' ? 'timed out' : '', e && e.message].filter(Boolean).join(' ').replace(/https?:\/\/\S+/g, '[address]').slice(0, 160);
+const note = async (store, v) => { try { await store.setJSON('status/stt', v); } catch (e) {} };
+
 // ---- the WhatsApp side ----
 // ctx: { event, params, text, media, who, answer, twilioAuth, now?, store?, fetchAudio?, transcribe? }
 // Returns the answer() result when the message belongs to the exercise, or null to let AVA handle it as usual.
@@ -196,13 +201,15 @@ async function handle(ctx) {
     const today = new Date(now).toISOString().slice(0, 10);
     if (p.day !== today) { p.day = today; p.tx = 0; }
     if (p.tx >= DAILY_TX) { await save(); return answer("That's plenty for today. Thank you! Send #dialect tomorrow to carry on. 🦜"); }
-    let heard;
+    let heard, stage = 'audio', t0 = Date.now();
     try {
       const buf = await (ctx.fetchAudio || fetchAudio)(params.MediaUrl0, ctx.twilioAuth ? ctx.twilioAuth() : '');
-      p.tx++;
+      p.tx++; stage = 'speech'; const t1 = Date.now();
       heard = await (ctx.transcribe || transcribeAny)(buf, params.MediaContentType0);
+      await note(store, { ok: true, at: now, ms: Date.now() - t1, bytes: buf.length, via: usingOwnServer() ? 'own' : 'openai' });
     } catch (e) {
-      console.error('Dialect: transcription failed', e && e.code || '', e && e.message);
+      console.error('Dialect: transcription failed', stage, e && e.code || '', e && e.message);
+      await note(store, { ok: false, at: now, stage, ms: Date.now() - t0, via: usingOwnServer() ? 'own' : 'openai', why: why(e) });
       await save();
       return answer(e && e.code === 'NO_KEY' ? "I can't listen to voice notes just yet. Rohan is switching that on. 🦜" : "I couldn't hear that one. Please try sending it again.");
     }
@@ -265,4 +272,4 @@ async function auditLog(store, limit = 50) {
   return out;
 }
 
-module.exports = { handle, usingOwnServer, open, kvStore, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, consentText } };
+module.exports = { handle, why, usingOwnServer, open, kvStore, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, consentText } };
