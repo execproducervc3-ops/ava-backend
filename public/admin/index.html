@@ -3974,7 +3974,7 @@ const dlWhen = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', mo
 async function loadDialect(){
   const el = document.getElementById('dlPeople'); if(!el) return;
   let d; try{ d = await dlApi(''); dlSay(''); } catch(e){ dlSay(e.message); el.innerHTML = ''; return; }
-  document.getElementById('dlStt').innerHTML = d.stt_ready ? 'Voice notes: <b>switched on</b>.' : '<span style="color:#b32;">Voice notes are not switched on.</span> Add OPENAI_API_KEY in Netlify so AVA can listen.';
+  document.getElementById('dlStt').innerHTML = d.stt === 'own' ? 'Voice notes: <b>on, using AVA\'s own server</b>. The audio stays on your machine.' : d.stt === 'openai' ? 'Voice notes: <b>on, using OpenAI</b>. People are told this when they agree.' : '<span style="color:#b32;">Voice notes are not switched on.</span> Set STT_URL and STT_TOKEN (AVA\'s own server) in Netlify, or OPENAI_API_KEY.';
   el.innerHTML = d.people.map(p => {
     const pct = p.samples ? Math.round(100 * p.right / p.samples) + '% heard right' : 'no answers yet';
     const st = p.status === 'withdrawn' ? 'withdrew' : p.status === 'paused' ? 'paused' : p.consent ? 'agreed' : 'invited, not started';

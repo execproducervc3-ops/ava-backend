@@ -113,5 +113,23 @@ const say = async (from, text, extra = {}) => {
   const out = []; const rr = await D.handle({ params: { From: F3, NumMedia: '1', MediaContentType0: 'audio/ogg', MediaUrl0: 'u' }, text: '', media: 1, who: D.whoOf(F3), answer: async b => { out.push(b); return 1; }, twilioAuth: () => '', store, now: clock += 1000, fetchAudio });
   ok(/switching that on/.test(out[0] || ''), 'no speech key: a clear message, not a crash'); if (savedKey) process.env.OPENAI_API_KEY = savedKey;
 
+  // which speech service: AVA's own server when STT_URL is set, never a silent switch to a third party
+  const savedUrl = process.env.STT_URL, savedKey2 = process.env.OPENAI_API_KEY, realFetch = global.fetch; let hits = [];
+  delete process.env.STT_URL; process.env.OPENAI_API_KEY = 'sk-test';
+  ok(/OpenAI/.test(D._test.consentText()) && !/own computer/.test(D._test.consentText()), 'consent names OpenAI when OpenAI is the service');
+  process.env.STT_URL = 'https://stt.example.test/'; process.env.STT_TOKEN = 'tok-123';
+  ok(/AVA's own computer/.test(D._test.consentText()) && !/OpenAI/.test(D._test.consentText()), 'consent says "AVA\'s own computer" when the own server is used');
+  ok(D.usingOwnServer(), 'own server is chosen when STT_URL is set');
+  global.fetch = async (u, o) => { hits.push({ u, o }); return { ok: true, status: 200, json: async () => ({ text: ' hello from the mini ' }) }; };
+  const F4 = 'whatsapp:+17845550155'; await D.addPerson(store, { number: '784-555-0155', label: 'Own' }, clock); await say(F4, '#dialect'); await say(F4, 'yes');
+  const o4 = []; await D.handle({ params: { From: F4, NumMedia: '1', MediaContentType0: 'audio/ogg; codecs=opus', MediaUrl0: 'u' }, text: '', media: 1, who: D.whoOf(F4), answer: async b => { o4.push(b); return 1; }, twilioAuth: () => '', store, now: clock += 1000, fetchAudio });
+  ok(/hello from the mini/.test(o4[0] || ''), 'voice note is transcribed by the own server');
+  ok(hits.length === 1 && hits[0].u === 'https://stt.example.test/transcribe' && hits[0].o.headers.Authorization === 'Bearer tok-123' && hits[0].o.headers['Content-Type'] === 'audio/ogg', 'sent to the own server with the token, once');
+  ok(!hits.some(h => /openai/.test(h.u)), 'nothing goes to OpenAI while the own server is set');
+  hits = []; global.fetch = async (u, o) => { hits.push({ u }); if (/stt\.example/.test(u)) return { ok: false, status: 502, json: async () => ({}) }; return { ok: true, status: 200, json: async () => ({ text: 'LEAK' }) }; };
+  const o5 = []; await D.handle({ params: { From: F4, NumMedia: '1', MediaContentType0: 'audio/ogg', MediaUrl0: 'u' }, text: '', media: 1, who: D.whoOf(F4), answer: async b => { o5.push(b); return 1; }, twilioAuth: () => '', store, now: clock += 1000, fetchAudio });
+  ok(/couldn't hear/.test(o5[0] || '') && !hits.some(h => /openai/.test(h.u)), 'if the own server is down, the person is asked to resend: no silent fallback to OpenAI');
+  global.fetch = realFetch; if (savedUrl) process.env.STT_URL = savedUrl; else delete process.env.STT_URL; if (savedKey2) process.env.OPENAI_API_KEY = savedKey2; else delete process.env.OPENAI_API_KEY;
+
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
