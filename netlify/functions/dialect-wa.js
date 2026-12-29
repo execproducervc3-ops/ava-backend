@@ -11,12 +11,15 @@
 // Data lives in its own Netlify Blobs store, apart from the code. Everything fails closed: if storage or the allowlist
 // cannot be read, the message is handled as an ordinary WhatsApp message.
 //
-// Needs, for voice notes to be understood: OPENAI_API_KEY in Netlify (optional STT_MODEL, default gpt-4o-transcribe).
+// Speech to text, one of two (never both, and never a silent switch to a third party):
+//   STT_URL + STT_TOKEN   AVA's own server on the Mac mini (tools/stt-server), so the audio stays on her own machine. Preferred.
+//   OPENAI_API_KEY        OpenAI's hosted transcription (optional STT_MODEL, default gpt-4o-transcribe), only when STT_URL is not set.
+// The consent message names whichever is in use, so what people agree to is what happens.
 const crypto = require('crypto');
 const PROMPTS = require('./dialect-prompts.js');
 
 const STORE = 'ava-dialect';
-const CONSENT_VERSION = 'v1-2026-12-28';
+const CONSENT_VERSION = 'v2-2026-12-28';  // v2: the wording names where the voice note is processed
 const SESSION_MS = 2 * 3600e3;          // after two hours of silence a session is closed; #dialect picks it up again
 const DAILY_TX = 40;                    // voice notes transcribed per person per day, to keep costs in check
 const MAX_AUDIO = 10 * 1024 * 1024;
@@ -38,18 +41,23 @@ const KEYWORD = /^\s*#\s*(dialect|stop|skip|withdraw)\s*[.!]?\s*$/i;
 const YES = /^\s*(yes|y|yeah|yep|yea|i agree|i do|ok|okay)\b/i;
 const RIGHT = /^\s*(right|yes|yep|yeah|correct|ok|okay|good|perfect|that'?s?\s*(it|right|correct|good))\W*$/i;
 
-const CONSENT_TEXT = [
-  'Thank you for helping teach AVA how Vincentians really speak. 🦜',
-  '',
-  "Here's the deal:",
-  '• I ask short questions. You answer with a voice note, about 30 seconds or less.',
-  '• I type back what I heard, and you tell me if I got it wrong.',
-  '• I keep the words (what I heard and what you said). I do not keep the recording.',
-  '• The words are used to help AVA understand how people speak here, and are seen by the AVA team.',
-  '• Stop any time with #stop. Send #withdraw and everything kept about you is deleted.',
-  '',
-  'Reply YES if you are 18 or older and happy to go ahead.',
-].join('\n');
+const usingOwnServer = () => !!process.env.STT_URL;
+function consentText() {
+  return [
+    'Thank you for helping teach AVA how Vincentians really speak. 🦜',
+    '',
+    "Here's the deal:",
+    '• I ask short questions. You answer with a voice note, about 30 seconds or less.',
+    '• I type back what I heard, and you tell me if I got it wrong.',
+    usingOwnServer()
+      ? "• Your voice note is turned into words on AVA's own computer. I do not keep the recording."
+      : "• Your voice note is sent to OpenAI's speech service to be turned into words. I do not keep the recording.",
+    '• I keep the words (what I heard and what you said). They are used to help AVA understand how people speak here, and are seen by the AVA team.',
+    '• Stop any time with #stop. Send #withdraw and everything kept about you is deleted.',
+    '',
+    'Reply YES if you are 18 or older and happy to go ahead.',
+  ].join('\n');
+}
 
 const promptText = idx => `Question ${idx + 1} of ${PROMPTS.length}:\n${PROMPTS[idx].text}\n\nSend a voice note 🎙️ (or type #skip).`;
 const DONE_TEXT = "That's all of them. Thank you! 🦜 Your words are saved. Rohan will tell you if there is more to do.";
@@ -104,6 +112,18 @@ async function transcribeOpenAI(buf, type) {
   } finally { clearTimeout(timer); }
 }
 
+// AVA's own server on the Mac mini (tools/stt-server): audio in, words out, nothing kept there.
+async function transcribeOwn(buf, type) {
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), STT_MS);
+  try {
+    const r = await fetch(String(process.env.STT_URL).replace(/\/+$/, '') + '/transcribe', { method: 'POST', headers: { Authorization: 'Bearer ' + (process.env.STT_TOKEN || ''), 'Content-Type': String(type || 'audio/ogg').split(';')[0] }, body: buf, signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('own stt ' + r.status);
+    return String(j.text || '').trim();
+  } finally { clearTimeout(timer); }
+}
+const transcribeAny = (buf, type) => (usingOwnServer() ? transcribeOwn : transcribeOpenAI)(buf, type);
+
 // ---- the WhatsApp side ----
 // ctx: { event, params, text, media, who, answer, twilioAuth, now?, store?, fetchAudio?, transcribe? }
 // Returns the answer() result when the message belongs to the exercise, or null to let AVA handle it as usual.
@@ -135,7 +155,7 @@ async function handle(ctx) {
   if (kw === 'stop') { p.state = 'idle'; p.pending = null; await save(); return answer('Stopped. Send #dialect whenever you want to carry on. 🦜'); }
   if (kw === 'dialect') {
     p.status = 'active';
-    if (!p.consentAt) { p.state = 'consent'; await save(); return answer(CONSENT_TEXT); }
+    if (!p.consentAt) { p.state = 'consent'; await save(); return answer(consentText()); }
     if (p.idx >= PROMPTS.length) { p.state = 'idle'; await save(); return answer(DONE_TEXT); }
     p.state = 'voice'; p.pending = null; return ask();
   }
@@ -170,7 +190,7 @@ async function handle(ctx) {
     try {
       const buf = await (ctx.fetchAudio || fetchAudio)(params.MediaUrl0, ctx.twilioAuth ? ctx.twilioAuth() : '');
       p.tx++;
-      heard = await (ctx.transcribe || transcribeOpenAI)(buf, params.MediaContentType0);
+      heard = await (ctx.transcribe || transcribeAny)(buf, params.MediaContentType0);
     } catch (e) {
       console.error('Dialect: transcription failed', e && e.code || '', e && e.message);
       await save();
@@ -235,4 +255,4 @@ async function auditLog(store, limit = 50) {
   return out;
 }
 
-module.exports = { handle, open, STORE, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, CONSENT_TEXT } };
+module.exports = { handle, usingOwnServer, open, STORE, CONSENT_VERSION, normaliseNumber, whoOf, addPerson, listPeople, samplesOf, setStatus, removePerson, exportAll, auditLog, PROMPTS, _test: { KEYWORD, YES, RIGHT, consentText } };
