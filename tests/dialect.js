@@ -50,7 +50,7 @@ const say = async (from, text, extra = {}) => {
   x = await say(FROM, 'I will type instead'); ok(/send a voice note/i.test(x.text), 'typed text where a voice note is expected is steered back');
   x = await say(FROM, '', { audio: true }); ok(/I heard: “where yuh going”/.test(x.text) && /\*right\*/.test(x.text) && fetched === 1, 'voice note is transcribed and read back');
   x = await say(FROM, 'right'); ok(/Question 2 of 10/.test(x.text), '"right" saves it and moves to question 2');
-  let samples = await D.samplesOf(store, p.who); ok(samples.length === 1 && samples[0].ok === true && samples[0].final === 'where yuh going' && samples[0].pid === 'greet', 'confirmed sample saved with its prompt');
+  let samples = await D.samplesOf(store, p.who); ok(samples.length === 1 && samples[0].ok === true && samples[0].final === 'where yuh going' && samples[0].pid === 'a1', 'confirmed sample saved with its prompt');
 
   // voice note, correction
   heardNext = 'hurry up'; x = await say(FROM, '', { audio: true });
@@ -84,8 +84,8 @@ const say = async (from, text, extra = {}) => {
 
   // finish the set
   for (let i = 4; i < 10; i++) { await say(FROM, '', { audio: true }); x = await say(FROM, 'right'); }
-  ok(/That's all of them/.test(x.text), 'finishing question 10 says thank you');
-  x = await say(FROM, '#dialect'); ok(/That's all of them/.test(x.text), '#dialect after finishing does not restart');
+  ok(/That's the whole set/.test(x.text), 'finishing the 10th question says thank you');
+  x = await say(FROM, '#dialect'); ok(/That's the whole set/.test(x.text), '#dialect after finishing does not restart');
 
   // daily cap
   const q = await D.addPerson(store, { number: '784-555-0111', label: 'Cap' }, clock); const F2 = 'whatsapp:+17845550111';
@@ -152,6 +152,37 @@ const say = async (from, text, extra = {}) => {
   heardNext = 'ok then'; await voice(fetchAudio, transcribe);
   st6 = await store.get('status/stt'); ok(st6.ok === true && typeof st6.ms === 'number' && st6.bytes === 3, 'a success records how long it took');
   ok(!JSON.stringify(st6).includes('ok then'), 'the status never holds what was said');
+
+  // ---- question sets: anchors, drawing, #more, no repeats ----
+  const Q = require('../netlify/functions/dialect-prompts.js');
+  const sp = await D.addPerson(store, { number: '784-555-0144', label: 'Sets' }, clock); const F9 = 'whatsapp:+17845550144';
+  await say(F9, '#dialect'); await say(F9, 'yes');
+  const first = (await store.get('person/' + sp.who)).plan;
+  ok(first.length === 10 && new Set(first).size === 10, 'the first set is 10 different questions');
+  ok(first[0] === 'a1' && first[4] === 'a2' && first[9] === 'a3' && first.filter(i => i[0] === 'a').length === 3, 'the 3 anchors sit at the same places for everyone');
+  const themes = {}; first.filter(i => i[0] === 'q').forEach(i => { const t = Q.BY_ID[i].theme; themes[t] = (themes[t] || 0) + 1; });
+  ok(Math.max(...Object.values(themes)) <= 2, 'no more than 2 questions from one theme');
+  for (let i = 0; i < 10; i++) { await say(F9, '', { audio: true }); x = await say(F9, 'right'); }
+  ok(/whole set/.test(x.text), 'a full set finishes');
+  x = await say(F9, '#more'); ok(/Question 1 of 10/.test(x.text), '#more after finishing starts a new set');
+  const second = (await store.get('person/' + sp.who)).plan;
+  ok(second.length === 10 && second.every(i => i[0] === 'q') && !second.some(i => first.includes(i)), 'the second set is 10 new questions, none repeated, no anchors');
+  ok(!(await store.get('person/' + sp.who)).seen.some((v, i, a) => a.indexOf(v) !== i), 'the list of questions already given has no duplicates');
+  x = await say(F9, '#stop'); x = await say(F9, '#more'); ok(/Question 1 of 10/.test(x.text) && (await store.get('person/' + sp.who)).plan.join() === second.join(), '#more part-way through a set carries on with the same set');
+  x = await say(F9, '', { audio: true }); x = await say(F9, 'right'); ok(/Question 2 of 10/.test(x.text), 'answering in the second set moves along');
+  const ss = await D.samplesOf(store, sp.who); ok(ss.some(v => v.pid === second[0]), 'a second-set answer is saved against its own question id');
+  // a draw never repeats and ends: use up the pool
+  let seenAll = [], cnt = 0, firstDraw = true; for (;;) { const d = Q.draw(seenAll, firstDraw); if (!d.length) break; ok(!d.some(i => seenAll.includes(i)), 'draw ' + (cnt + 1) + ' repeats nothing'); seenAll = seenAll.concat(d); cnt++; firstDraw = false; }
+  ok(seenAll.length === Q.ALL.length && new Set(seenAll).size === Q.ALL.length, 'every question is asked once, then there are none left');
+  // nothing left to ask
+  const r0 = await D.addPerson(store, { number: '784-555-0188', label: 'Used up' }, clock); const F7 = 'whatsapp:+17845550188';
+  const rec = await store.get('person/' + r0.who); rec.consentAt = clock; rec.adult = true; rec.ex = 12; rec.plan = ['q1']; rec.idx = 1; rec.seen = Q.ALL.map(v => v.id); await store.setJSON('person/' + r0.who, rec);
+  x = await say(F7, '#more'); ok(/answered everything I have/.test(x.text), 'when every question has been used, #more says so kindly');
+  // a record from before sets existed starts fresh
+  const old = await D.addPerson(store, { number: '784-555-0177', label: 'Old' }, clock); const F8 = 'whatsapp:+17845550177';
+  const orec = await store.get('person/' + old.who); orec.consentAt = clock; orec.adult = true; delete orec.plan; delete orec.seen; delete orec.ex; orec.idx = 3; orec.state = 'voice'; await store.setJSON('person/' + old.who, orec);
+  x = await say(F8, '', { audio: true }); ok(/Send #dialect/.test(x.text), 'a voice note from a record without a set is sent back to #dialect');
+  x = await say(F8, '#dialect'); ok(/Question 1 of 10/.test(x.text) && (await store.get('person/' + old.who)).plan.length === 10, '#dialect gives that person a proper set');
 
   console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();
