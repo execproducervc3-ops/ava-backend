@@ -5,7 +5,8 @@
 //   2. AVA asks one short question at a time; the person answers with a voice note.
 //   3. AVA transcribes it, says what she heard, and the person confirms ("right") or types what they actually said.
 //   4. Only the words are kept (what AVA heard, what the person said). The recording is never stored.
-//   #stop pauses, #skip moves on, #withdraw deletes everything kept about the person.
+//   Each exercise is 10 questions (see dialect-prompts.js). #more starts another 10 new ones. #stop pauses, #skip moves on,
+//   #withdraw deletes everything kept about the person.
 //
 // Privacy: like AVA's chat memory, the phone number is never stored. The allowlist is keyed by the same salted hash.
 // Data lives in its own Supabase table (dialect_kv), apart from the code. Everything fails closed: if storage or the allowlist
@@ -16,7 +17,8 @@
 //   OPENAI_API_KEY        OpenAI's hosted transcription (optional STT_MODEL, default gpt-4o-transcribe), only when STT_URL is not set.
 // The consent message names whichever is in use, so what people agree to is what happens.
 const crypto = require('crypto');
-const PROMPTS = require('./dialect-prompts.js');
+const Q = require('./dialect-prompts.js');
+const PROMPTS = Q.ALL;
 
 const CONSENT_VERSION = 'v2-2026-12-28';  // v2: the wording names where the voice note is processed
 const SESSION_MS = 2 * 3600e3;          // after two hours of silence a session is closed; #dialect picks it up again
@@ -36,7 +38,7 @@ function normaliseNumber(input) {
   return null;
 }
 
-const KEYWORD = /^\s*#\s*(dialect|stop|skip|withdraw)\s*[.!]?\s*$/i;
+const KEYWORD = /^\s*#\s*(dialect|more|stop|skip|withdraw)\s*[.!]?\s*$/i;
 const YES = /^\s*(yes|y|yeah|yep|yea|i agree|i do|ok|okay)\b/i;
 const RIGHT = /^\s*(right|yes|yep|yeah|correct|ok|okay|good|perfect|that'?s?\s*(it|right|correct|good))\W*$/i;
 
@@ -58,8 +60,17 @@ function consentText() {
   ].join('\n');
 }
 
-const promptText = idx => `Question ${idx + 1} of ${PROMPTS.length}:\n${PROMPTS[idx].text}\n\nSend a voice note 🎙️ (or type #skip).`;
-const DONE_TEXT = "That's all of them. Thank you! 🦜 Your words are saved. Rohan will tell you if there is more to do.";
+const promptText = p => `Question ${p.idx + 1} of ${p.plan.length}:\n${Q.BY_ID[p.plan[p.idx]].text}\n\nSend a voice note 🎙️ (or type #skip).`;
+const DONE_TEXT = "That's the whole set. Thank you! 🦜 Your words are saved. Send #more whenever you would like another set of new questions.";
+const NO_MORE_TEXT = "You have answered everything I have for now. Thank you so much! 🦜 Rohan will let you know when there are more.";
+// Gives the person their next list of questions (their first, or the next after finishing one). Returns false when nothing new is left.
+function startExercise(p) {
+  const first = !p.ex; const plan = Q.draw(p.seen || [], first);
+  if (!plan.length) return false;
+  p.ex = (p.ex || 0) + 1; p.plan = plan; p.idx = 0; p.pending = null; p.seen = (p.seen || []).concat(plan);
+  return true;
+}
+const unfinished = p => Array.isArray(p.plan) && p.idx < p.plan.length;
 
 // Where it is kept: a small key/value table in Supabase (tools/sql/dialect.sql), not Netlify Blobs. Blobs can serve a copy that is a
 // minute old, so a voice note sent right after "YES" saw the state from before it and saving that undid the YES. Postgres always
@@ -156,11 +167,19 @@ async function handle(ctx) {
   if (p.status === 'paused') return kw === 'dialect' ? answer('This is paused for the moment. 🦜') : null;
 
   if (p.state !== 'idle' && now - (p.last || 0) > SESSION_MS) p.state = 'idle';
+  if (p.state !== 'idle' && p.state !== 'consent' && !Array.isArray(p.plan)) p.state = 'idle'; // a record from before sets existed: start fresh with #dialect
   p.last = now;
   const save = () => putPerson(store, p);
-  const ask = async () => { await save(); return answer(promptText(p.idx)); };
+  const ask = async () => { await save(); return answer(promptText(p)); };
   const finish = async () => { p.state = 'idle'; await save(); await audit(store, p.who, p.label, 'finished', 'person'); return answer(DONE_TEXT); };
-  const next = async () => { p.idx++; p.pending = null; if (p.idx >= PROMPTS.length) return finish(); p.state = 'voice'; return ask(); };
+  const next = async () => { p.idx++; p.pending = null; if (p.idx >= p.plan.length) return finish(); p.state = 'voice'; return ask(); };
+  // begin or carry on: pick up the unfinished exercise, or draw a new one when the last is done (asNew) or there has been none yet
+  const begin = async asNew => {
+    if (unfinished(p)) { p.state = 'voice'; p.pending = null; return ask(); }
+    if (p.plan && !asNew) { p.state = 'idle'; await save(); return answer(DONE_TEXT); }
+    if (!startExercise(p)) { p.state = 'idle'; await save(); return answer(NO_MORE_TEXT); }
+    p.state = 'voice'; return ask();
+  };
 
   if (kw === 'withdraw') {
     const n = await deleteSamples(store, p.who);
@@ -168,11 +187,10 @@ async function handle(ctx) {
     return answer('Done. Everything kept about you has been deleted. Thank you for trying it. 🦜');
   }
   if (kw === 'stop') { p.state = 'idle'; p.pending = null; await save(); return answer('Stopped. Send #dialect whenever you want to carry on. 🦜'); }
-  if (kw === 'dialect') {
+  if (kw === 'dialect' || kw === 'more') {
     p.status = 'active';
     if (!p.consentAt) { p.state = 'consent'; await save(); return answer(consentText()); }
-    if (p.idx >= PROMPTS.length) { p.state = 'idle'; await save(); return answer(DONE_TEXT); }
-    p.state = 'voice'; p.pending = null; return ask();
+    return begin(kw === 'more');
   }
   if (kw === 'skip') {
     if (p.state === 'voice' || p.state === 'check') return next();
@@ -183,16 +201,16 @@ async function handle(ctx) {
 
   if (p.state === 'consent') {
     if (text && YES.test(text)) {
-      p.consentAt = now; p.consentVersion = CONSENT_VERSION; p.adult = true; p.state = 'voice'; p.idx = p.idx || 0;
+      p.consentAt = now; p.consentVersion = CONSENT_VERSION; p.adult = true;
       await audit(store, p.who, p.label, 'consented (18+) ' + CONSENT_VERSION, 'person');
-      return ask();
+      return begin(false);
     }
     await save(); return answer('Reply YES if you are 18 or older and happy to go ahead, or send #stop.');
   }
 
   if (p.state === 'check' && text && !audio) {
     const right = RIGHT.test(text);
-    const at = now, pr = PROMPTS[p.idx];
+    const at = now, pr = Q.BY_ID[p.plan[p.idx]];
     await store.setJSON('sample/' + p.who + '/' + String(at).padStart(14, '0') + '-' + pr.id, { pid: pr.id, prompt: pr.text, ai: p.pending.ai, final: right ? p.pending.ai : text.trim(), ok: right, at });
     return next();
   }
@@ -229,7 +247,7 @@ async function addPerson(store, { number, label, region }, now = Date.now()) {
   const n = normaliseNumber(number); if (!n) throw new Error('That does not look like a phone number.');
   const who = whoOf(n); const existing = await getPerson(store, who).catch(() => null);
   if (existing && existing.status !== 'withdrawn') throw new Error('That number is already in the list.');
-  const p = { who, label: String(label || '').trim().slice(0, 60) || 'Unnamed', region: String(region || '').trim().slice(0, 60), status: 'invited', state: 'idle', idx: 0, pending: null, added: now, last: 0, tx: 0, day: '' };
+  const p = { who, label: String(label || '').trim().slice(0, 60) || 'Unnamed', region: String(region || '').trim().slice(0, 60), status: 'invited', state: 'idle', idx: 0, pending: null, ex: 0, plan: null, seen: [], added: now, last: 0, tx: 0, day: '' };
   await putPerson(store, p); await audit(store, who, p.label, 'added', 'admin');
   return p;
 }
@@ -238,7 +256,7 @@ async function listPeople(store) {
   for (const k of await listKeys(store, 'person/')) {
     const p = await store.get(k, { type: 'json' }); if (!p) continue;
     const samples = []; for (const sk of await listKeys(store, 'sample/' + p.who + '/')) { const s = await store.get(sk, { type: 'json' }); if (s) samples.push(s); }
-    people.push({ who: p.who, label: p.label, region: p.region, status: p.status, state: p.state, progress: Math.min(p.idx || 0, PROMPTS.length), total: PROMPTS.length, consent: !!p.consentAt, samples: samples.length, right: samples.filter(s => s.ok).length, last: p.last || 0, added: p.added });
+    people.push({ who: p.who, label: p.label, region: p.region, status: p.status, state: p.state, progress: Math.min(p.idx || 0, (p.plan || []).length || Q.EXERCISE_SIZE), total: (p.plan || []).length || Q.EXERCISE_SIZE, exercise: p.ex || 0, consent: !!p.consentAt, samples: samples.length, right: samples.filter(s => s.ok).length, last: p.last || 0, added: p.added });
   }
   return people.sort((a, b) => a.added - b.added);
 }
