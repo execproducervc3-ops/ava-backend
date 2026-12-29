@@ -56,7 +56,8 @@ const server = http.createServer((req, res) => {
   req.on('end', async () => {
     if (dead) return;
     if (!size) return send(res, 400, { error: 'no audio' });
-    try { const text = await queued(() => transcribe(Buffer.concat(chunks))); send(res, 200, { text }); }
+    const t0 = Date.now();
+    try { const text = await queued(() => transcribe(Buffer.concat(chunks))); console.log(new Date().toISOString(), 'ok', Math.round(size / 1024) + ' KB', ((Date.now() - t0) / 1000).toFixed(1) + ' s'); send(res, 200, { text }); }
     catch (e) { console.error(new Date().toISOString(), 'transcribe failed:', e.message); send(res, 500, { error: 'transcription failed' }); }
   });
 });

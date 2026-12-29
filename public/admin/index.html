@@ -285,7 +285,8 @@
     <h2>Dialect</h2>
     <div class="empty-note" style="margin-bottom:10px;">People helping teach AVA how Vincentians really speak. They send <b>#dialect</b> to AVA on WhatsApp (AVA never messages first), agree to what is kept, then answer short questions with voice notes. AVA types what she heard and the person corrects her. Only the words are kept, never the recording. A phone number is turned into a code when you add it and cannot be read back.</div>
     <div class="empty-note" id="dlMsg" style="display:none; margin-bottom:8px;"></div>
-    <div id="dlStt" style="font-size:13px; margin-bottom:10px;"></div>
+    <div id="dlStt" style="font-size:13px; margin-bottom:4px;"></div>
+    <div id="dlLast" style="font-size:13px; margin-bottom:10px;"></div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px;">
       <div><label style="margin:0;">Phone number</label><input type="text" id="dlNumber" placeholder="784 555 0100" autocomplete="off" style="width:170px;"></div>
       <div><label style="margin:0;">Name (only you see it)</label><input type="text" id="dlLabel" placeholder="First name" autocomplete="off" style="width:150px;"></div>
@@ -3975,6 +3976,8 @@ async function loadDialect(){
   const el = document.getElementById('dlPeople'); if(!el) return;
   let d; try{ d = await dlApi(''); dlSay(''); } catch(e){ dlSay(e.message); el.innerHTML = ''; return; }
   document.getElementById('dlStt').innerHTML = d.stt === 'own' ? 'Voice notes: <b>on, using AVA\'s own server</b>. The audio stays on your machine.' : d.stt === 'openai' ? 'Voice notes: <b>on, using OpenAI</b>. People are told this when they agree.' : '<span style="color:#b32;">Voice notes are not switched on.</span> Set STT_URL and STT_TOKEN (AVA\'s own server) in Netlify, or OPENAI_API_KEY.';
+  const sl = d.stt_last, ago = sl ? Math.max(0, Math.round((Date.now() - sl.at) / 60000)) + ' min ago' : '';
+  document.getElementById('dlLast').innerHTML = !sl ? 'Last voice note: none yet.' : sl.ok ? `Last voice note: <b>worked</b>, ${(sl.ms / 1000).toFixed(1)} s to turn into words (${escapeHtml(ago)}). AVA has about 11 s.` : `Last voice note: <span style="color:#b32;"><b>failed</b> at the ${sl.stage === 'audio' ? 'step of fetching the audio from Twilio' : 'speech step'}</span> (${escapeHtml(ago)}): ${escapeHtml(sl.why || '')}`;
   el.innerHTML = d.people.map(p => {
     const pct = p.samples ? Math.round(100 * p.right / p.samples) + '% heard right' : 'no answers yet';
     const st = p.status === 'withdrawn' ? 'withdrew' : p.status === 'paused' ? 'paused' : p.consent ? 'agreed' : 'invited, not started';
