@@ -834,7 +834,7 @@ async function loadDocs(id) {
 // A batch entry stays on its waybill with the manifest details and goes back to "Needs invoice"; a single entry is removed.
 $('#resetEntry').onclick = async () => {
   const h = S.batch && B && B.id === S.batch.id ? B.houses.find(x => x.key === S.batch.key) : null;
-  if (!S.draft && !S.photos.length && !S.id) { $('#readState').textContent = 'Nothing to reset yet.'; return; }
+  if (!S.draft && !S.photos.length && !S.id) { const had = $('#openOut').innerHTML.trim(); $('#openOut').innerHTML = ''; $('#readState').textContent = had ? 'Cleared.' : 'Nothing to reset yet.'; return; }
   if (!await ask(`Reset this entry?\n\nIts documents and everything read from them (invoice, lines, tariff codes, checks you confirmed) are cleared, in Green Lane too.${h ? `\nThe waybill ${h.bol_reference} stays in the batch and goes back to "Needs invoice".` : ''}\nThis can't be undone.`, 'Reset entry')) return;
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
   const id = S.id, batch = S.batch; releaseOpen();
@@ -849,7 +849,7 @@ $('#resetEntry').onclick = async () => {
   $('#readState').textContent = h ? `Reset. Add ${h.consignee || 'the customer'}'s invoice, then Read documents.` : 'Reset. Add the documents, then Read documents.';
   batchBar(); if (h) drawBatch();
 };
-$('#reset').onclick = async () => { if (!await ask('Start a new entry? Unsaved changes are lost.')) return; releaseOpen(); clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
+$('#reset').onclick = async () => { if (!await ask('Start a new entry? Unsaved changes are lost.')) return; releaseOpen(); $('#openOut').innerHTML = ''; clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none'; S = { id: null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [] }; drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = ''; batchBar(); };
 
 // what was read, as an entry's draft (prefill: the waybill's manifest details, for an entry in a batch)
 const READ_NOISE = /not photographed|not provided|was not|no (air ?waybill|bill of lading|permit|certificate)|omitted|not shown|no .* shown|without a year|test document|not valid|specimen|watermark|signature|schema|no field|labels this|entered as|total charge and weight charge|no value declared|NVD/i;
@@ -1648,6 +1648,8 @@ async function openFiles(list) {
     if (bad.length) $('#openOut').innerHTML += bad.map(b => `<div class="msg stop">${esc2(b.file)}: ${esc2(b.error)}</div>`).join('');
     return;
   }
+  // nothing could be opened: say why, with a way to clear it
+  if (!entries.length) { show('new'); $('#openOut').innerHTML = bad.map(b => `<div class="msg stop">${esc2(b.file)}: ${esc2(b.error)}</div>`).join('') + CLEAR_OPEN(); wireClearOpen(); return; }
   // several: each is saved as its own entry, and listed here to open one by one
   show('new'); const out = $('#openOut'); out.innerHTML = `<p class="muted"><span class="spin"></span> Opening ${entries.length} entries…</p>`;
   const rows = [];
@@ -1662,11 +1664,13 @@ async function openFiles(list) {
     ${rows.map((r, k) => `<tr><td>${esc2(r.o.file)}</td><td>${esc2(((r.o.draft.invoice || {}).buyer || {}).name || '')}</td><td>${esc2((r.o.draft.invoice || {}).number || '')}</td><td class="r">${r.tot != null ? 'EC$' + r.tot.toFixed(2) : ''}</td>
       <td>${r.error ? `<span class="msg stop" style="padding:2px 8px">${esc2(r.error)}</span>` : r.stops ? `<span class="msg stop" style="padding:2px 8px">${r.stops} stop${r.stops === 1 ? '' : 's'}</span>` : '<span class="msg ok" style="padding:2px 8px">Ready</span>'}</td>
       <td>${r.id ? `<button class="btn sec sm" data-oo="${k}">Open</button>` : ''}</td></tr>`).join('')}
-    ${bad.map(b => `<tr><td>${esc2(b.file)}</td><td colspan="5"><span class="msg stop" style="padding:2px 8px">${esc2(b.error)}</span></td></tr>`).join('')}</tbody></table></div>`;
+    ${bad.map(b => `<tr><td>${esc2(b.file)}</td><td colspan="5"><span class="msg stop" style="padding:2px 8px">${esc2(b.error)}</span></td></tr>`).join('')}</tbody></table></div>${CLEAR_OPEN()}`; wireClearOpen();
   out.querySelectorAll('[data-oo]').forEach(b => b.onclick = async () => { const r = rows[+b.dataset.oo], e = await api('get', null, '&id=' + r.id); const keep = out.innerHTML;
-    openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); $('#openOut').innerHTML = keep + $('#openOut').innerHTML; wireOpenRows(rows); });
+    openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); $('#openOut').innerHTML = keep + $('#openOut').innerHTML; wireOpenRows(rows); wireClearOpen(); });
   function wireOpenRows(rs) { $('#openOut').querySelectorAll('[data-oo]').forEach(b => b.onclick = async () => { const r = rs[+b.dataset.oo], e = await api('get', null, '&id=' + r.id); openInEditor({ id: r.id, draft: e.draft, documents: r.o.documents, notes: r.o.notes, file: r.o.file }); }); }
 }
+function CLEAR_OPEN() { return '<div style="margin-top:6px"><button class="btn sec sm" data-clearopen>Clear this list</button></div>'; }
+function wireClearOpen() { const b = document.querySelector('#openOut [data-clearopen]'); if (b) b.onclick = () => { $('#openOut').innerHTML = ''; }; }
 $('#openEntry').onclick = $('#openEntry2').onclick = $('#bOpenFile').onclick = () => $('#openFiles').click();
 $('#openFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openFiles(fs).catch(err => alert(err.message)); };
 
@@ -2549,7 +2553,7 @@ async function startHouse(h) {
   if (h.entryId && !await acquireOpen(h.entryId)) { show('batch'); return; }   // its entry is open elsewhere and the broker chose not to take over
   clearInterval(pairT); PAIR = null; $('#pairBox').style.display = 'none';
   S = { id: h.entryId || null, photos: [], draft: null, uncertain: [], prep: null, manifestBols: [], batch: { id: B.id, key: h.key, name: B.name, bol: h.bol_reference, consignee: h.consignee }, prefill: houseDraft(h) };
-  drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#readState').textContent = '';
+  drawThumbs(); for (const s of ['review', 'classify', 'quote']) $('#' + s).classList.add('hide'); $('#clsOut').innerHTML = ''; $('#openOut').innerHTML = ''; $('#readState').textContent = '';
   show('new'); batchBar();
   if (h.entryId) { const e = await api('get', null, '&id=' + h.entryId); if (e && e.draft) { S.draft = e.draft; S.uncertain = e.draft._uncertain || []; renderReview(); $('#classify').classList.remove('hide'); $('#quote').classList.remove('hide'); if (S.draft.items.length) renderCls(); refresh(); loadDocs(h.entryId); } }
   else $('#readState').textContent = `Add ${h.consignee || 'the customer'}'s invoice (all pages; several invoices are fine), then Read documents. The manifest details for ${h.bol_reference} are filled in for you.`;
