@@ -220,7 +220,7 @@ details.more .menu .btn{text-align:left}
       <p class="muted" id="bNeMsg" style="margin:6px 0 0">Tick waybills to set or print just those; with none ticked, the print buttons do every No entry waybill. A delivery note is only made once the waybill is marked Paid.</p>
     </details>
     <details id="bDegBox" style="margin-top:10px"><summary style="cursor:pointer">Generate the degroupage (Awbolds) — for the consolidator to lodge</summary>
-      <div class="grid" style="margin-top:8px"><div><label>Master bill reference</label><input id="bDegMaster" placeholder="e.g. MAEU123456" autocomplete="off"></div><div><label>Customs office</label><input id="bDegOffice" placeholder="VCKTN" autocomplete="off" style="text-transform:uppercase"></div><div><label>Date of departure</label><input id="bDegDate" type="date"></div></div>
+      <div class="grid" style="margin-top:8px"><div><label>Master bill reference</label><input id="bDegMaster" placeholder="e.g. MAEU123456" autocomplete="off"></div><div><label>Customs office</label><input id="bDegOffice" placeholder="VCKTN" autocomplete="off" style="text-transform:uppercase"></div><div><label>Date of departure</label><input id="bDegDate" type="date"></div><div><label>Place of unloading</label><input id="bDegUnload" placeholder="VCKTN" autocomplete="off" maxlength="5" style="text-transform:uppercase"></div><div><label>Flight or voyage</label><input id="bDegVoy" placeholder="e.g. AA1234" autocomplete="off" style="text-transform:uppercase"></div></div>
       <div class="row" style="margin-top:8px"><button class="btn sec" id="bDegGo">Download Awbolds XML</button><span id="bDegMsg" class="muted"></span></div>
       <p class="muted" style="margin:6px 0 0">Builds the degroupage file from this batch's waybills, for the consolidator to lodge in ASYCUDA. Each waybill needs a shipper/exporter, place of loading, package type, count and weight.</p>
     </details>
@@ -1942,7 +1942,7 @@ function drawBatch() {
   // don't overwrite a box the broker is typing in (a save finishing for one box redraws the batch while they're in the next)
   for (const [id, v] of [['bName', B.name], ['bRef', B.manifestRef], ['bFlight', B.flight], ['bCarrier', B.carrier], ['bNat', B.nationality]]) if (document.activeElement !== $('#' + id)) $('#' + id).value = v || '';
   if ($('#bWarehouse')) { $('#bWarehouse').value = B.warehouse || ''; $('#bIm7').value = B.im7Ref || ''; if ((B.warehouse || B.im7Ref) && $('#bWh4Box')) $('#bWh4Box').open = true; }
-  if ($('#bDegOffice') && !$('#bDegOffice').value) $('#bDegOffice').value = (B.houses[0] && B.houses[0].office) || 'VCKTN';
+  if ($('#bDegOffice') && !$('#bDegOffice').value) { const d = degDefaults(); $('#bDegOffice').value = d.office; if (!$('#bDegUnload').value) $('#bDegUnload').value = d.unloading; if (!$('#bDegVoy').value) $('#bDegVoy').value = d.voyage; }
   // search: every word typed must appear in the row (name, waybill, code, invoice, status)
   const terms = String(($('#bFind') || {}).value || '').toUpperCase().split(/\s+/).filter(Boolean);
   const meMail = (WHO && WHO.email) || '';
@@ -2353,12 +2353,18 @@ if ($('#bReady')) $('#bReady').onclick = () => {
   box.querySelector('#rdClose').onclick = () => { box.remove(); drawBatch(); };
 };
 // Generate the degroupage (Awbolds) from this batch's waybills, for the consolidator to lodge in ASYCUDA
+// Air batches land at Argyle, not Kingstown port: office and place of unloading follow the batch (SVD's UN/LOCODE to confirm with Customs)
+const AIR_UNLOAD = 'VCSVD';
+function degDefaults() {
+  const hs = (B && B.houses) || [], h0 = hs[0] || {}, air = hs.length && hs.filter(houseIsAir).length * 2 >= hs.length;
+  return { air: !!air, office: h0.office || (air ? 'VCAIA' : 'VCKTN'), unloading: h0.unloading_code || (air ? AIR_UNLOAD : 'VCKTN'), voyage: (B && (B.flight || B.manifestRef)) || '' };
+}
 if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   if (!B || !B.houses.length) { $('#bDegMsg').textContent = 'No waybills in the batch yet.'; return; }
-  const h0 = B.houses[0] || {};
-  const master = { office: ($('#bDegOffice').value || h0.office || 'VCKTN').trim().toUpperCase(), voyage: (B.flight || B.manifestRef || '').trim(),
+  const h0 = B.houses[0] || {}, d = degDefaults();
+  const master = { office: ($('#bDegOffice').value || d.office).trim().toUpperCase(), voyage: ($('#bDegVoy').value || d.voyage).trim().toUpperCase(),
     date: $('#bDegDate').value, reference: $('#bDegMaster').value.trim(),
-    loading: (h0.departure_code || h0.departure || '').trim().toUpperCase(), unloading: 'VCKTN' };
+    loading: (h0.departure_code || h0.departure || '').trim().toUpperCase(), unloading: ($('#bDegUnload').value || d.unloading).trim().toUpperCase() };
   const r = ManifestBuild.buildDegroupage(master, B.houses);
   if (r.error) { $('#bDegMsg').innerHTML = `<span style="color:var(--bad,#b00)">Can't build it yet:</span> ${esc2(r.error.slice(0, 6).join('; '))}${r.error.length > 6 ? ` (+${r.error.length - 6} more)` : ''}`; return; }
   download(`degroupage-${fsafe(master.reference || B.name || 'awbolds', 'awbolds')}.xml`, r.xml, 'application/xml');
