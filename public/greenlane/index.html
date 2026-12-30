@@ -224,6 +224,12 @@ details.more .menu .btn{text-align:left}
       <div class="row" style="margin-top:8px"><button class="btn sec" id="bDegGo">Download Awbolds XML</button><span id="bDegMsg" class="muted"></span></div>
       <p class="muted" style="margin:6px 0 0">Builds the degroupage file from this batch's waybills, for the consolidator to lodge in ASYCUDA. Each waybill needs a shipper/exporter, place of loading, package type, count and weight.</p>
     </details>
+    <details id="bXfzbBox" style="margin-top:10px"><summary style="cursor:pointer">House air waybills (IATA XFZB) — one per customer, for Customs before the flight lands</summary>
+      <div class="grid" style="margin-top:8px"><div><label>Master air waybill</label><input id="xzMawb" placeholder="e.g. 001-12345675" autocomplete="off"></div><div><label>Airline code</label><input id="xzAir" placeholder="e.g. AA" maxlength="2" autocomplete="off" style="text-transform:uppercase"></div><div><label>Flight</label><input id="xzFlight" placeholder="e.g. AA1234" autocomplete="off" style="text-transform:uppercase"></div><div><label>Departure date</label><input id="xzDate" type="date"></div><div><label>From airport</label><input id="xzFrom" placeholder="MIA" maxlength="5" autocomplete="off" style="text-transform:uppercase"></div><div><label>Your filer ID with Customs</label><input id="xzSender" placeholder="Given by Customs when you register" autocomplete="off"></div></div>
+      <div class="row" style="margin-top:8px;gap:8px"><button class="btn sec" id="xzCheck">Check</button><button class="btn sec" id="xzDl">Download XFZB files (zip)</button><button class="btn" id="xzSend" disabled title="Customs has not given Green Lane its IATA service address yet">Send to Customs</button><span id="xzMsg" class="muted"></span></div>
+      <div id="xzOut" style="margin-top:6px"></div>
+      <p class="muted" style="margin:6px 0 0">Builds an IATA Cargo-XML house air waybill (XFZB 3.00) for each waybill in this batch, linked to the airline's master air waybill. Each needs a shipper, a consignee city, pieces, weight and a description; a value for Customs and a consignee phone are strongly advised. Sending goes straight to ASYCUDA once SVG Customs opens its IATA service to forwarders; until then, download the files.</p>
+    </details>
     <details id="bTeam" style="margin-top:10px"><summary style="cursor:pointer">Team — share this batch between your brokers</summary>
       <div id="bTeamBody" style="margin-top:8px"></div>
     </details>
@@ -279,6 +285,7 @@ details.more .menu .btn{text-align:left}
 <script src="/greenlane/open-entry.js"></script>
 <script src="/greenlane/manifest-xml.js"></script>
 <script src="/greenlane/manifest-build.js"></script>
+<script src="/greenlane/xfzb.js"></script>
 <script src="/greenlane/line-acks.js"></script>
 <script>
 // Buttons show they're working: any button whose click handler is still busy (saving, reading, downloading...)
@@ -2370,6 +2377,44 @@ if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   download(`degroupage-${fsafe(master.reference || B.name || 'awbolds', 'awbolds')}.xml`, r.xml, 'application/xml');
   $('#bDegMsg').textContent = `Awbolds with ${r.count} house bill${r.count === 1 ? '' : 's'} downloaded — lodge it in ASYCUDA (ASYFCI).`;
 };
+// House air waybills (IATA XFZB) from this batch's waybills
+function xzMaster() {
+  const h0 = (B && B.houses[0]) || {};
+  return { mawb: $('#xzMawb').value.trim() || h0.master_bol || '', carrier: $('#xzAir').value.trim().toUpperCase(), flight: ($('#xzFlight').value || B.flight || '').trim(), date: $('#xzDate').value,
+    origin: ($('#xzFrom').value || h0.departure_code || 'MIA').trim(), destination: 'SVD', sender: $('#xzSender').value.trim(),
+    forwarder: { name: (WHO && WHO.orgName) || '' }, totalPieces: B.houses.reduce((a, h) => a + (Number(h.packages) || 0), 0), totalKg: B.houses.reduce((a, h) => a + (Number(h.gross_kg) || 0), 0) };
+}
+function xzShow(p, extra) {
+  const li = (a, c) => a.slice(0, 12).map(x => `<li style="color:${c}">${esc2(x)}</li>`).join('') + (a.length > 12 ? `<li class="muted">and ${a.length - 12} more</li>` : '');
+  $('#xzOut').innerHTML = (p.errors.length ? `<div><b>Can't build yet:</b><ul style="margin:4px 0">${li(p.errors, 'var(--bad,#b00)')}</ul></div>` : '')
+    + (p.warnings.length ? `<div><b>Customs will likely want:</b><ul style="margin:4px 0">${li(p.warnings, '#9a5b00')}</ul></div>` : '') + (extra || '');
+}
+if ($('#xzCheck')) {
+  $('#xzCheck').onclick = () => { if (!B || !B.houses.length) { $('#xzMsg').textContent = 'No waybills in the batch yet.'; return; } const p = Xfzb.problems(B.houses, xzMaster()); xzShow(p); $('#xzMsg').textContent = p.errors.length ? `${p.errors.length} to fix` : `All ${B.houses.length} ready${p.warnings.length ? `, ${p.warnings.length} worth a look` : ''}`; };
+  $('#xzDl').onclick = () => {
+    if (!B || !B.houses.length) { $('#xzMsg').textContent = 'No waybills in the batch yet.'; return; }
+    const r = Xfzb.buildAll(B.houses, xzMaster());
+    if (r.error) { xzShow({ errors: r.error, warnings: r.warnings || [] }); $('#xzMsg').textContent = 'Fix these first'; return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(zip(r.files.map(f => ({ name: f.name, text: f.xml })))); a.download = `XFZB-${fsafe(xzMaster().mawb || B.name || 'flight', 'flight')}.zip`; a.click();
+    xzShow({ errors: [], warnings: r.warnings }); $('#xzMsg').textContent = `${r.count} house air waybill${r.count === 1 ? '' : 's'} downloaded`;
+  };
+  $('#xzSend').onclick = async () => {
+    const m = xzMaster(), r = Xfzb.buildAll(B.houses, m);
+    if (r.error) { xzShow({ errors: r.error, warnings: r.warnings || [] }); return; }
+    if (!/^[A-Z0-9]{2}$/.test(m.carrier)) { $('#xzMsg').textContent = 'Enter the 2-character airline code'; return; }
+    if (!await ask(`Send ${r.count} house air waybill${r.count === 1 ? '' : 's'} to Customs under master ${m.mawb}?`, 'Send to Customs')) return;
+    const done = [];
+    for (let i = 0; i < r.files.length; i += 5) {
+      $('#xzMsg').textContent = `Sending ${Math.min(i + 5, r.files.length)} of ${r.files.length}…`;
+      let res; try { res = await api('iataSend', { airline: m.carrier, files: r.files.slice(i, i + 5).map(f => ({ hawb: f.hawb, xml: f.xml })) }); } catch (e) { done.push({ hawb: '', error: e.message }); break; }
+      done.push(...res.results); if (res.results.some(x => x.notSetUp || /login|reach Customs/.test(x.error || ''))) break;
+    }
+    const acc = done.filter(x => x.accepted).length, wait = done.filter(x => x.waiting).length, rej = done.filter(x => x.rejected || x.error);
+    $('#xzMsg').textContent = `${acc} accepted, ${wait} waiting for the master or flight manifest, ${rej.length} with problems`;
+    $('#xzOut').innerHTML = rej.length ? `<div><b>Customs did not accept:</b><ul style="margin:4px 0">${rej.slice(0, 20).map(x => `<li style="color:var(--bad,#b00)">${esc2(`${x.hawb || 'Sending'}: ${x.reason || x.error || x.status}`)}</li>`).join('')}</ul>Fix these waybills and send them again.</div>` : '';
+  };
+  $('#bXfzbBox').addEventListener('toggle', () => { if ($('#bXfzbBox').open && WHO) api('iataStatus').then(r => { if (r && r.setUp) { $('#xzSend').disabled = false; $('#xzSend').title = 'Sends each house air waybill to ASYCUDA and shows Customs\' answer'; } }).catch(() => {}); });
+}
 // the header box ticks or clears only the rows on this page: nothing you can't see is ever ticked
 $('#bAll').onchange = () => { if (!B) return; const on = BP.onPage || new Set(); B.houses.forEach(h => { if (on.has(h.key)) h.sel = $('#bAll').checked; }); drawBatch(); };
 $('#bFind').oninput = () => drawBatch();

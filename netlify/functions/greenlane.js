@@ -9,6 +9,7 @@ const AW = require('./greenlane-asycuda');
 const D = require('./greenlane-docs');
 const DB = require('./greenlane-db');
 const P = require('./greenlane-packages');
+const IATA = require('./greenlane-iata');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -249,6 +250,23 @@ async function handle(event) {
     if (action === 'password') { const b = JSON.parse(event.body || '{}'); const r = await A.changePassword(st, who, b.old, b.new); return out(r.error ? 400 : 200, r); }
     // A temporary password must be replaced before anything else works.
     if (who.mustChange) return out(403, { error: 'Choose your own password first', mustChange: true });
+    // House air waybills (IATA XFZB) straight to an ASYCUDA IATA web service, once Customs gives the address and login.
+    // Until then iataStatus says it is not set up and the page offers the files for download only.
+    if (action === 'iataStatus') { const c = IATA.config(); return out(200, { setUp: !!(c && !c.error), mode: c && !c.error ? c.mode : null, problem: c && c.error ? c.error : null }); }
+    if (action === 'iataSend') {
+      const b = JSON.parse(event.body || '{}'), files = Array.isArray(b.files) ? b.files.slice(0, 5) : [];
+      if (!files.length) return out(400, { error: 'No house waybills to send' });
+      const results = [];
+      for (const f of files) {
+        const xml = String(f.xml || '');
+        if (!/^<\?xml[^>]*>\s*<rsm:HouseWaybill[\s>]/.test(xml) || xml.length > 200000) { results.push({ hawb: f.hawb, error: 'Not a house air waybill file' }); continue; }
+        const r = await IATA.send(xml, { airline: b.airline });
+        results.push({ hawb: f.hawb, ...r, raw: undefined });
+        if (r.notSetUp || /login|reach Customs/.test(r.error || '')) break;   // the same answer for the rest: stop
+      }
+      await A.log(st, who, 'iataSend', { count: results.length, accepted: results.filter(r => r.accepted).length, rejected: results.filter(r => r.rejected).length });
+      return out(200, { results });
+    }
     // Barrel register for signed-in users: shippers check and seal, Customs looks up and flags, agencies match
     if (action.startsWith('pkg')) {
       const sql = DB.sql(); if (!sql) return out(503, { error: 'The barrel register isn\'t open yet.' });
