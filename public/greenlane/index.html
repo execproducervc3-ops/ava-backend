@@ -767,7 +767,10 @@ $('#files').onchange = addFiles; $('#camera').onchange = addFiles;
 let DOC_I = 0, DOC_URL = null;
 const docKind = p => /pdf/i.test(p.mediaType || '') || /\.pdf$/i.test(p.name || '') ? 'pdf' : (p.mediaType || '').startsWith('image/') ? 'img' : /csv/i.test(p.mediaType || '') || /\.csv$/i.test(p.name || '') ? 'csv' : /sheet|excel/i.test(p.mediaType || '') || /\.xlsx?$/i.test(p.name || '') ? 'xls' : 'other';
 function openDocs(i = DOC_I) {
-  if (!S.photos.length) { $('#readState').textContent = 'No documents attached to this entry yet.'; $('#readState').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  if (!S.photos.length) { $('#readState').textContent = S.docsErr ? `This entry's documents couldn't be brought back (${S.docsErr}). Open the entry again to retry.`
+      : S.id && S.docsFor !== S.id ? 'This entry\'s documents are still coming back. Try again in a moment.'
+      : S.draft ? 'No document is kept with this entry: its details were read, but the file itself isn\'t here. Add it with Upload documents to see it beside the figures.'
+      : 'No documents attached to this entry yet.'; $('#readState').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   DOC_I = Math.max(0, Math.min(i, S.photos.length - 1));
   $('#dpTabs').innerHTML = S.photos.map((p, k) => `<button type="button" role="tab" aria-selected="${k === DOC_I}" class="${k === DOC_I ? 'on' : ''}" data-dp="${k}" title="${esc2(p.name || '')}">${esc2((p.name || 'Document ' + (k + 1)).replace(/\.[^.]+$/, ''))}</button>`).join('');
   $('#dpTabs').querySelectorAll('[data-dp]').forEach(b => b.onclick = () => openDocs(+b.dataset.dp));
@@ -815,13 +818,14 @@ async function syncDocs(id, photos, mayRemove) {
 // opening a saved entry: its documents come back into the thumbnails and the side panel
 async function loadDocs(id) {
   if (!id) return;
-  let r; try { r = await api('docList', null, '&entry=' + id); } catch (e) { return; }
+  let r; try { r = await api('docList', null, '&entry=' + id); } catch (e) { if (S.id === id) { S.docsErr = e.message; $('#readState').textContent = `Couldn't bring back this entry's documents (${e.message}). Open the entry again to retry.`; } return; }
+  S.docsErr = '';
   if (S.id !== id) return;
   if (!r.docs.length) { S.docsFor = id; return; }
   $('#readState').innerHTML = `<span class="spin"></span> Bringing back ${r.docs.length} document${r.docs.length === 1 ? '' : 's'}…`;
   const got = [];
   for (const d of r.docs) {
-    try { const x = await api('docGet', null, `&entry=${id}&hash=${d.hash}`); got.push({ name: x.name, mediaType: x.mediaType, data: x.data, hash: x.hash, group: x.group, url: (x.mediaType || '').startsWith('image/') ? `data:${x.mediaType};base64,${x.data}` : null }); } catch (e) {}
+    try { const x = await api('docGet', null, `&entry=${id}&hash=${d.hash}`); got.push({ name: x.name, mediaType: x.mediaType, data: x.data, hash: x.hash, group: x.group, url: (x.mediaType || '').startsWith('image/') ? `data:${x.mediaType};base64,${x.data}` : null }); } catch (e) { S.docsErr = e.message; }
     if (S.id !== id) return;   // the broker opened something else meanwhile
   }
   const known = new Set(S.photos.map(p => p.hash).filter(Boolean)), add = got.filter(p => !known.has(p.hash));
@@ -2668,8 +2672,12 @@ async function putDrop(x, h, ask) {
   if (S.id === r.id) { S.draft = d; S.prep = null; }
   x.house = h.key;
   // the dropped documents are kept online with the entry, tagged with this drop so taking it back out removes them too
-  for (const [k, p] of (x.files || []).entries()) { if (!p || !p.data || p.data.length > DOC_MAX) continue;
-    try { await api('docPut', { entry: r.id, hash: await docHash(p), name: p.name, mediaType: p.mediaType, data: p.data, order: Date.now() % 1e9 + k, group: x.g }); } catch (e) {} }
+  x.notKept = '';
+  for (const [k, p] of (x.files || []).entries()) { if (!p || !p.data) continue;
+    if (p.data.length > DOC_MAX) { x.notKept = `${p.name} is too large to keep online`; continue; }
+    let err = null;
+    for (let t = 0; t < 2; t++) { try { await api('docPut', { entry: r.id, hash: await docHash(p), name: p.name, mediaType: p.mediaType, data: p.data, order: Date.now() % 1e9 + k, group: x.g }); err = null; break; } catch (e) { err = e; } }
+    if (err) x.notKept = `${p.name} wasn't kept with the entry (${err.message})`; }
 }
 async function takeDrop(x) {
   const h = B.houses.find(y => y.key === x.house); x.house = null; if (!h || !h.entryId) return;
@@ -2726,7 +2734,7 @@ function drawDrops() {
   const el = $('#bDrops'); if (!B || !DROPS.length) { el.innerHTML = ''; return; }
   const opts = sel => `<option value="">${sel ? 'Move to…' : 'Pick the waybill…'}</option>` + B.houses.map(h => `<option value="${esc2(h.key)}">${esc2(h.bol_reference)} · ${esc2(h.consignee || '')}</option>`).join('');
   el.innerHTML = `<h3 style="margin:14px 0 6px">Dropped documents</h3><table><tbody>${DROPS.map((x, k) => { const h = x.house && B.houses.find(y => y.key === x.house);
-    const where = x.state === 'placed' && h ? `<span class="msg ok" style="display:inline-block;padding:2px 8px;margin:0">In ${esc2(h.bol_reference)} · ${esc2(h.consignee || '')}</span> <span class="muted">${esc2(x.how || '')}</span>`
+    const where = x.state === 'placed' && h ? `<span class="msg ok" style="display:inline-block;padding:2px 8px;margin:0">In ${esc2(h.bol_reference)} · ${esc2(h.consignee || '')}</span> <span class="muted">${esc2(x.how || '')}</span>${x.notKept ? `<div class="msg check" style="padding:3px 8px;margin:4px 0 0;font-size:12px">Read into the entry, but ${esc2(x.notKept)}. Add the file on the entry with Upload documents.</div>` : ''}`
       : x.state === 'unread' ? `<span class="msg stop" style="display:inline-block;padding:2px 8px;margin:0">Couldn't be read: photograph it again</span>`
       : x.state === 'error' ? `<span class="msg stop" style="display:inline-block;padding:2px 8px;margin:0">${esc2(x.err || 'Not saved')}</span>`
       : `<span class="msg check" style="display:inline-block;padding:2px 8px;margin:0">Which waybill?</span>${x.candidates.length ? ` <span class="muted">Likeliest: ${x.candidates.map(c => { const hh = B.houses.find(y => y.key === c.key); return `<a href="#" data-dpick="${k}" data-key="${esc2(c.key)}">${esc2(hh ? hh.bol_reference : c.key)}${hh && hh.consignee ? ' · ' + esc2(hh.consignee) : ''}</a> (${esc2(c.why)})`; }).join(', ')}</span>` : ' <span class="muted">No waybill fits: is this customer on the manifest?</span>'}`;
