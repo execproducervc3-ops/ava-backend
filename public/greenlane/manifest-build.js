@@ -148,8 +148,15 @@
     L.push(close(3, 'Value_segment'));
     // 8. Location (where the goods sit)
     L.push(open(3, 'Location'));
-    L.push(line(4, 'Location_code', up(h.location_code)));
+    L.push(line(4, 'Location_code', up(h.location_code) || up(master.location)));
     L.push(close(3, 'Location'));
+    // 9. Authorize (optional in Customs' schema): the company and declarant codes, when the company has set them
+    if (s(master.company) || s(master.declarant)) {
+      L.push(open(3, 'Authorize'));
+      if (s(master.company)) L.push(line(4, 'Company_code', up(master.company).slice(0, 17)));
+      if (s(master.declarant)) L.push(line(4, 'Declarant_code', up(master.declarant).slice(0, 17)));
+      L.push(close(3, 'Authorize'));
+    }
     L.push(close(2, 'Bol_segment'));
     return L.join('\n');
   }

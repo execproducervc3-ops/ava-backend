@@ -69,7 +69,7 @@ async function identify(event, st, gl) {
     const org = u ? u.org : p.o;
     const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
     if (o && o.active === false) return null;
-    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null, batchAssign: (o && o.batchAssign) || 'queue' };
+    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null, batchAssign: (o && o.batchAssign) || 'queue', customs: (o && o.customs) || {} };
   }
   if (await gl.authed(event)) return { email: 'owner', name: 'Green Lane admin', org: MAIN, orgName: 'Green Lane', role: 'owner' };
   return null;
@@ -260,6 +260,38 @@ async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDa
   return { ok: true, org: o };
 }
 
+// A company's Customs codes: filled into its degroupage and house air waybill files so brokers only type what changes per flight.
+// Not secrets (they're printed on Customs documents); the IATA service login is never kept here.
+const CUSTOMS_FIELDS = { consolidator: 17, declarant: 17, officeAir: 5, officeSea: 5, shedAir: 17, shedSea: 17, originAir: 5, airlines: 40, iataFiler: 35 };
+function cleanCustoms(c) {
+  const out = {}, errors = [];
+  for (const [k, max] of Object.entries(CUSTOMS_FIELDS)) {
+    let v = String((c || {})[k] == null ? '' : c[k]).toUpperCase().replace(/[^A-Z0-9 ,#/.-]/g, '').replace(/\s+/g, ' ').trim();
+    if (k === 'airlines') v = [...new Set(v.split(/[ ,]+/).filter(Boolean))].join(', ');
+    if (v.length > max) errors.push(`${k} is ${v.length} characters (at most ${max})`);
+    if (v) out[k] = v;
+  }
+  if (out.officeAir && !/^[A-Z]{5}$/.test(out.officeAir)) errors.push('Air customs office must be 5 letters (e.g. VCAIA)');
+  if (out.officeSea && !/^[A-Z]{5}$/.test(out.officeSea)) errors.push('Sea customs office must be 5 letters (e.g. VCKTN)');
+  if (out.originAir && !/^[A-Z]{3}([A-Z]{2})?$/.test(out.originAir)) errors.push('Airport of origin must be 3 letters (MIA) or a 5-letter location code (USMIA)');
+  if (out.airlines && !out.airlines.split(', ').every(a => /^[A-Z0-9]{2}$/.test(a))) errors.push('Airlines must be 2-character codes, e.g. AA, B6');
+  return { codes: out, errors };
+}
+async function getCustomsCodes(st, who, org) {
+  org = org || who.org;
+  if (!canManage(who, org) && who.org !== org) return { error: 'Not allowed' };
+  const o = await st.get('auth/org/' + org); if (!o) return { error: 'No such company' };
+  return { ok: true, org, name: o.name, codes: o.customs || {}, canEdit: canManage(who, org) };
+}
+async function setCustomsCodes(st, who, org, codes) {
+  org = org || who.org;
+  if (!canManage(who, org) || org === MAIN) return { error: 'Only the company admin or the Green Lane owner can change these' };
+  const o = await st.get('auth/org/' + org); if (!o) return { error: 'No such company' };
+  const c = cleanCustoms(codes); if (c.errors.length) return { error: c.errors.join('; ') };
+  o.customs = c.codes; await st.set('auth/org/' + org, o);
+  return { ok: true, org, codes: o.customs };
+}
+
 // How a company shares out batch work: 'lead' (admin hands out waybills), 'queue' (brokers pull the next one),
 // 'both' (lead pre-assigns the tricky ones, the rest go to the queue). An admin sets it for their own company.
 const BATCH_MODES = ['lead', 'queue', 'both'];
@@ -412,4 +444,4 @@ async function monitor(st, who, month) {
   };
 }
 
-module.exports = { setupAccount, enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha, BATCH_MODES, setCompanyBatchMode, brokersOf };
+module.exports = { CUSTOMS_FIELDS, cleanCustoms, getCustomsCodes, setCustomsCodes, setupAccount, enquiries, enquiryUpdate, activity, recordUsage, usageReport, TRIAL_DAYS, OFFLINE_PLANS, BATCH_PLANS, batchAllowed, offlineDaysFor, offlineLicence, readOfflineLicence, OFFLINE_DEFAULT_DAYS, deleteUser, deleteOrg, makeToken, readToken, MAIN, scoped, identify, log, parseLogKey, signIn, signOut, changePassword, canManage, listOrgs, createOrg, updateOrg, listUsers, createUser, updateUser, monitor, norm, sha, BATCH_MODES, setCompanyBatchMode, brokersOf };

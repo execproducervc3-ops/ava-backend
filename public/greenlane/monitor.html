@@ -94,6 +94,23 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <div id="addOrg" class="row hide" style="margin-top:12px"><button class="btn" id="oAdd">Add a company</button><span class="muted">Makes the company and its first login together.</span></div>
 </section>
 
+<section class="card" id="ccCard">
+  <div class="row"><h2 style="margin:0">Customs codes</h2><span style="flex:1"></span><select id="ccOrg" aria-label="Company"></select></div>
+  <p class="muted" style="margin:4px 0 10px">Filled in automatically on the company's degroupage and house air waybill files, so brokers only type the master air waybill, flight and date. These aren't passwords: the Customs IATA login is kept in the server settings, never here.</p>
+  <div class="ccgrid" style="display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Consolidator code<input id="cc_consolidator" placeholder="The consignee on your master waybills" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Declarant (broker) code<input id="cc_declarant" placeholder="Optional" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Customs office, air<input id="cc_officeAir" placeholder="VCAIA" maxlength="5" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Customs office, sea<input id="cc_officeSea" placeholder="VCKTN" maxlength="5" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Shed or bond code, air<input id="cc_shedAir" placeholder="e.g. AIACS" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Shed or bond code, sea<input id="cc_shedSea" placeholder="e.g. KTNCPA" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Usual airport of origin<input id="cc_originAir" placeholder="MIA" maxlength="5" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Usual airlines<input id="cc_airlines" placeholder="e.g. AA, B6" autocomplete="off"></label>
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">IATA filer ID (from Customs)<input id="cc_iataFiler" placeholder="Only once Customs gives one" autocomplete="off"></label>
+  </div>
+  <div class="row" style="margin-top:10px"><button class="btn" id="ccSave">Save codes</button><span class="muted" id="ccMsg"></span></div>
+</section>
+
 <section class="card">
   <div class="row"><h2 style="margin:0">People</h2><span style="flex:1"></span><select id="uFilter"></select></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
@@ -221,10 +238,35 @@ async function load() {
     $('#actOrg').innerHTML = '<option value="">All companies</option>' + ORGS.map(o => `<option value="${esc(o.id)}" ${ACTQ.org === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
     $('#actOrg').classList.toggle('hide', WHO.role !== 'owner');
     loadActivity(mon.month, 0);
-    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda(); loadDb();
+    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda(); loadDb(); setupCodes();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
+// Customs codes for a company (owner: any company; company admin: their own)
+const CC = ['consolidator', 'declarant', 'officeAir', 'officeSea', 'shedAir', 'shedSea', 'originAir', 'airlines', 'iataFiler'];
+async function loadCodes(org) {
+  try { const r = await api('adminCustomsCodes', null, org ? '&org=' + encodeURIComponent(org) : '');
+    CC.forEach(k => { const el = $('#cc_' + k); el.value = r.codes[k] || ''; el.disabled = !r.canEdit; });
+    $('#ccSave').classList.toggle('hide', !r.canEdit); $('#ccMsg').textContent = r.canEdit ? '' : 'Only your company admin can change these.';
+  } catch (e) { $('#ccMsg').textContent = e.message; }
+}
+function setupCodes() {
+  const list = ORGS.filter(o => o.id !== 'main');
+  const keep = $('#ccOrg').value;
+  $('#ccOrg').innerHTML = list.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
+  $('#ccOrg').classList.toggle('hide', WHO.role !== 'owner');
+  if (keep && list.some(o => o.id === keep)) $('#ccOrg').value = keep;
+  const org = WHO.role === 'owner' ? $('#ccOrg').value : WHO.org;
+  $('#ccCard').classList.toggle('hide', !org || org === 'main');
+  if (org && org !== 'main') loadCodes(org);
+}
+$('#ccOrg').onchange = () => loadCodes($('#ccOrg').value);
+$('#ccSave').onclick = async () => {
+  const org = WHO.role === 'owner' ? $('#ccOrg').value : WHO.org, codes = {};
+  CC.forEach(k => codes[k] = $('#cc_' + k).value);
+  try { const r = await api('adminCustomsCodesSet', { org, codes }); CC.forEach(k => $('#cc_' + k).value = r.codes[k] || ''); $('#ccMsg').textContent = 'Saved. Brokers get them the next time they sign in.'; }
+  catch (e) { $('#ccMsg').textContent = e.message; }
+};
 // ASYCUDA availability (owner only)
 async function loadAsycuda() {
   if (WHO.role !== 'owner') return;

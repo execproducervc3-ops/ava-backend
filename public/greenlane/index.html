@@ -2364,14 +2364,18 @@ if ($('#bReady')) $('#bReady').onclick = () => {
 const AIR_UNLOAD = 'VCAIA';
 function degDefaults() {
   const hs = (B && B.houses) || [], h0 = hs[0] || {}, air = hs.length && hs.filter(houseIsAir).length * 2 >= hs.length;
-  return { air: !!air, office: h0.office || (air ? 'VCAIA' : 'VCKTN'), unloading: h0.unloading_code || (air ? AIR_UNLOAD : 'VCKTN'), voyage: (B && (B.flight || B.manifestRef)) || '' };
+  const cc = (typeof WHO !== 'undefined' && WHO && WHO.customs) || {};   // the company's Customs codes, set in the Monitor
+  const office = h0.office || (air ? cc.officeAir || 'VCAIA' : cc.officeSea || 'VCKTN');
+  return { air: !!air, office, unloading: h0.unloading_code || (air ? AIR_UNLOAD : office), voyage: (B && (B.flight || B.manifestRef)) || '',
+    shippingAgent: cc.consolidator || '', company: cc.consolidator || '', declarant: cc.declarant || '', location: (air ? cc.shedAir : cc.shedSea) || '' };
 }
 if ($('#bDegGo')) $('#bDegGo').onclick = () => {
   if (!B || !B.houses.length) { $('#bDegMsg').textContent = 'No waybills in the batch yet.'; return; }
   const h0 = B.houses[0] || {}, d = degDefaults();
   const master = { office: ($('#bDegOffice').value || d.office).trim().toUpperCase(), voyage: ($('#bDegVoy').value || d.voyage).trim().toUpperCase(),
     date: $('#bDegDate').value, reference: $('#bDegMaster').value.trim(),
-    loading: (h0.departure_code || h0.departure || '').trim().toUpperCase(), unloading: ($('#bDegUnload').value || d.unloading).trim().toUpperCase() };
+    loading: (h0.departure_code || h0.departure || '').trim().toUpperCase(), unloading: ($('#bDegUnload').value || d.unloading).trim().toUpperCase(),
+    shippingAgent: d.shippingAgent, company: d.company, declarant: d.declarant, location: d.location };
   const r = ManifestBuild.buildDegroupage(master, B.houses);
   if (r.error) { $('#bDegMsg').innerHTML = `<span style="color:var(--bad,#b00)">Can't build it yet:</span> ${esc2(r.error.slice(0, 6).join('; '))}${r.error.length > 6 ? ` (+${r.error.length - 6} more)` : ''}`; return; }
   download(`degroupage-${fsafe(master.reference || B.name || 'awbolds', 'awbolds')}.xml`, r.xml, 'application/xml');
@@ -2379,7 +2383,10 @@ if ($('#bDegGo')) $('#bDegGo').onclick = () => {
 };
 // House air waybills (IATA XFZB) from this batch's waybills
 function xzMaster() {
-  const h0 = (B && B.houses[0]) || {};
+  const h0 = (B && B.houses[0]) || {}, cc = (WHO && WHO.customs) || {};
+  if (!$('#xzSender').value && cc.iataFiler) $('#xzSender').value = cc.iataFiler;
+  if (!$('#xzFrom').value && cc.originAir) $('#xzFrom').value = cc.originAir;
+  if (!$('#xzAir').value && cc.airlines && !cc.airlines.includes(',')) $('#xzAir').value = cc.airlines;
   return { mawb: $('#xzMawb').value.trim() || h0.master_bol || '', carrier: $('#xzAir').value.trim().toUpperCase(), flight: ($('#xzFlight').value || B.flight || '').trim(), date: $('#xzDate').value,
     origin: ($('#xzFrom').value || h0.departure_code || 'MIA').trim(), destination: 'SVD', sender: $('#xzSender').value.trim(),
     forwarder: { name: (WHO && WHO.orgName) || '' }, totalPieces: B.houses.reduce((a, h) => a + (Number(h.packages) || 0), 0), totalKg: B.houses.reduce((a, h) => a + (Number(h.gross_kg) || 0), 0) };

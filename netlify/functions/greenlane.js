@@ -293,6 +293,8 @@ async function handle(event) {
       else if (action === 'adminOrgCreate') r = await A.createOrg(st, who, b);
       else if (action === 'adminOrgUpdate') r = await A.updateOrg(st, who, b);
       else if (action === 'adminUsers') r = { users: await A.listUsers(st, who, q.org) };
+      else if (action === 'adminCustomsCodes') r = await A.getCustomsCodes(st, who, q.org);
+      else if (action === 'adminCustomsCodesSet') { r = await A.setCustomsCodes(st, who, b.org, b.codes); if (!r.error) await A.log(st, who, 'admin', { what: 'OrgUpdate', target: r.org, customs: true }); }
       else if (action === 'adminUserCreate') r = await A.createUser(st, who, b);
       else if (action === 'adminUserUpdate') r = await A.updateUser(st, who, b);
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
