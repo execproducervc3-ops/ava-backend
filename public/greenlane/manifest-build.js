@@ -69,6 +69,12 @@
     return out;
   }
 
+  // air if the house or the master says so: an air waybill house, the airport office, or an 11-digit master air waybill (e.g. 001-12345675)
+  function isAir(h, master) {
+    h = h || {}; master = master || {};
+    return h.kind === 'awb' || /^AWB$/i.test(s(h.bol_type_code)) || /^(VCAIA|VCSVD)$/i.test(s(master.office)) || /^\d{3}-?\d{8}$/.test(s(master.reference));
+  }
+
   function bolSegment(h, i, master) {
     const L = [];
     L.push(open(2, 'Bol_segment'));
@@ -77,7 +83,9 @@
     L.push(line(4, 'Bol_reference', s(h.bol_reference)));
     L.push(line(4, 'Line_number', numOr(h.line_number, i + 1)));
     L.push(line(4, 'Bol_nature', s(h.bol_nature) || '23'));          // 23 = import
-    L.push(line(4, 'Bol_type_code', s(h.bol_type_code) || '710'));
+    // Caribbean ASYCUDA waybill types: 710 bill of lading (sea house), 711 master bill (sea), AWB air waybill (air house),
+    // MAB master air waybill. A degroupage line is a house, so AWB by air and 710 by sea, unless the house says otherwise
+    L.push(line(4, 'Bol_type_code', s(h.bol_type_code) || (isAir(h, master) ? 'AWB' : '710')));
     L.push(close(3, 'Bol_id'));
     // 2. Transport_information (shipping agent — the consolidator's code, may be blank)
     L.push(open(3, 'Transport_information'));
@@ -176,6 +184,6 @@
     return { ok: true, xml: L.join('\n') + '\n', count: houses.length };
   }
 
-  const api = { buildDegroupage, problems };
+  const api = { buildDegroupage, problems, isAir };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ManifestBuild = api;
 })(typeof window !== 'undefined' ? window : this);

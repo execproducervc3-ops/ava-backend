@@ -31,6 +31,8 @@ const sea = houses.slice(0, 3).map(h => ({ ...h, kind: 'bl', office: '', bol_ref
 const dSea = defaults({ houses: sea, manifestRef: '2026 42' });
 ok('sea batch still goes to Kingstown port', dSea.office === 'VCKTN' && dSea.unloading === 'VCKTN', JSON.stringify(dSea));
 const dOwn = defaults({ houses: [{ ...sea[0], unloading_code: 'VCBQU' }] });
+{ const rs = MB.buildDegroupage({ office: 'VCKTN', voyage: 'V1', date: '2026-12-30', reference: 'MAEU123', loading: 'USMIA', unloading: 'VCKTN' }, sea);
+  ok('sea houses stay 710 (bill of lading)', rs.ok && (rs.xml.match(/<Bol_type_code>710</g) || []).length === sea.length, JSON.stringify(rs.error || '')); }
 ok("a house's own place of unloading wins", dOwn.unloading === 'VCBQU');
 
 const master = { office: dAir.office, voyage: dAir.voyage, date: '2026-12-30', reference: '001-12345675', loading: 'USMIA', unloading: dAir.unloading };
@@ -38,6 +40,7 @@ let t0 = t(); const r = MB.buildDegroupage(master, houses); const tBuild = t() -
 ok(`builds the degroupage for ${N} house air waybills`, r.ok && r.count === N, JSON.stringify(r.error || '').slice(0, 300));
 ok(`builds in under 2 s (took ${tBuild} ms)`, tBuild < 2000);
 ok('every house carries Argyle as place of unloading', (r.xml.match(/<Place_of_unloading_code>VCAIA</g) || []).length === N);
+ok('air houses go in as AWB (air waybill), not 710', (r.xml.match(/<Bol_type_code>AWB</g) || []).length === N);
 ok('flight number is in the master header', /<Voyage_number>AA1234<\/Voyage_number>/.test(r.xml));
 const kb = Math.round(Buffer.byteLength(r.xml) / 1024);
 ok(`file size is reasonable for upload (${kb} KB)`, kb < 5000);
