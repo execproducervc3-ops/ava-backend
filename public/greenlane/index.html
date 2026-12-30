@@ -2353,8 +2353,8 @@ if ($('#bReady')) $('#bReady').onclick = () => {
   box.querySelector('#rdClose').onclick = () => { box.remove(); drawBatch(); };
 };
 // Generate the degroupage (Awbolds) from this batch's waybills, for the consolidator to lodge in ASYCUDA
-// Air batches land at Argyle, not Kingstown port: office and place of unloading follow the batch (SVD's UN/LOCODE to confirm with Customs)
-const AIR_UNLOAD = 'VCSVD';
+// Air batches land at Argyle, not Kingstown port: office and place of unloading follow the batch (VCAIA, as Kingstown uses VCKTN for both office and place: confirm with Customs)
+const AIR_UNLOAD = 'VCAIA';
 function degDefaults() {
   const hs = (B && B.houses) || [], h0 = hs[0] || {}, air = hs.length && hs.filter(houseIsAir).length * 2 >= hs.length;
   return { air: !!air, office: h0.office || (air ? 'VCAIA' : 'VCKTN'), unloading: h0.unloading_code || (air ? AIR_UNLOAD : 'VCKTN'), voyage: (B && (B.flight || B.manifestRef)) || '' };

@@ -37,7 +37,7 @@ const master = { office: dAir.office, voyage: dAir.voyage, date: '2026-12-30', r
 let t0 = t(); const r = MB.buildDegroupage(master, houses); const tBuild = t() - t0;
 ok(`builds the degroupage for ${N} house air waybills`, r.ok && r.count === N, JSON.stringify(r.error || '').slice(0, 300));
 ok(`builds in under 2 s (took ${tBuild} ms)`, tBuild < 2000);
-ok('every house carries Argyle as place of unloading', (r.xml.match(/<Place_of_unloading_code>VCSVD</g) || []).length === N);
+ok('every house carries Argyle as place of unloading', (r.xml.match(/<Place_of_unloading_code>VCAIA</g) || []).length === N);
 ok('flight number is in the master header', /<Voyage_number>AA1234<\/Voyage_number>/.test(r.xml));
 const kb = Math.round(Buffer.byteLength(r.xml) / 1024);
 ok(`file size is reasonable for upload (${kb} KB)`, kb < 5000);
