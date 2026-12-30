@@ -2008,8 +2008,13 @@ function adoptBatch(b) { if (!b || !B) return; const sel = new Set(B.houses.filt
 // take the live lock before opening an entry, so two brokers never work the same customer
 async function claimHouse(h) {
   if (!B.id) return true;
-  try { const r = await api('batchClaim', { batchId: B.id, key: h.key }); if (r.batch) adoptBatch(r.batch); return true; }
-  catch (e) { await askChoice('Already being worked', `<p>${esc2(e.message)}</p><p class="muted">A waybill frees up after 30 minutes with no activity, or the lead can reassign it.</p>`, 'OK', '', { plain: true, one: true }); try { B = await api('batchGet', null, '&id=' + B.id); } catch (er) {} drawBatch(); return false; }
+  const claim = async () => { const r = await api('batchClaim', { batchId: B.id, key: h.key }); if (r.batch) adoptBatch(r.batch); };
+  try { await claim(); return true; }
+  catch (e) {
+    // the server's copy of the batch doesn't have this waybill yet (added on this page since the last save): save, then try once more
+    if (/no such waybill|save the batch first/i.test(e.message)) { await saveBatchQuiet(); try { await claim(); return true; } catch (e2) { e = e2; } }
+    if (!/working this waybill|assigned to someone|another broker/i.test(e.message)) { await askChoice('Couldn\'t open this waybill', `<p>${esc2(e.message)}</p><p class="muted">Press Save batch, then try again.</p>`, 'OK', '', { plain: true, one: true }); return false; }
+    await askChoice('Already being worked', `<p>${esc2(e.message)}</p><p class="muted">A waybill frees up after 30 minutes with no activity, or the lead can reassign it.</p>`, 'OK', '', { plain: true, one: true }); try { B = await api('batchGet', null, '&id=' + B.id); } catch (er) {} drawBatch(); return false; }
 }
 function drawTeam() {
   const body = $('#bTeamBody'); if (!body || !B) return;
@@ -2475,6 +2480,7 @@ $('#bRead').onclick = async () => {
   const found = m.houses.filter(h => h.bol_reference).map(h => ({ ...h, kind: /air/i.test(`${h.office || ''} ${h.voyage_or_flight || ''}`) || /^\d{3}-?\d{8}$/.test(h.bol_reference) ? 'awb' : '' }));
   const noNumber = m.houses.length - found.length;
   addHouses(found); BPHOTOS = []; drawBatch();
+  await saveBatchQuiet();   // the server needs the waybills too: Start entry locks each one there
   $('#bState').textContent = `${found.length} waybill${found.length === 1 ? '' : 's'} read from ${parts.length === 1 && /sheet|excel|csv/i.test(parts[0].mediaType || '') || /\.(xlsx|xls|csv)$/i.test(parts[0].name || '') ? 'the spreadsheet' : `${parts.length} page${parts.length === 1 ? '' : 's'}`}${m.doubtful ? ` · ${m.doubtful} to check (marked below)` : ''}`;
   const msgs = [];
   if (m.agrees === true) msgs.push(['ok', `Matches the manifest's totals${m.totals.waybills != null ? `: ${m.totals.waybills} waybills` : ''}${m.totals.packages != null ? `, ${m.totals.packages} packages` : ''}${m.totals.gross_kg != null ? `, ${m.totals.gross_kg} kg` : ''}.`]);
@@ -2491,7 +2497,12 @@ $('#bAdd').onclick = async () => {
   addHouses([{ bol_reference: go.bol.trim(), consignee: go.cons.trim(), account: go.acct.trim() }]); drawBatch(); saveBatchQuiet();
 };
 $('#bSave').onclick = async () => { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; $('#bMsg').textContent = 'Batch saved.'; loadBatches(); } catch (e) { $('#bMsg').textContent = e.message; } };
-async function saveBatchQuiet() { if (!B) return; try { const r = await api('batchSave', { batch: { ...B, houses: B.houses.map(({ sel, ...h }) => h) } }); B.id = r.id; if (TRIAL) trialRefresh(); } catch (e) {} }
+// one save at a time: two saves of a batch with no id yet would make two batches on the server
+let BSAVE = null;
+async function saveBatchQuiet() { if (!B) return;
+  if (BSAVE) { await BSAVE.catch(() => {}); if (!B) return; }
+  const mine = B; BSAVE = (async () => { const r = await api('batchSave', { batch: { ...mine, houses: mine.houses.map(({ sel, ...h }) => h) } }); mine.id = r.id; if (TRIAL) trialRefresh(); })();
+  try { await BSAVE; } catch (e) {} finally { BSAVE = null; } }
 const BL = { all: [], page: 0, size: (() => { try { const v = localStorage.getItem('gl.bListPage'); return v === 'all' ? 'all' : Number(v) || 10; } catch (e) { return 10; } })(), t: null };
 async function loadBatches() {
   try { const r = await api('batchList', {}); BL.all = (r.batches || []).slice().sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
