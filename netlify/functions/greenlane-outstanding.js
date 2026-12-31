@@ -45,7 +45,7 @@ function outstanding(batches, now = Date.now()) {
     let n = 0;
     for (const h of b.houses || []) {
       const s = stage(h);
-      if (h.closed && h.closed.how) marked.push({ batchId: b.id, batch: b.name || b.manifestRef || '', key: h.key, bol: h.bol_reference, consignee: h.consignee || '', how: h.closed.how, label: s.label, note: h.closed.note || '', at: h.closed.at, by: h.closed.by || '', cleared: !!h.closed.cleared });
+      if (h.closed && ['unclaimed', 'handed'].includes(h.closed.how)) marked.push({ batchId: b.id, batch: b.name || b.manifestRef || '', key: h.key, bol: h.bol_reference, consignee: h.consignee || '', how: h.closed.how, label: s.label, note: h.closed.note || '', at: h.closed.at, by: h.closed.by || '', cleared: !!h.closed.cleared });
       if (s.closed) continue; n++;
       const days = Math.max(0, Math.floor((now - since) / DAY));
       rows.push({ batchId: b.id, batch: b.name || b.manifestRef || '', master: h.master_bol || '', key: h.key, bol: h.bol_reference, consignee: h.consignee || '', code: h.consignee_code || '',

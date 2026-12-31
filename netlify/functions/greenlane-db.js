@@ -8,6 +8,7 @@
 // The mode is kept in the store (db/mode), set by Green Lane's owner from the Monitor, and picked up within seconds.
 // A write only ever replaces a Postgres row with one at least as new (updated), so the backfill can never undo a live save.
 
+const STATUS = require('./greenlane-status');
 const MODES = ['blobs', 'dual', 'pg'];
 const MODE_TTL = 15000;
 let SQL = null, TEST_MODE = null, modeCache = { at: 0, mode: 'blobs' };
@@ -206,8 +207,11 @@ function wrap(os, org, st) {
     },
     async set(k, v) {
       const t = kind(k);
+      // the Entry API's status feed: only for companies with a connection key, and never in the way of the save
+      let before; if (t === 'gl_batch') { try { before = (await STATUS.active(st, org)) ? await os.get(k) : undefined; } catch (e) { before = undefined; } }
       await os.set(k, v);
       if (t === 'gl_batch') { const mode = await modeOf(st); if (mode !== 'blobs') await pgWrite(mode, sql => pgPutBatch(sql, org, v)); }
+      if (before !== undefined) { try { await STATUS.record(st, org, before, v); } catch (e) { try { await st.set(`apistatus-lag/${org}/${Date.now()}`, { batch: v && v.id, error: String(e.message).slice(0, 200) }); } catch (x) {} } }
     },
     async del(k) {
       const t = kind(k);

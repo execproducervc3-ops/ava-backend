@@ -123,7 +123,7 @@ const manifest = (extra = {}) => ({ format: 'house-manifest', version: 1, id: 'K
 
   // routes
   ok('the function path works too', (await send(sp, manifest({ id: 'P1', sentAt: '2027-01-23T00:00:00Z' }), { path: '/.netlify/functions/greenlane-entry-api/manifests' })).code === 201);
-  ok('GET on manifests is not allowed yet (405)', (await send(sp, null, { method: 'GET', raw: '' })).code === 405);
+  ok('DELETE on manifests is not allowed (405)', (await send(sp, null, { method: 'DELETE', raw: '' })).code === 405);
   ok('an unknown endpoint is 404', (await send(sp, {}, { path: '/entry/v1/nothing' })).code === 404);
   ok('OPTIONS answers for browsers', (await API.handler({ httpMethod: 'OPTIONS', path: '/entry/v1/manifests', headers: {} })).statusCode === 204);
 

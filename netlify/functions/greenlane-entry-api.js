@@ -1,5 +1,10 @@
 // Green Lane Entry API (v1): the door outside systems use. See the "Green Lane Entry API contract" doc.
-//   POST /entry/v1/manifests   a House Manifest v1 -> creates or updates the company's batch
+//   POST /entry/v1/manifests                     a House Manifest v1 -> creates or updates the company's batch   (send)
+//   GET  /entry/v1/manifests/{id}                that manifest as Entry holds it, each waybill with its stage    (read)
+//   GET  /entry/v1/manifests?since=YYYY-MM-DD    manifests received since a date, newest first                   (read)
+//   GET  /entry/v1/waybills/{waybill}            one house waybill: stage, what is owed, whether paid, collected (read)
+//   POST /entry/v1/waybills/{waybill}/collected  handed to the customer at the counter                           (collect)
+//   GET  /entry/v1/status?since={seq}            every Waybill Status after seq, oldest first                    (read)
 // Every call carries a connection key made in the Monitor (greenlane-apikeys.js): "Authorization: Bearer gl_live_...".
 // The key decides the company; nothing in the message can point at another company's data.
 const crypto = require('crypto');
@@ -9,6 +14,7 @@ const A = require('./greenlane-auth');
 const T = require('./greenlane-trial');
 const DB = require('./greenlane-db');
 const KEYS = require('./greenlane-apikeys');
+const STATUS = require('./greenlane-status');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-GL-Key', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -122,6 +128,48 @@ async function postManifest(st, os, who, body) {
   return { status: old ? 200 : 201, ok: true, created: !old, batchId: id, manifestId: mf.id, houses: batch.houses.length, totals: mf.totals, warnings: warnings.slice(0, 200), link: `${SITE}/greenlane/?batch=${id}` };
 }
 
+
+// ---------- reading
+function manifestView(org, b) {
+  const H = b.houses || [], v = H.map((h) => STATUS.waybillView(org, b, h));
+  const count = {}; for (const w of v) count[w.stage] = (count[w.stage] || 0) + 1;
+  return { format: 'manifest', version: 1, company: org, manifestId: (b.source && b.source.manifestId) || null, batchId: b.id, mode: b.mode || null, master: b.master || (H[0] && H[0].master_bol) || '',
+    voyage: b.flight || '', date: b.date || null, office: b.office || null, received: b.created, updated: b.updated, sentAt: (b.source && b.source.sentAt) || null,
+    houses: v.length, finished: v.length > 0 && v.every((w) => w.finished), stages: count, waybills: v };
+}
+async function listManifests(os, org, since) {
+  const from = since ? Date.parse(since) : 0;
+  if (since && isNaN(from)) return { status: 400, error: 'since must be a date, such as 2027-01-20' };
+  const rows = (await os.batchesAll()).filter((b) => b.source && b.source.kind === 'api' && Date.parse(b.updated || b.created) >= from)
+    .map((b) => { const m = manifestView(org, b); delete m.waybills; return m; })
+    .sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+  return { status: 200, format: 'manifest-list', version: 1, manifests: rows.slice(0, 100), more: rows.length > 100 };
+}
+
+// ---------- the counter: handed to the customer
+const neStatus = (ne) => ne.paid && ne.collected ? 'ne-done' : ne.paid ? 'ne-paid' : ne.collected ? 'ne-owed' : 'ne-waiting';
+async function markCollected(st, os, who, waybill, body) {
+  const f = await STATUS.findBatch(st, os, who.org, waybill);
+  if (!f) return { status: 404, error: `No house waybill ${str(waybill, 40)} at this company` };
+  const { b, h } = f, now = new Date().toISOString(), s = STATUS.stageOf(h).stage;
+  const name = str(body && body.name, 80);
+  if (!name) return { status: 400, error: 'name: who collected it is required' };
+  if (s === 'collected') return { status: 200, ok: true, already: true, waybill: STATUS.waybillView(who.org, b, h) };
+  if (s === 'unclaimed' || s === 'handed-over') return { status: 409, error: `This waybill is marked ${s}; an admin must reopen it in Green Lane first`, stage: s };
+  if (!['lodged', 'bos-paid'].includes(s)) return { status: 409, error: s === 'bos-waiting' ? 'The Bill of Sight has not been paid yet' : `Not cleared yet: the waybill is at "${s}"`, stage: s };
+  if (h.lane === 'noentry') {
+    const e = h.entryId ? await os.get('entries/' + h.entryId) : null;
+    const ne = { ...((e && e.ne) || h.ne || {}), collected: { name, by: who.email, at: now } };
+    if (e) { e.ne = ne; e.status = neStatus(ne); e.updated = now; await os.putEntry(e); }
+    h.ne = ne; h.status = neStatus(ne);
+  } else {
+    h.closed = { how: 'collected', at: now, by: who.email, note: name, cleared: true };
+  }
+  b.updated = now; await os.set('batches/' + b.id, b);
+  await A.log(st, who, 'apiCollected', { item: `${h.bol_reference} ${name}` }).catch(() => {});
+  return { status: 200, ok: true, waybill: STATUS.waybillView(who.org, b, h) };
+}
+
 // ---------- the handler ----------
 function route(event) {
   const p = String(event.path || event.rawUrl || '').split('?')[0];
@@ -150,7 +198,28 @@ exports.handler = async (event) => {
       const r = await postManifest(st, os, who, body); const { status, ...rest } = r;
       return out(status, rest);
     }
-    if (path === 'manifests' || path === '') return out(405, { error: 'Use POST to send a manifest' });
+    const q = event.queryStringParameters || {};
+    if (path === 'manifests' && method === 'GET') { const no = need('read'); if (no) return no; const { status, ...rest } = await listManifests(os, k.org, q.since); return out(status, rest); }
+    let mm = path.match(/^manifests\/([^/]+)$/);
+    if (mm && method === 'GET') {
+      const no = need('read'); if (no) return no;
+      const b = await os.get('batches/' + batchIdFor(k.org, decodeURIComponent(mm[1])));
+      return b ? out(200, manifestView(k.org, b)) : out(404, { error: 'No manifest with that id at this company' });
+    }
+    mm = path.match(/^waybills\/([^/]+)$/);
+    if (mm && method === 'GET') {
+      const no = need('read'); if (no) return no;
+      const f = await STATUS.findBatch(st, os, k.org, decodeURIComponent(mm[1]));
+      return f ? out(200, STATUS.waybillView(k.org, f.b, f.h)) : out(404, { error: 'No house waybill with that number at this company' });
+    }
+    mm = path.match(/^waybills\/([^/]+)\/collected$/);
+    if (mm && method === 'POST') {
+      const no = need('collect'); if (no) return no;
+      let body = {}; try { body = JSON.parse((event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : event.body) || '{}'); } catch (e) { return out(400, { error: 'The body is not valid JSON' }); }
+      const { status, ...rest } = await markCollected(st, os, who, decodeURIComponent(mm[1]), body); return out(status, rest);
+    }
+    if (path === 'status' && method === 'GET') { const no = need('read'); if (no) return no; return out(200, await STATUS.feed(st, k.org, q.since, q.limit)); }
+    if (['manifests', 'status', ''].includes(path) || /^(manifests|waybills)\//.test(path)) return out(405, { error: 'That method is not used here' });
     return out(404, { error: 'No such endpoint' });
   } catch (e) {
     console.error('entry-api', e);

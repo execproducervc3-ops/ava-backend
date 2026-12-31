@@ -69,6 +69,7 @@ async function create(st, who, { org, label, scopes } = {}) {
   });
   if (r.error) return { ...r, status: 400 };
   await st.set('apikey/' + hash, { id, org: o.org, scopes: sc.scopes, label: name, created, by: who.email });
+  require('./greenlane-status').forget(o.org);   // the company starts keeping a status feed now
   return { ok: true, key, shown: 'once', ...publicRow(row), org: o.org };
 }
 
@@ -81,6 +82,7 @@ async function revoke(st, who, { org, id } = {}) {
   });
   if (!gone) return { error: 'No such key', status: 404 };
   await st.del('apikey/' + gone.hash);
+  require('./greenlane-status').forget(o.org);
   return { ok: true, id, org: o.org };
 }
 
