@@ -93,7 +93,7 @@ details.more .menu .btn{text-align:left}
 </head>
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">Broker Assistant</span><span id="awPill" role="status" title="Green Lane checks ASYCUDA every 5 minutes"><i aria-hidden="true"></i><span id="awPillTxt">ASYCUDA: checking…</span><span class="awWhen" id="awWhen"></span></span>
-<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMia" class="hide" href="/greenlane/miami.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Miami</a><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <div id="awBar" class="hide" role="status"><i aria-hidden="true">&#9888;</i><span id="awTxt"></span><button type="button" class="btn sm sec" id="awSame">Down for me too</button></div>
 <div id="creditBar" class="hide"><span id="creditTxt"></span><button type="button" class="btn sm" id="creditBuy">Buy entries</button></div>
 <div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
@@ -653,9 +653,14 @@ async function login() {
     $('#pw').value = ''; BOOTED = false; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
     $('#tMon').classList.toggle('hide', !WHO || !['owner', 'admin'].includes(WHO.role));
+    $('#tMia').classList.toggle('hide', !batchOk());
     $('#tPw').classList.toggle('hide', !WHO || WHO.email === 'owner');
     if (WHO && WHO.mustChange) { pwForm(true); return; }
     if (!j.offline) { OFF.online = true; offSync().then(offRenew); } else offBadge(await offLicence());
+    // a link from the Miami register (?batch=<id>) opens that batch
+    const want = new URLSearchParams(location.search).get('batch');
+    if (want && batchOk()) { const bb = await api('batchGet', null, '&id=' + encodeURIComponent(want)).catch(() => null);
+      if (bb && !bb.error) { B = bb; show('batch'); loadBrokers().then(drawBatch); drawBatch(); return; } }
     show('new');
   } catch (e) { $('#loginMsg').textContent = e.message; if (/session|password/i.test(e.message)) setSess(''); }
 }
@@ -1928,7 +1933,7 @@ function addHouses(list) {
     else B.houses.push({ ...rec, status: 'waiting' });
     if (!B.manifestRef && m.manifest_ref) B.manifestRef = m.manifest_ref; if (!B.flight && m.voyage_or_flight) B.flight = m.voyage_or_flight; }
   B.houses.sort((a, b) => (a.line_number ?? 1e9) - (b.line_number ?? 1e9) || a.key.localeCompare(b.key));
-  if (!B.name) B.name = [B.flight, B.manifestRef].filter(Boolean).join(' · ');
+  if (!B.name) B.name = [...new Set([B.flight, B.manifestRef].filter(Boolean))].join(' · ');
   drawBatch();
 }
 // box 21 (airline/vessel + nationality) and manifest reference from a full-cargo manifest header: set once per batch, don't overwrite

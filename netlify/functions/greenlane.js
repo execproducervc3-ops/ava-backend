@@ -10,6 +10,7 @@ const D = require('./greenlane-docs');
 const DB = require('./greenlane-db');
 const P = require('./greenlane-packages');
 const IATA = require('./greenlane-iata');
+const M = require('./greenlane-miami');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -285,6 +286,19 @@ async function handle(event) {
     // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
     if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark', 'batchMode', 'batchBrokers', 'batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action) && !A.batchAllowed(who))
       return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
+    // Miami: the forwarder's package register at the origin warehouse (part of batch processing)
+    if (action.startsWith('miami')) {
+      if (!A.batchAllowed(who)) return out(403, { error: 'The Miami register is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
+      let b = {}; try { b = event.body ? JSON.parse(event.body) : {}; } catch (e) { return out(400, { error: 'bad request' }); }
+      const r = action === 'miamiReceive' ? await M.receive(st, who, b) : action === 'miamiUpdate' ? await M.update(st, who, b)
+        : action === 'miamiGet' ? await M.get(st, who, q.id) : action === 'miamiPhoto' ? await M.photo(st, who, q.id)
+        : action === 'miamiPrealert' ? await M.prealert(st, who, b) : action === 'miamiSearch' ? await M.search(st, who, q)
+        : action === 'miamiBook' ? await M.book(st, who, b) : action === 'miamiLinked' ? await M.linked(st, who, b)
+        : action === 'miamiRules' ? { ok: true, rules: await M.rulesGet(st, who) } : action === 'miamiRulesSet' ? await M.rulesSet(st, who, b)
+        : { status: 404, error: 'Unknown action' };
+      if (r.ok && ['miamiReceive', 'miamiBook', 'miamiPrealert'].includes(action)) await A.log(st, who, action, { item: r.pkg ? r.pkg.id : r.prealert ? r.prealert.id : (r.houses || []).length + ' houses' }).catch(() => {});
+      return out(r.status || 200, r);
+    }
     // Administration and the monitor (owner: everything; company admin: their own company)
     if (action.startsWith('admin')) {
       if (!['owner', 'admin'].includes(who.role)) return out(403, { error: 'Admins only' });
