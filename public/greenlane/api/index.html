@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Green Lane Entry API</title>
+<meta name="description" content="Send house manifests to Green Lane Entry and follow each house waybill through SVG Customs.">
+<link rel="icon" href="/greenlane/logo.png">
+<style>
+:root{--g:#0b6b4c;--g2:#0f8a62;--gl:#e7f4ee;--ink:#14211c;--mut:#5d6b65;--line:#dbe4df;--bg:#f5f8f6;--code:#10201a;--codeink:#d9efe4}
+*{box-sizing:border-box}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+header{background:var(--g);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header .dot{width:12px;height:12px;border-radius:50%;background:#7be3b0;box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+header b{font-size:18px;letter-spacing:-.3px}
+header span{opacity:.85}
+header a{margin-left:auto;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:5px 11px;text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
+header a:hover{background:rgba(255,255,255,.12)}
+.wrap{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px;padding:32px 20px 80px}
+nav.toc{position:sticky;top:76px;align-self:start;font-size:14px}
+nav.toc a{display:block;color:var(--mut);text-decoration:none;padding:4px 0 4px 12px;border-left:2px solid var(--line)}
+nav.toc a:hover,nav.toc a.on{color:var(--g);border-left-color:var(--g)}
+main{min-width:0;max-width:760px}
+h1{font-size:34px;line-height:1.15;letter-spacing:-.6px;margin:0 0 12px}
+h2{font-size:24px;letter-spacing:-.3px;margin:56px 0 10px;padding-top:4px}
+h3{font-size:17px;margin:28px 0 6px}
+p,li{color:#22322b}
+.lead{font-size:18px;color:var(--mut);margin:0 0 24px}
+a{color:var(--g)}
+code{font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--gl);padding:1px 5px;border-radius:4px}
+pre{position:relative;background:var(--code);color:var(--codeink);border-radius:10px;padding:16px 18px;overflow:auto;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:12px 0 18px}
+pre code{background:none;padding:0;color:inherit;font:inherit}
+pre .copy{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.1);color:var(--codeink);border:1px solid rgba(255,255,255,.2);border-radius:6px;font:600 12px -apple-system,sans-serif;padding:3px 9px;cursor:pointer}
+pre .copy:hover{background:rgba(255,255,255,.2)}
+.m{display:inline-block;font:700 12px/1 ui-monospace,Menlo,monospace;border-radius:5px;padding:4px 6px;margin-right:6px;vertical-align:1px;color:#fff;background:var(--g)}
+.m.get{background:#2563a8}.m.del{background:#9b2c2c}
+.ep{font:600 15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:28px 0 4px}
+.need{font-size:14px;color:var(--mut);margin:0 0 8px}
+table{width:100%;border-collapse:collapse;margin:10px 0 18px;font-size:14.5px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#f0f5f2;font-weight:600}
+tr:last-child td{border-bottom:0}
+td code{white-space:nowrap}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 8px;counter-reset:s}
+.flow div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px;counter-increment:s}
+.flow div::before{content:counter(s);display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--g);color:#fff;font-weight:700;font-size:13px;margin-bottom:6px}
+.flow b{display:block;margin-bottom:2px}
+.flow span{font-size:14px;color:var(--mut)}
+.note{background:#fff;border-left:4px solid var(--g);border-radius:0 8px 8px 0;padding:10px 14px;margin:14px 0;font-size:15px}
+footer{color:var(--mut);font-size:14px;margin-top:64px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:860px){td code{white-space:nowrap;font-size:12.5px;padding:1px 3px}table{font-size:13.5px}th,td{padding:7px 8px}.ep{overflow-wrap:anywhere}.wrap{grid-template-columns:1fr;gap:0;padding-top:20px}nav.toc{display:none}.flow{grid-template-columns:1fr}h1{font-size:28px}header span{display:none}}
+@media(max-width:359px){table{display:block;overflow-x:auto}}
+a:focus-visible,button:focus-visible{outline:3px solid #7be3b0;outline-offset:2px}
+</style>
+</head>
+<body>
+<header><i class="dot"></i><b>Green Lane</b><span>Entry API · version 1</span><a href="openapi.json" download>Download OpenAPI file</a></header>
+<div class="wrap">
+<nav class="toc" aria-label="On this page">
+  <a href="#start">Before you start</a>
+  <a href="#fit">How it fits together</a>
+  <a href="#send">Send a manifest</a>
+  <a href="#lookup">Look up a waybill</a>
+  <a href="#collected">Mark collected</a>
+  <a href="#follow">Follow every change</a>
+  <a href="#push">Push addresses</a>
+  <a href="#stages">Stages</a>
+  <a href="#rules">Limits and versions</a>
+</nav>
+<main>
+<h1>Green Lane Entry API</h1>
+<p class="lead">Send your house manifests straight to Green Lane Entry, and follow each house waybill through SVG Customs, from arrival to the customer collecting it.</p>
+<p>It's a plain HTTPS and JSON API. Your warehouse software (Cargotrack or your own), your pickup counter, or a script can all use it with the same connection key. Every endpoint is also described in the <a href="openapi.json">OpenAPI file</a>, which most tools can turn into client code.</p>
+
+<h2 id="start">Before you start</h2>
+<p><b>Get a connection key.</b> Your company admin makes one in the Green Lane Monitor, under <b>Connection keys</b>, and chooses what it may do:</p>
+<table>
+<tr><th>Permission</th><th>Lets the key</th><th>Typical user</th></tr>
+<tr><td>Send manifests</td><td>send House Manifests</td><td>Your warehouse system</td></tr>
+<tr><td>Read status</td><td>look up waybills and manifests, read the status feed, register push addresses</td><td>Your warehouse system, tracking page, pickup counter</td></tr>
+<tr><td>Mark collected</td><td>mark a cleared waybill handed to its customer</td><td>Your pickup counter (such as Pickup Pal)</td></tr>
+</table>
+<p>The key is shown once. Keep it on your server, never in a web page or an app someone can download, and don't send it by email or chat. If it may have been seen, withdraw it in the Monitor and make a new one: the old one stops working at once.</p>
+<p>Send it with every call:</p>
+<pre><code>Authorization: Bearer gl_live_…</code></pre>
+<p>All addresses start with <code>https://askvincy.com/entry/v1</code>. The key decides which company you are; nothing in a message can reach another company's data. The Entry API is part of Green Lane's Enterprise plans.</p>
+
+<h2 id="fit">How it fits together</h2>
+<div class="flow">
+  <div><b>Send the manifest</b><span>When a shipment is booked, send its House Manifest. Green Lane makes the batch the broker works from.</span></div>
+  <div><b>Follow the status</b><span>Each house waybill moves through Customs. Look one up, read the feed, or have each change pushed to you.</span></div>
+  <div><b>Hand it over</b><span>At the counter, once a waybill is cleared, mark it collected. Everyone else listening hears about it.</span></div>
+</div>
+
+<h2 id="send">Send a manifest</h2>
+<p class="ep"><span class="m">POST</span>/manifests</p>
+<p class="need">Needs: Send manifests</p>
+<p>One message holds one master air waybill (or master bill of lading) and all its house waybills. Send it when the shipment is booked, and again whenever it changes. Sending the same <code>id</code> again updates the same batch.</p>
+<pre><code>curl https://askvincy.com/entry/v1/manifests \
+  -H "Authorization: Bearer $GL_KEY" \
+  -H "Content-Type: application/json" \
+  -d @manifest.json</code></pre>
+<pre><code>{
+  "format": "house-manifest",
+  "version": 1,
+  "id": "K7NQ2WX4",
+  "sentAt": "2027-01-20T18:05:00Z",
+  "mode": "air",
+  "master": "999-55501283",
+  "carrier": "99",
+  "voyage": "SPX 502",
+  "date": "2027-01-21",
+  "loading": "USMIA",
+  "office": "VCAIA",
+  "masterTotals": { "pieces": 1, "kg": 1.4 },
+  "houses": [
+    {
+      "waybill": "SPXT43001",
+      "consignee": "Natasha Quashie",
+      "suite": "SPX 1801",
+      "phone": "+1 784 555 0101",
+      "shipper": "Riverbend Online Market",
+      "pieces": 1, "packageCode": "BX", "kg": 1.4,
+      "goods": "Running shoes",
+      "value": 64, "currency": "USD", "valueSource": "prealert"
+    }
+  ]
+}</code></pre>
+<h3>The shipment</h3>
+<table>
+<tr><th>Field</th><th>Required</th><th>Meaning</th></tr>
+<tr><td><code>format</code>, <code>version</code></td><td>Yes</td><td>Always <code>"house-manifest"</code> and <code>1</code></td></tr>
+<tr><td><code>id</code></td><td>Yes</td><td>Your own ID for this shipment</td></tr>
+<tr><td><code>sentAt</code></td><td>Yes</td><td>When you sent it, in UTC. A copy older than the one Green Lane holds is refused</td></tr>
+<tr><td><code>mode</code></td><td>Yes</td><td><code>"air"</code> or <code>"sea"</code></td></tr>
+<tr><td><code>master</code></td><td>Yes</td><td>Master air waybill or master bill of lading</td></tr>
+<tr><td><code>carrier</code></td><td>Air</td><td>The airline's 2-character code</td></tr>
+<tr><td><code>voyage</code>, <code>date</code></td><td>Yes</td><td>Flight or voyage, and departure date (YYYY-MM-DD)</td></tr>
+<tr><td><code>loading</code></td><td>Yes</td><td>Place of loading as a UN/LOCODE, such as <code>USMIA</code></td></tr>
+<tr><td><code>office</code></td><td>Yes</td><td>SVG Customs office: <code>VCAIA</code> (Argyle) or <code>VCKTN</code> (Kingstown)</td></tr>
+<tr><td><code>masterTotals</code></td><td>No</td><td>Pieces and kg on the master. Green Lane warns if the house waybills don't add up</td></tr>
+</table>
+<h3>Each house waybill</h3>
+<table>
+<tr><th>Field</th><th>Required</th><th>Meaning</th></tr>
+<tr><td><code>waybill</code></td><td>Yes</td><td>House waybill number, unique within the master</td></tr>
+<tr><td><code>consignee</code></td><td>Yes</td><td>The customer's name as on the waybill</td></tr>
+<tr><td><code>pieces</code>, <code>packageCode</code>, <code>kg</code></td><td>Yes</td><td>Pieces, package type (BX, PK, BG…) and gross kg</td></tr>
+<tr><td><code>goods</code></td><td>Yes</td><td>A plain description of the contents</td></tr>
+<tr><td><code>value</code>, <code>currency</code></td><td>No</td><td>Declared value and its currency. Without it the broker will need an invoice</td></tr>
+<tr><td><code>valueSource</code></td><td>No</td><td><code>invoice</code>, <code>prealert</code>, <code>clerk</code> or <code>none</code></td></tr>
+<tr><td><code>freight</code>, <code>freightCurrency</code></td><td>No</td><td>Freight to St Vincent for this waybill</td></tr>
+<tr><td><code>suite</code>, <code>phone</code>, <code>address</code>, <code>consigneeCode</code></td><td>No</td><td>The customer's suite with you, phone, address in SVG, and Customs code or TIN</td></tr>
+<tr><td><code>shipper</code></td><td>No</td><td>The store or sender</td></tr>
+<tr><td><code>billOfSight</code></td><td>No</td><td><code>true</code> if it should clear on a Bill of Sight rather than an entry</td></tr>
+<tr><td><code>tracking</code>, <code>packageId</code></td><td>No</td><td>The store's tracking number and your own package ID</td></tr>
+</table>
+<h3>What comes back</h3>
+<pre><code>{
+  "ok": true,
+  "created": true,
+  "batchId": "x3f9a0c21b7e4d5",
+  "manifestId": "K7NQ2WX4",
+  "houses": 1,
+  "totals": { "houses": 1, "pieces": 1, "kg": 1.4 },
+  "warnings": [],
+  "link": "https://askvincy.com/greenlane/?batch=x3f9a0c21b7e4d5"
+}</code></pre>
+<table>
+<tr><th>Answer</th><th>When</th></tr>
+<tr><td><code>201</code></td><td>A new batch was made</td></tr>
+<tr><td><code>200</code></td><td>This <code>id</code> was sent before, so its batch was updated</td></tr>
+<tr><td><code>400</code></td><td>Something is wrong. Every problem is listed with its field, such as <code>houses[3].kg</code>, and nothing is saved</td></tr>
+<tr><td><code>401</code></td><td>No key, a wrong or withdrawn key, or the company is suspended</td></tr>
+<tr><td><code>403</code></td><td>The key may not send, or the plan doesn't include the API</td></tr>
+<tr><td><code>409</code></td><td>A newer copy of this manifest (a later <code>sentAt</code>) is already here</td></tr>
+<tr><td><code>413</code></td><td>Over 4 MB</td></tr>
+</table>
+<div class="note"><b>Sending again is safe.</b> Correct a waybill by sending the manifest again with the same <code>id</code> and a later <code>sentAt</code>. Work the broker has already done (an entry, its stage, the amount due, Bill of Sight and collection marks) is never changed. A waybill you leave out is dropped if nothing has been done on it, and kept, with a warning, if work has started.</div>
+
+<h2 id="lookup">Look up a waybill</h2>
+<p class="ep"><span class="m get">GET</span>/waybills/{waybill}</p>
+<p class="need">Needs: Read status</p>
+<p>Everything a tracking page or a pickup counter needs about one house waybill. The number can be typed any way: <code>spxt-43001</code> finds <code>SPXT43001</code>.</p>
+<pre><code>curl https://askvincy.com/entry/v1/waybills/SPXT43001 \
+  -H "Authorization: Bearer $GL_KEY"</code></pre>
+<pre><code>{
+  "format": "waybill", "version": 1,
+  "manifestId": "K7NQ2WX4", "master": "999-55501283",
+  "waybill": "SPXT43001", "consignee": "NATASHA QUASHIE", "suite": "SPX 1801",
+  "pieces": 1, "kg": 1.4, "goods": "RUNNING SHOES",
+  "stage": "lodged", "finished": true, "note": "", "billOfSight": false,
+  "owed": { "amount": 88.40, "currency": "XCD", "for": "duty" },
+  "paid": null,
+  "collected": null
+}</code></pre>
+<p><code>owed</code> is the duty Green Lane worked out for the entry, or what Customs assessed on a Bill of Sight, in EC$. <code>paid</code> is filled in for a Bill of Sight, which is paid at Green Lane. Duty on an entry is paid through ASYCUDA, which Green Lane can't see yet, so it is <code>null</code> there.</p>
+<p class="ep"><span class="m get">GET</span>/manifests/{id}</p>
+<p class="need">Needs: Read status</p>
+<p>A whole manifest as Green Lane holds it: every waybill as above, a count per stage, and <code>finished</code> once every waybill is finished.</p>
+<p class="ep"><span class="m get">GET</span>/manifests?since=2027-01-01</p>
+<p class="need">Needs: Read status</p>
+<p>The manifests received or changed since a date, newest first, without the waybill detail.</p>
+
+<h2 id="collected">Mark collected</h2>
+<p class="ep"><span class="m">POST</span>/waybills/{waybill}/collected</p>
+<p class="need">Needs: Mark collected</p>
+<pre><code>curl https://askvincy.com/entry/v1/waybills/SPXT43001/collected \
+  -H "Authorization: Bearer $GL_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "name": "Natasha Quashie" }'</code></pre>
+<p>This only works once the waybill is cleared: its entry is lodged, or its Bill of Sight is paid. Otherwise the answer is <code>409</code> with the stage it is at. A waybill marked unclaimed or handed over to Customs has to be reopened by an admin in Green Lane first. Marking it twice is harmless.</p>
+<p>In Green Lane the waybill then shows who collected it and when, and it leaves the Outstanding list. A <code>collected</code> status goes out to every system that follows the company's changes.</p>
+
+<h2 id="follow">Follow every change</h2>
+<p class="ep"><span class="m get">GET</span>/status?since={seq}</p>
+<p class="need">Needs: Read status</p>
+<p>Every time a house waybill moves to a new stage, Green Lane writes a numbered message. Each company's numbers start at 1 and only go up. Keep the last number you've handled, and ask for everything after it:</p>
+<pre><code>{
+  "format": "waybill-status-list", "version": 1,
+  "messages": [
+    { "format": "waybill-status", "version": 1, "seq": 1042, "at": "2027-01-22T14:31:00Z",
+      "manifestId": "K7NQ2WX4", "master": "999-55501283", "waybill": "SPXT43001",
+      "stage": "lodged", "note": "" }
+  ],
+  "next": 1042,
+  "more": false
+}</code></pre>
+<p>Ask again from <code>next</code>. When <code>more</code> is true, there are more waiting: ask straight away. Otherwise every few minutes is plenty. Start from <code>since=0</code>. A company keeps a feed from when its first connection key is made.</p>
+<pre><code>// Node.js: catch up, then save `since` somewhere that survives a restart
+let since = loadSince();
+for (;;) {
+  const r = await fetch(`https://askvincy.com/entry/v1/status?since=${since}`, {
+    headers: { Authorization: `Bearer ${process.env.GL_KEY}` }
+  }).then(r =&gt; r.json());
+  for (const m of r.messages) await handle(m);   // your code
+  since = r.next; saveSince(since);
+  if (!r.more) break;
+}</code></pre>
+
+<h2 id="push">Push addresses</h2>
+<p class="ep"><span class="m">POST</span>/webhooks <span style="color:var(--mut)">·</span> <span class="m get">GET</span>/webhooks <span style="color:var(--mut)">·</span> <span class="m del">DELETE</span>/webhooks/{id}</p>
+<p class="need">Needs: Read status</p>
+<p>Instead of asking, register an address and Green Lane posts the new messages to it, within about a minute of each change:</p>
+<pre><code>curl https://askvincy.com/entry/v1/webhooks \
+  -H "Authorization: Bearer $GL_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://your-server.example/greenlane" }'</code></pre>
+<p>The answer includes a <code>secret</code>, shown once. Delivery starts from now. To replay older messages, send <code>"since"</code> with a number. Only public https addresses are accepted, at most 5 per company.</p>
+<p>Each post holds up to 100 messages, oldest first:</p>
+<pre><code>{ "format": "waybill-status-batch", "version": 1, "messages": [ … ] }</code></pre>
+<p>Answer with any <code>2xx</code> to say it arrived. If your server doesn't answer, Green Lane keeps its place and tries again after 1, 5 and 30 minutes, then hourly. When your server is back, it gets everything it missed, in order. Redirects aren't followed. After a full day of failures the address is paused; registering it again starts it back up from where it stopped.</p>
+<h3>Check that a post came from Green Lane</h3>
+<p>Each post carries <code>X-GL-Timestamp</code> and <code>X-GL-Signature</code>: <code>sha256=</code> followed by the HMAC-SHA256 of the timestamp, a dot and the raw body, made with the address's secret. Check it, and refuse timestamps more than 5 minutes old:</p>
+<pre><code>const crypto = require('crypto');
+function fromGreenLane(req, rawBody, secret) {
+  const ts = req.headers['x-gl-timestamp'];
+  const want = 'sha256=' + crypto.createHmac('sha256', secret).update(ts + '.' + rawBody).digest('hex');
+  const got = String(req.headers['x-gl-signature'] || '');
+  const fresh = Math.abs(Date.now() / 1000 - Number(ts)) &lt; 300;
+  return fresh &amp;&amp; got.length === want.length &amp;&amp; crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}</code></pre>
+
+<h2 id="stages">Stages</h2>
+<table>
+<tr><th>Stage</th><th>Meaning</th><th>Finished</th></tr>
+<tr><td><code>needs-invoice</code></td><td>Arrived in the batch, no entry started yet</td><td></td></tr>
+<tr><td><code>started</code></td><td>The broker is preparing the entry</td><td></td></tr>
+<tr><td><code>ready</code></td><td>Entry ready, not yet lodged</td><td></td></tr>
+<tr><td><code>query</code></td><td>Customs queried the entry (the note says if it has been amended)</td><td></td></tr>
+<tr><td><code>lodged</code></td><td>Entry lodged in ASYCUDA, or re-lodged after a query</td><td>Yes</td></tr>
+<tr><td><code>bos-waiting</code></td><td>Clearing on a Bill of Sight, not yet paid</td><td></td></tr>
+<tr><td><code>bos-paid</code></td><td>Bill of Sight paid, not yet collected</td><td></td></tr>
+<tr><td><code>collected</code></td><td>Handed to the customer</td><td>Yes</td></tr>
+<tr><td><code>unclaimed</code></td><td>Marked unclaimed by an admin</td><td>Yes</td></tr>
+<tr><td><code>handed-over</code></td><td>Handed over to Customs</td><td>Yes</td></tr>
+<tr><td><code>reopened</code></td><td>A finished waybill was reopened; its new stage follows straight after</td><td></td></tr>
+</table>
+
+<h2 id="rules">Limits and versions</h2>
+<ul>
+<li>A manifest can hold up to 5,000 house waybills, and be up to 4 MB.</li>
+<li>Text longer than Customs allows is cut to fit: 70 characters for a name, 200 for goods.</li>
+<li>Green Lane may add new optional fields to version 1 at any time. Ignore fields you don't know.</li>
+<li>Removing or renaming a field, or changing what one means, would be version 2. Version 1 keeps working until every sender has moved over.</li>
+</ul>
+<footer>Green Lane · askvincy.com · <a href="openapi.json">OpenAPI file</a></footer>
+</main>
+</div>
+<script>
+document.querySelectorAll('pre').forEach(pre => {
+  const b = document.createElement('button'); b.className = 'copy'; b.type = 'button'; b.textContent = 'Copy';
+  b.onclick = async () => { try { await navigator.clipboard.writeText(pre.querySelector('code').innerText); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Select and copy'; } setTimeout(() => b.textContent = 'Copy', 1500); };
+  pre.appendChild(b);
+});
+const links = [...document.querySelectorAll('nav.toc a')];
+const obs = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id)); }), { rootMargin: '-20% 0px -70% 0px' });
+document.querySelectorAll('main h2[id]').forEach(h => obs.observe(h));
+</script>
+</body>
+</html>

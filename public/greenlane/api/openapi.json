@@ -1,0 +1,1243 @@
+{
+ "openapi": "3.0.3",
+ "info": {
+  "title": "Green Lane Entry API",
+  "version": "1",
+  "contact": {
+   "name": "Green Lane",
+   "url": "https://askvincy.com/greenlane/api/"
+  },
+  "description": "Send house manifests to Green Lane Entry and follow each house waybill through SVG Customs. Every call carries a connection key made by your company admin in the Green Lane Monitor. The key decides the company; nothing in a message can reach another company's data."
+ },
+ "servers": [
+  {
+   "url": "https://askvincy.com/entry/v1"
+  }
+ ],
+ "security": [
+  {
+   "key": []
+  }
+ ],
+ "paths": {
+  "/manifests": {
+   "post": {
+    "summary": "Send a House Manifest",
+    "description": "Creates the batch, or updates it if this id was sent before. Work Green Lane has already done on a waybill is never changed. Needs the send permission.",
+    "operationId": "sendManifest",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HouseManifest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "A new batch was made",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ManifestResult"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "The batch for this id was updated",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ManifestResult"
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Problems in the manifest; nothing saved",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problems"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No key, or the key is wrong, withdrawn, or the company is suspended",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key may not send, or the plan does not include the API",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "A newer copy (later sentAt) is already here",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "413": {
+      "description": "Over 4 MB",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "List manifests received since a date",
+    "operationId": "listManifests",
+    "parameters": [
+     {
+      "name": "since",
+      "in": "query",
+      "schema": {
+       "type": "string",
+       "format": "date"
+      },
+      "example": "2027-01-01"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Newest first, at most 100",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "format": {
+           "type": "string",
+           "enum": [
+            "manifest-list"
+           ]
+          },
+          "manifests": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/ManifestView"
+           }
+          },
+          "more": {
+           "type": "boolean"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "since is not a date",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No valid key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/manifests/{id}": {
+   "get": {
+    "summary": "A manifest as Entry holds it, with each waybill's stage",
+    "operationId": "getManifest",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "Your manifest id"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ManifestView"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No manifest with that id at this company",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/waybills/{waybill}": {
+   "get": {
+    "summary": "One house waybill: stage, what is owed, whether paid, collected",
+    "operationId": "getWaybill",
+    "parameters": [
+     {
+      "name": "waybill",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "example": "SPXT43001"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Waybill"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such waybill at this company",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/waybills/{waybill}/collected": {
+   "post": {
+    "summary": "Mark it handed to the customer",
+    "description": "Only once cleared: the entry is lodged, or the Bill of Sight is paid. Marking it twice is harmless. Needs the collect permission.",
+    "operationId": "markCollected",
+    "parameters": [
+     {
+      "name": "waybill",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "name"
+        ],
+        "properties": {
+         "name": {
+          "type": "string",
+          "description": "Who collected it",
+          "example": "Natasha Quashie"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Marked (or already marked: already=true)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "already": {
+           "type": "boolean"
+          },
+          "waybill": {
+           "$ref": "#/components/schemas/Waybill"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "name is missing",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No such waybill",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Not cleared yet, or marked unclaimed / handed over",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/status": {
+   "get": {
+    "summary": "Catch up on Waybill Status messages",
+    "operationId": "statusFeed",
+    "parameters": [
+     {
+      "name": "since",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "description": "The last seq you hold; 0 for everything"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "maximum": 1000,
+       "default": 500
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Oldest first",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "format": {
+           "type": "string",
+           "enum": [
+            "waybill-status-list"
+           ]
+          },
+          "messages": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/WaybillStatus"
+           }
+          },
+          "next": {
+           "type": "integer",
+           "description": "Ask from here next time"
+          },
+          "more": {
+           "type": "boolean",
+           "description": "More waiting now"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "No valid key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The key may not read status",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhooks": {
+   "post": {
+    "summary": "Register a push address",
+    "description": "Entry posts new Waybill Status messages to it, within about a minute. Public https only. The secret is shown once.",
+    "operationId": "addWebhook",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "url"
+        ],
+        "properties": {
+         "url": {
+          "type": "string",
+          "format": "uri",
+          "example": "https://example.com/greenlane"
+         },
+         "since": {
+          "type": "integer",
+          "description": "Replay from this seq; default: from now"
+         }
+        }
+       }
+      }
+     }
+    },
+    "callbacks": {
+     "statusPush": {
+      "{$request.body#/url}": {
+       "post": {
+        "summary": "What Entry posts to your address",
+        "requestBody": {
+         "required": true,
+         "content": {
+          "application/json": {
+           "schema": {
+            "$ref": "#/components/schemas/WebhookPost"
+           }
+          }
+         }
+        },
+        "responses": {
+         "200": {
+          "description": "Any 2xx says it arrived; anything else is tried again later"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "",
+      "content": {
+       "application/json": {
+        "schema": {
+         "allOf": [
+          {
+           "$ref": "#/components/schemas/Webhook"
+          },
+          {
+           "type": "object",
+           "properties": {
+            "secret": {
+             "type": "string",
+             "example": "whsec_…"
+            },
+            "shown": {
+             "type": "string",
+             "enum": [
+              "once"
+             ]
+            }
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "Not a public https address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "Already registered, or 5 already",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "List push addresses",
+    "operationId": "listWebhooks",
+    "responses": {
+     "401": {
+      "description": "No valid key",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     },
+     "200": {
+      "description": "",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "webhooks": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Webhook"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/webhooks/{id}": {
+   "delete": {
+    "summary": "Stop pushing to an address",
+    "operationId": "removeWebhook",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Removed"
+     },
+     "404": {
+      "description": "No such push address",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "securitySchemes": {
+   "key": {
+    "type": "http",
+    "scheme": "bearer",
+    "description": "Authorization: Bearer gl_live_…  (or the X-GL-Key header). Made in the Green Lane Monitor."
+   }
+  },
+  "schemas": {
+   "HouseManifest": {
+    "type": "object",
+    "required": [
+     "format",
+     "version",
+     "id",
+     "sentAt",
+     "mode",
+     "master",
+     "voyage",
+     "date",
+     "loading",
+     "office",
+     "houses"
+    ],
+    "properties": {
+     "format": {
+      "type": "string",
+      "enum": [
+       "house-manifest"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "enum": [
+       1
+      ]
+     },
+     "id": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "Your own ID for this shipment. Sending the same id again updates the same batch.",
+      "example": "K7NQ2WX4"
+     },
+     "sentAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When you sent it (UTC). A copy older than the one held is refused.",
+      "example": "2027-01-20T18:05:00Z"
+     },
+     "company": {
+      "type": "string",
+      "description": "Ignored: the connection key decides the company"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "air",
+       "sea"
+      ]
+     },
+     "master": {
+      "type": "string",
+      "description": "Master air waybill or master bill of lading",
+      "example": "999-55501283"
+     },
+     "carrier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{2}$",
+      "description": "Airline's 2-character code; required for air",
+      "example": "99"
+     },
+     "voyage": {
+      "type": "string",
+      "description": "Flight or voyage",
+      "example": "SPX 502"
+     },
+     "date": {
+      "type": "string",
+      "format": "date",
+      "description": "Departure date",
+      "example": "2027-01-21"
+     },
+     "loading": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{2}[A-Za-z0-9]{3}$",
+      "description": "Place of loading, UN/LOCODE",
+      "example": "USMIA"
+     },
+     "office": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{2}[A-Za-z0-9]{3}$",
+      "description": "SVG Customs office: VCAIA (Argyle) or VCKTN (Kingstown)",
+      "example": "VCAIA"
+     },
+     "masterTotals": {
+      "type": "object",
+      "description": "Pieces and kg on the master, for the add-up check",
+      "properties": {
+       "pieces": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "kg": {
+        "type": "number",
+        "minimum": 0
+       }
+      }
+     },
+     "houses": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5000,
+      "items": {
+       "$ref": "#/components/schemas/HouseWaybill"
+      }
+     }
+    }
+   },
+   "HouseWaybill": {
+    "type": "object",
+    "required": [
+     "waybill",
+     "consignee",
+     "pieces",
+     "packageCode",
+     "kg",
+     "goods"
+    ],
+    "properties": {
+     "waybill": {
+      "type": "string",
+      "description": "House waybill number, unique within the master",
+      "maxLength": 40,
+      "example": "SPXT43001"
+     },
+     "line": {
+      "type": "integer",
+      "description": "Line on the manifest",
+      "minimum": 1
+     },
+     "consignee": {
+      "type": "string",
+      "description": "Customer's name as on the waybill",
+      "maxLength": 70,
+      "example": "Natasha Quashie"
+     },
+     "consigneeCode": {
+      "type": "string",
+      "description": "Customs consignee code or TIN",
+      "maxLength": 17
+     },
+     "suite": {
+      "type": "string",
+      "description": "The customer's suite with the forwarder",
+      "example": "SPX 1801"
+     },
+     "phone": {
+      "type": "string",
+      "example": "+1 784 555 0101"
+     },
+     "address": {
+      "type": "string",
+      "description": "Address in SVG"
+     },
+     "shipper": {
+      "type": "string",
+      "description": "The store or sender",
+      "example": "Riverbend Online Market"
+     },
+     "pieces": {
+      "type": "integer",
+      "minimum": 1,
+      "example": 1
+     },
+     "packageCode": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]{2}$",
+      "description": "Package type: BX, PK, BG…",
+      "example": "BX"
+     },
+     "kg": {
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMinimum": true,
+      "description": "Gross weight in kg",
+      "example": 1.4
+     },
+     "goods": {
+      "type": "string",
+      "description": "Plain description of the contents",
+      "maxLength": 200,
+      "example": "Running shoes"
+     },
+     "value": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Declared value",
+      "example": 64
+     },
+     "currency": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{3}$",
+      "description": "Required with value",
+      "example": "USD"
+     },
+     "valueSource": {
+      "type": "string",
+      "enum": [
+       "invoice",
+       "prealert",
+       "clerk",
+       "none"
+      ]
+     },
+     "freight": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Freight to St Vincent for this waybill"
+     },
+     "freightCurrency": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{3}$",
+      "example": "USD"
+     },
+     "billOfSight": {
+      "type": "boolean",
+      "description": "true if it should clear on a Bill of Sight (no entry)"
+     },
+     "tracking": {
+      "type": "string",
+      "description": "The store's tracking number"
+     },
+     "packageId": {
+      "type": "string",
+      "description": "The sender's own package ID"
+     }
+    }
+   },
+   "WaybillStatus": {
+    "type": "object",
+    "properties": {
+     "format": {
+      "type": "string",
+      "enum": [
+       "waybill-status"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "enum": [
+       1
+      ]
+     },
+     "seq": {
+      "type": "integer",
+      "description": "Only goes up, per company"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "company": {
+      "type": "string"
+     },
+     "manifestId": {
+      "type": "string",
+      "nullable": true
+     },
+     "batchId": {
+      "type": "string"
+     },
+     "master": {
+      "type": "string"
+     },
+     "waybill": {
+      "type": "string"
+     },
+     "stage": {
+      "type": "string",
+      "enum": [
+       "needs-invoice",
+       "started",
+       "ready",
+       "query",
+       "lodged",
+       "bos-waiting",
+       "bos-paid",
+       "collected",
+       "unclaimed",
+       "handed-over",
+       "reopened"
+      ]
+     },
+     "note": {
+      "type": "string"
+     }
+    }
+   },
+   "Waybill": {
+    "type": "object",
+    "properties": {
+     "format": {
+      "type": "string",
+      "enum": [
+       "waybill"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "enum": [
+       1
+      ]
+     },
+     "company": {
+      "type": "string"
+     },
+     "manifestId": {
+      "type": "string",
+      "nullable": true
+     },
+     "batchId": {
+      "type": "string"
+     },
+     "master": {
+      "type": "string"
+     },
+     "waybill": {
+      "type": "string"
+     },
+     "consignee": {
+      "type": "string"
+     },
+     "suite": {
+      "type": "string"
+     },
+     "pieces": {
+      "type": "integer"
+     },
+     "kg": {
+      "type": "number"
+     },
+     "goods": {
+      "type": "string"
+     },
+     "stage": {
+      "type": "string",
+      "enum": [
+       "needs-invoice",
+       "started",
+       "ready",
+       "query",
+       "lodged",
+       "bos-waiting",
+       "bos-paid",
+       "collected",
+       "unclaimed",
+       "handed-over",
+       "reopened"
+      ]
+     },
+     "finished": {
+      "type": "boolean"
+     },
+     "note": {
+      "type": "string"
+     },
+     "billOfSight": {
+      "type": "boolean"
+     },
+     "owed": {
+      "type": "object",
+      "nullable": true,
+      "properties": {
+       "amount": {
+        "type": "number"
+       },
+       "currency": {
+        "type": "string",
+        "enum": [
+         "XCD"
+        ]
+       },
+       "for": {
+        "type": "string",
+        "enum": [
+         "duty",
+         "bill-of-sight"
+        ]
+       }
+      },
+      "description": "Duty Green Lane worked out, or what Customs assessed on a Bill of Sight (EC$)"
+     },
+     "paid": {
+      "type": "object",
+      "nullable": true,
+      "description": "Known for a Bill of Sight; null for an entry (duty is paid through ASYCUDA)",
+      "properties": {
+       "amount": {
+        "type": "number"
+       },
+       "currency": {
+        "type": "string"
+       },
+       "at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "method": {
+        "type": "string"
+       }
+      }
+     },
+     "collected": {
+      "type": "object",
+      "nullable": true,
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "at": {
+        "type": "string",
+        "format": "date-time"
+       }
+      }
+     },
+     "updated": {
+      "type": "string",
+      "format": "date-time",
+      "nullable": true
+     }
+    }
+   },
+   "ManifestResult": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     },
+     "created": {
+      "type": "boolean"
+     },
+     "batchId": {
+      "type": "string"
+     },
+     "manifestId": {
+      "type": "string"
+     },
+     "houses": {
+      "type": "integer"
+     },
+     "totals": {
+      "type": "object",
+      "properties": {
+       "houses": {
+        "type": "integer"
+       },
+       "pieces": {
+        "type": "integer"
+       },
+       "kg": {
+        "type": "number"
+       }
+      }
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     },
+     "link": {
+      "type": "string",
+      "format": "uri"
+     }
+    }
+   },
+   "ManifestView": {
+    "type": "object",
+    "properties": {
+     "format": {
+      "type": "string",
+      "enum": [
+       "manifest"
+      ]
+     },
+     "manifestId": {
+      "type": "string"
+     },
+     "batchId": {
+      "type": "string"
+     },
+     "mode": {
+      "type": "string"
+     },
+     "master": {
+      "type": "string"
+     },
+     "voyage": {
+      "type": "string"
+     },
+     "date": {
+      "type": "string"
+     },
+     "office": {
+      "type": "string"
+     },
+     "received": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "sentAt": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "houses": {
+      "type": "integer"
+     },
+     "finished": {
+      "type": "boolean"
+     },
+     "stages": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "integer"
+      }
+     },
+     "waybills": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Waybill"
+      }
+     }
+    }
+   },
+   "Webhook": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "url": {
+      "type": "string"
+     },
+     "created": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "cursor": {
+      "type": "integer",
+      "description": "The last seq delivered"
+     },
+     "lastOk": {
+      "type": "string",
+      "nullable": true
+     },
+     "lastError": {
+      "type": "object",
+      "nullable": true,
+      "properties": {
+       "at": {
+        "type": "string"
+       },
+       "error": {
+        "type": "string"
+       }
+      }
+     },
+     "failures": {
+      "type": "integer"
+     },
+     "paused": {
+      "type": "boolean"
+     }
+    }
+   },
+   "WebhookPost": {
+    "type": "object",
+    "description": "What Entry posts to a push address. Headers: X-GL-Timestamp (unix seconds), X-GL-Signature (sha256=HMAC-SHA256 of \"<timestamp>.<body>\" with the address's secret), X-GL-Webhook (its id).",
+    "properties": {
+     "format": {
+      "type": "string",
+      "enum": [
+       "waybill-status-batch"
+      ]
+     },
+     "version": {
+      "type": "integer",
+      "enum": [
+       1
+      ]
+     },
+     "messages": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+       "$ref": "#/components/schemas/WaybillStatus"
+      }
+     }
+    }
+   },
+   "Problem": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string",
+      "example": "houses[3].kg"
+     },
+     "message": {
+      "type": "string"
+     }
+    }
+   },
+   "Problems": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     },
+     "problems": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Problem"
+      }
+     }
+    }
+   },
+   "Error": {
+    "type": "object",
+    "properties": {
+     "error": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}
