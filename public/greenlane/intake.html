@@ -33,6 +33,8 @@ tr.pk{cursor:pointer}tr.pk:hover{background:#f0f6f3}
 .lines td input{width:100%}.hide{display:none}.scroll{overflow-x:auto}
 details>summary{cursor:pointer;font-weight:650;color:var(--g)}
 #pane{position:fixed;inset:0;background:rgba(10,20,16,.45);display:flex;justify-content:flex-end;z-index:20}#pane.hide{display:none}
+.kinds{display:grid;gap:12px;grid-template-columns:1fr 1fr}.kind{display:block;text-align:left;border:2px solid var(--line);border-radius:14px;padding:18px;background:#fff;color:var(--ink);text-decoration:none;font:inherit;cursor:pointer}.kind:hover,.kind:focus-visible{border-color:var(--g)}.kind b{display:block;font-size:20px;color:var(--g);margin-bottom:6px}.kind span{color:var(--mut);font-size:14px}
+@media (max-width:640px){.kinds{grid-template-columns:1fr}}
 #pane .in{background:#fff;width:min(560px,100%);height:100%;overflow:auto;padding:16px}
 .hist li{font-size:12px;color:var(--mut);margin:2px 0}
 .lab{width:4in;max-width:100%;border:2px solid #000;border-radius:6px;padding:10px;display:flex;gap:10px;align-items:center;background:#fff;color:#000}
@@ -47,7 +49,17 @@ details>summary{cursor:pointer;font-weight:650;color:var(--g)}
 <header><b>Green Lane Cargo Intake</b><span id="who"></span><span class="sp"></span><a href="/greenlane/">Batches and entries</a></header>
 <main>
 <div id="gate" class="card hide"><b>Sign in first</b><p class="muted">Open <a href="/greenlane/">Green Lane</a>, sign in, then come back to this page.</p></div>
+<div id="choose" class="hide">
+<section class="card">
+  <h2>What are you receiving?</h2>
+  <div class="kinds">
+    <button class="kind" id="kPkg"><b>Packages</b><span>Courier parcels from online stores: scan the tracking number, weigh, match the pre-alert, print the label.</span></button>
+    <a class="kind" id="kBar" href="/greenlane/shipper/"><b>Barrels</b><span>Barrels, boxes, drums and crates packed by a sender: find the sender's list, check it, weigh and seal, load the container.</span></a>
+  </div>
+</section>
+</div>
 <div id="app" class="hide">
+<div class="row" style="margin-bottom:10px"><button class="btn sec sm" id="kBack">Change cargo type</button><span class="muted">Receiving packages</span></div>
 
 <section class="card">
   <div class="search"><input id="q" placeholder="Scan or type anything: label, tracking, suite, name, phone, waybill" autocomplete="off" aria-label="Search packages"><button class="btn" id="qGo">Find</button></div>
@@ -324,7 +336,11 @@ $('#ruGo').onclick = async () => {
   if (!SESS && !PW) { $('#gate').classList.remove('hide'); return; }
   try { const j = await api('login'); WHO = j.who; } catch (e) { $('#gate').classList.remove('hide'); $('#gate').querySelector('p').textContent = e.message; return; }
   $('#who').textContent = WHO ? `${WHO.name || ''} · ${WHO.orgName || ''}` : '';
-  $('#app').classList.remove('hide'); loadRules(); find(); $('#rTrack').focus();
+  // ask the cargo type first; #packages goes straight to packages (the page remembers it on reload)
+  const go = () => { $('#choose').classList.add('hide'); $('#app').classList.remove('hide'); if (location.hash !== '#packages') history.replaceState(null, '', location.pathname + location.search + '#packages'); loadRules(); find(); $('#rTrack').focus(); };
+  $('#kPkg').onclick = go;
+  $('#kBack').onclick = () => { $('#app').classList.add('hide'); $('#choose').classList.remove('hide'); history.replaceState(null, '', location.pathname + location.search); };
+  if (location.hash === '#packages') go(); else $('#choose').classList.remove('hide');
 })();
 </script>
 </body>
