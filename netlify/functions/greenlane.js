@@ -11,6 +11,7 @@ const DB = require('./greenlane-db');
 const P = require('./greenlane-packages');
 const IATA = require('./greenlane-iata');
 const M = require('./greenlane-miami');
+const OUT = require('./greenlane-outstanding');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -284,7 +285,7 @@ async function handle(event) {
     // Shipper and Customs accounts use the barrel register only (plus managing their own staff)
     if (['shipper', 'customs'].includes(who.plan) && !action.startsWith('admin')) return out(403, { error: 'This account is for the barrel register' });
     // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
-    if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark', 'batchMode', 'batchBrokers', 'batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action) && !A.batchAllowed(who))
+    if (['outstanding', 'houseClose', 'batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark', 'batchMode', 'batchBrokers', 'batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action) && !A.batchAllowed(who))
       return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
     // Cargo intake: the forwarder's package register at the origin warehouse (part of batch processing)
     if (action.startsWith('miami')) {
@@ -628,15 +629,28 @@ async function handle(event) {
         .map(h => { const o = keep.get(h.key); if (!(o && o.lane === 'noentry') && h.lane !== 'noentry') return h;
           const { lane, ne, ...rest } = h; return o && o.lane === 'noentry' ? { ...rest, lane: 'noentry', ne: o.ne, entryId: o.entryId, status: o.status, totalDue: o.totalDue } : rest; })
         // who a waybill is assigned to is set on the server only (batchAssignSet); the live lock lives in its own key, never in the batch json — a stale page copy carries neither back
-        .map(h => { const o = keep.get(h.key); const { assignee, claim, ...rest } = h; return (o && o.assignee) ? { ...rest, assignee: o.assignee } : rest; });
+        .map(h => { const o = keep.get(h.key); const { assignee, claim, ...rest } = h; return (o && o.assignee) ? { ...rest, assignee: o.assignee } : rest; })
+        // unclaimed and handed-over marks are set on the server only (houseClose): a stale page copy can't add or clear them
+        .map(h => { const o = keep.get(h.key); const { closed, ...rest } = h; return o && o.closed ? { ...rest, closed: o.closed } : rest; });
       b.updated = new Date().toISOString(); b.created = (old && old.created) || b.created || b.updated; b.by = b.by || who.email;
       await os.set('batches/' + b.id, b); if (!old) await T.afterBatchSave(st, who, b.id);
       return out(200, { ok: true, id: b.id, batch: await withClaims(st, who.org, b) });
     }
+    // the Outstanding list: every house waybill not yet closed, across every batch
+    if (action === 'outstanding') return out(200, { ok: true, ...OUT.outstanding(await os.batchesAll()) });
+    // mark a house waybill unclaimed or handed over, or reopen it (admin or owner)
+    if (action === 'houseClose') {
+      if (!['owner', 'admin'].includes(who.role)) return out(403, { error: 'Only an admin can mark a waybill unclaimed or handed over' });
+      const id = String(body.batchId || '').replace(/[^a-z0-9]/gi, ''), b = id && await os.get('batches/' + id); if (!b) return out(404, { error: 'No such batch' });
+      const r = OUT.closeHouse(b, body.key, String(body.how || ''), body.note, who.email); if (r.error) return out(r.status || 400, r);
+      b.updated = new Date().toISOString(); await os.set('batches/' + b.id, b);
+      await A.log(st, who, 'houseClose', { item: `${r.house.bol_reference} ${body.how}` }).catch(() => {});
+      return out(200, { ok: true, house: r.house, state: OUT.batchState(b) });
+    }
     if (action === 'batchList') {
       const rows = [];
       for (const b of await os.batchesAll()) {
-        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, started: H.filter(h => h.entryId && h.lane !== 'noentry').length, noEntry: H.filter(h => h.lane === 'noentry').length }); }
+        const H = b.houses || []; rows.push({ id: b.id, name: b.name, manifestRef: b.manifestRef, flight: b.flight, updated: b.updated, houses: H.length, ready: H.filter(h => ['ready', 'downloaded', 'amended', 'relodged'].includes(h.status)).length, started: H.filter(h => h.entryId && h.lane !== 'noentry').length, noEntry: H.filter(h => h.lane === 'noentry').length, ...OUT.batchState(b) }); }
       rows.sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
       return out(200, { batches: rows });
     }

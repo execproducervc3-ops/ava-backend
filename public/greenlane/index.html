@@ -93,7 +93,7 @@ details.more .menu .btn{text-align:left}
 </head>
 <body>
 <header><span class="dot"></span><b>Green Lane</b><span class="muted" style="color:#cfe9dd">Broker Assistant</span><span id="awPill" role="status" title="Green Lane checks ASYCUDA every 5 minutes"><i aria-hidden="true"></i><span id="awPillTxt">ASYCUDA: checking…</span><span class="awWhen" id="awWhen"></span></span>
-<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tList">Entries</button><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
+<nav class="hide" id="nav"><button id="tNew" class="on">New entry</button><button id="tBat">Batches</button><button id="tOut" class="hide">Outstanding</button><button id="tList">Entries</button><a id="tMon" class="hide" href="/greenlane/monitor.html" style="color:#fff;font-weight:700;font-size:13px;padding:6px 10px">Monitor</a><span id="whoBox" style="color:#cfe9dd;font-size:12px;margin-left:8px"></span><span id="offBadge" class="hide" style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;margin-left:6px"></span><button id="tPw" title="Change password">Password</button><button id="tOut">Sign out</button></nav></header>
 <div id="awBar" class="hide" role="status"><i aria-hidden="true">&#9888;</i><span id="awTxt"></span><button type="button" class="btn sm sec" id="awSame">Down for me too</button></div>
 <div id="creditBar" class="hide"><span id="creditTxt"></span><button type="button" class="btn sm" id="creditBuy">Buy entries</button></div>
 <div id="trialBar" class="hide"><span id="trialTxt"></span><a id="trialCta" target="_blank" rel="noopener">Schedule a consultation</a></div>
@@ -244,8 +244,20 @@ details.more .menu .btn{text-align:left}
     <p class="muted" id="bMsg"></p>
   </div>
   <div class="card"><div class="row"><h2 style="margin:0">Saved batches</h2><span class="sp"></span><input id="bListQ" placeholder="Search batch, manifest or date" style="max-width:280px" autocomplete="off"><button class="btn sec sm" id="bRefresh">Refresh</button></div>
-    <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Batch</th><th>Manifest</th><th class="r">Waybills</th><th class="r">Started</th><th class="r">Ready</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div>
+    <div style="overflow:auto;margin-top:8px"><table><thead><tr><th>Updated</th><th>Batch</th><th>Manifest</th><th class="r">Waybills</th><th class="r">Started</th><th class="r">Ready</th><th>Shipment</th><th></th></tr></thead><tbody id="bRows"></tbody></table></div>
     <div class="row" id="bListPager" style="margin-top:8px;gap:6px"></div></div>
+</section>
+
+<section id="outstanding" class="hide">
+  <div class="card"><div class="row"><h2 style="margin:0">Outstanding</h2><span class="sp"></span><button class="btn sec sm" id="oFile" title="Save this list as a spreadsheet in your Green Lane folder, and move finished shipments to Closed">Save list to folder</button><button class="btn sec sm" id="oRefresh">Refresh</button></div>
+    <p class="muted" style="margin:6px 0 0">Every house waybill that isn't finished, from every shipment, oldest first. A waybill is finished when its entry is lodged, its Bill of Sight is paid and collected, or it's marked unclaimed or handed over. A shipment closes when its last waybill does.</p>
+    <div class="row" id="oTiles" style="margin-top:10px;gap:8px"></div>
+    <div class="row" style="margin-top:10px"><input id="oFind" placeholder="Search customer, waybill, shipment or reason" style="flex:1;min-width:220px" autocomplete="off"></div>
+    <div style="overflow:auto;margin-top:8px"><table><thead><tr><th class="r">Days</th><th>Waybill</th><th>Customer</th><th>Shipment</th><th>Stage</th><th>Why it's waiting</th><th></th></tr></thead><tbody id="oRows"></tbody></table></div>
+    <p class="muted" id="oInfo"></p>
+  </div>
+  <div class="card"><h2 style="margin:0 0 6px">Unclaimed and handed over</h2><p class="muted" style="margin:0 0 6px">Waybills an admin marked as finished without an entry or collection. Reopen one if the customer turns up.</p>
+    <div style="overflow:auto"><table><thead><tr><th>Marked</th><th>Waybill</th><th>Customer</th><th>Shipment</th><th>Mark</th><th>Note</th><th></th></tr></thead><tbody id="oMarked"></tbody></table></div></div>
 </section>
 
 <section id="list" class="hide">
@@ -653,6 +665,7 @@ async function login() {
     $('#pw').value = ''; BOOTED = false; $('#login').classList.add('hide'); $('#nav').classList.remove('hide'); $('#loginMsg').textContent = '';
     $('#whoBox').textContent = WHO ? `${WHO.name} · ${WHO.orgName}` : '';
     $('#tMon').classList.toggle('hide', !WHO || !['owner', 'admin'].includes(WHO.role));
+    $('#tOut').classList.toggle('hide', !batchOk());
     $('#tPw').classList.toggle('hide', !WHO || WHO.email === 'owner');
     if (WHO && WHO.mustChange) { pwForm(true); return; }
     if (!j.offline) { OFF.online = true; offSync().then(offRenew); } else offBadge(await offLicence());
@@ -691,8 +704,8 @@ function lockBatches() {
   for (const c of $('#batch').children) c.classList.toggle('hide', c.id !== 'batchLock');
   $('#tBat').innerHTML = 'Batches <span style="background:#f6c343;color:#3b2c00;border-radius:999px;padding:1px 7px;font-size:10px;font-weight:800;margin-left:3px">Enterprise</span>';
 }
-function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } if (w !== 'new') releaseOpen(); $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch']) $('#' + s).classList.toggle('hide', s !== w); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { if (!batchOk()) { lockBatches(); return; } drawBatch(); loadBatches(); } }
-$('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list'); $('#tBat').onclick = () => show('batch');
+function show(w) { if (WHO && WHO.mustChange) { pwForm(true); return; } if (w !== 'new') releaseOpen(); $('#pwBox').classList.add('hide'); for (const s of ['new', 'list', 'batch', 'outstanding']) $('#' + s).classList.toggle('hide', s !== w); $('#tOut').classList.toggle('on', w === 'outstanding'); if (w === 'outstanding') loadOutstanding(); $('#tNew').classList.toggle('on', w === 'new'); $('#tList').classList.toggle('on', w === 'list'); $('#tBat').classList.toggle('on', w === 'batch'); if (w === 'list') loadList(); if (w === 'batch') { if (!batchOk()) { lockBatches(); return; } drawBatch(); loadBatches(); } }
+$('#tNew').onclick = () => show('new'); $('#tList').onclick = () => show('list'); $('#tBat').onclick = () => show('batch'); $('#tOut').onclick = () => show('outstanding');
 
 // ---- entry-open lock: hold an entry while it's open here, release on leaving. One place at a time per entry; a busy
 // entry can be taken over (the other place goes read-only). Fail-open so a lock hiccup never blocks real work, and a
@@ -1635,6 +1648,7 @@ async function readOpenFile(f) {
   if (/^\s*\{/.test(text)) { let j; try { j = JSON.parse(text); } catch (e) { return { file: f.name, error: "This isn't a Green Lane file Green Lane can read." }; }
     if (j.format === GLFILE && j.entry && j.entry.draft) return { file: f.name, kind: 'entry', id: j.entry.id, draft: j.entry.draft, batch: j.entry.batch, totalDue: j.entry.totalDue, documents: j.documents || [], savedAt: j.savedAt, notes: [['ok', `Green Lane file saved ${localTime(j.savedAt)}${j.company ? ' by ' + j.company : ''}`]] };
     if (j.format === GLBATCH && j.batch) return { file: f.name, kind: 'batch', data: j };
+    if (j.format === 'greenlane-unclaimed' && j.waybill) return { file: f.name, error: `This is the record of ${j.waybill.closed && j.waybill.closed.how === 'handed' ? 'a waybill handed over to Customs' : 'an unclaimed waybill'} (${j.waybill.bol_reference || ''} ${j.waybill.consignee || ''}). To work on it again, reopen it under Outstanding.` };
     return { file: f.name, error: "This isn't a Green Lane file." }; }
   if (!/\.(xml|greenlane)$/i.test(f.name) && !/^\s*</.test(text)) return { file: f.name, error: `This isn't an entry file. To read an invoice or waybill (PDF, photo, spreadsheet), use Upload documents${/manifest/i.test(f.name) ? ', or Batches for a manifest' : ''}.` };
   const r = OpenEntry.open(text, f.name);
@@ -1682,6 +1696,57 @@ function wireClearOpen() { const b = document.querySelector('#openOut [data-clea
 $('#openEntry').onclick = $('#openEntry2').onclick = $('#bOpenFile').onclick = () => $('#openFiles').click();
 $('#openFiles').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) openFiles(fs).catch(err => alert(err.message)); };
 
+// ---- Outstanding: every house waybill not finished, across every shipment
+let OUTD = null, OBUCKET = '';
+const OLAB = { '0-6': 'Under a week', '7-13': '1 to 2 weeks', '14-29': '2 to 4 weeks', '30-59': '30 to 59 days', '60+': '60 days or more' };
+async function loadOutstanding() {
+  try { OUTD = await api('outstanding'); } catch (e) { $('#oRows').innerHTML = `<tr><td colspan="7" class="muted">${esc2(e.message)}</td></tr>`; return; }
+  drawOutstanding();
+}
+function drawOutstanding() {
+  const d = OUTD; if (!d) return; const admin = WHO && ['owner', 'admin'].includes(WHO.role);
+  $('#oTiles').innerHTML = [['', `All outstanding`, d.total], ...Object.keys(OLAB).map(k => [k, OLAB[k], d.buckets[k] || 0])]
+    .map(([k, l, n]) => `<button class="btn ${OBUCKET === k ? '' : 'sec'} sm" data-ob="${k}">${esc2(l)} · ${n}</button>`).join('');
+  $('#oTiles').querySelectorAll('[data-ob]').forEach(b => b.onclick = () => { OBUCKET = b.dataset.ob; drawOutstanding(); });
+  const words = String($('#oFind').value || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = d.rows.filter(r => (!OBUCKET || r.bucket === OBUCKET) && words.every(w => `${r.bol} ${r.consignee} ${r.code} ${r.account} ${r.batch} ${r.label} ${r.reason}`.toLowerCase().includes(w)));
+  $('#oRows').innerHTML = rows.slice(0, 500).map(r => `<tr><td class="r"><b>${r.days}</b></td><td><b>${esc2(r.bol)}</b><div class="muted">${esc2(r.master)}</div></td><td>${esc2(r.consignee)}<div class="muted">${esc2(r.code || r.account)}</div></td><td>${esc2(r.batch)}</td><td>${esc2(r.label)}</td><td class="muted">${esc2(r.reason)}</td>
+    <td style="white-space:nowrap"><button class="btn sec sm" data-oopen="${esc2(r.batchId)}" data-obol="${esc2(r.bol)}">Open</button>${admin ? ` <button class="btn sec sm" data-oclose="unclaimed" data-ob2="${esc2(r.batchId)}" data-ok="${esc2(r.key)}" data-obol="${esc2(r.bol)}">Unclaimed</button> <button class="btn sec sm" data-oclose="handed" data-ob2="${esc2(r.batchId)}" data-ok="${esc2(r.key)}" data-obol="${esc2(r.bol)}">Handed over</button>` : ''}</td></tr>`).join('')
+    || `<tr><td colspan="7" class="muted">${d.total ? 'Nothing matches.' : 'Nothing outstanding: every waybill in every shipment is finished.'}</td></tr>`;
+  $('#oInfo').textContent = rows.length > 500 ? `Showing the oldest 500 of ${rows.length}.` : '';
+  $('#oMarked').innerHTML = (d.marked || []).slice(0, 300).map(m => `<tr><td>${esc2(String(m.at || '').slice(0, 10))}</td><td><b>${esc2(m.bol)}</b></td><td>${esc2(m.consignee)}</td><td>${esc2(m.batch)}</td><td>${esc2(m.label)}${m.cleared ? '' : ' <span class="muted">(not cleared)</span>'}</td><td class="muted">${esc2(m.note)}</td>
+    <td>${admin ? `<button class="btn sec sm" data-oreopen="${esc2(m.batchId)}" data-ok="${esc2(m.key)}">Reopen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">None.</td></tr>';
+  $('#oRows').querySelectorAll('[data-oopen]').forEach(b => b.onclick = async () => { const bb = await api('batchGet', null, '&id=' + encodeURIComponent(b.dataset.oopen)).catch(e => ({ error: e.message })); if (bb.error) { alert(bb.error); return; }
+    B = bb; show('batch'); $('#bFind').value = b.dataset.obol; loadBrokers().then(drawBatch); drawBatch(); });
+  $('#oRows').querySelectorAll('[data-oclose]').forEach(b => b.onclick = async () => {
+    const how = b.dataset.oclose, note = prompt(`${how === 'unclaimed' ? 'Mark' : 'Mark as handed over to Customs:'} ${b.dataset.obol}${how === 'unclaimed' ? ' unclaimed' : ''}. Why? (reminders sent, Customs reference…)`, '');
+    if (note === null) return;
+    try { const r = await api('houseClose', { batchId: b.dataset.ob2, key: b.dataset.ok, how, note }); await fileUnclaimed(r.house, b.dataset.ob2); await loadOutstanding(); } catch (e) { alert(e.message); } });
+  $('#oMarked').querySelectorAll('[data-oreopen]').forEach(b => b.onclick = async () => { try { await api('houseClose', { batchId: b.dataset.oreopen, key: b.dataset.ok, how: 'reopen' }); await loadOutstanding(); } catch (e) { alert(e.message); } });
+}
+// an unclaimed or handed-over waybill gets its own small Green Lane file: Unclaimed › cleared or not cleared
+async function fileUnclaimed(h, batchId) {
+  const dir = await folderDir(false); if (!dir || !h || !h.closed) return;
+  const row = (OUTD && OUTD.rows.find(r => r.key === h.key && r.batchId === batchId)) || {};
+  const name = `${fsafe(h.bol_reference, 'Waybill')} - ${fsafe(h.consignee, 'customer')}.greenlane`;
+  const text = JSON.stringify({ format: 'greenlane-unclaimed', version: 1, savedAt: new Date().toISOString(), company: WHO && WHO.orgName || undefined, shipment: { id: batchId, name: row.batch || '', master: h.master_bol || '' }, waybill: h });
+  try { await writeFiles(dir, ['Unclaimed', h.closed.how === 'handed' ? 'Handed over' : h.closed.cleared ? 'Cleared' : 'Not cleared'], [{ name, text }]); } catch (e) {}
+}
+$('#oFind').oninput = () => drawOutstanding();
+$('#oRefresh').onclick = () => loadOutstanding();
+$('#oFile').onclick = async () => {
+  if (!OUTD) await loadOutstanding(); const dir = await folderDir(true);
+  if (!dir) { alert(FOLDER_OK ? 'Choose your Green Lane folder first (Entries › Your Green Lane folder).' : "This browser can't save into a folder on the computer (Chrome and Edge on a desktop or laptop can)."); return; }
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = ['Days,Waybill,Master,Customer,Code or suite,Shipment,Stage,Why it is waiting,Since', ...OUTD.rows.map(r => [r.days, r.bol, r.master, r.consignee, r.code || r.account, r.batch, r.label, r.reason, String(r.since).slice(0, 10)].map(q).join(','))].join('\r\n');
+  await writeFiles(dir, ['Shipments'], [{ name: 'Outstanding.csv', text: '\ufeff' + csv }]);
+  const r = await api('batchList', {}).catch(() => ({ batches: [] }));
+  const names = (r.batches || []).filter(b => b.closed).map(b => `${fsafe(b.name || b.manifestRef, 'Batch')}.greenlane`);
+  const moved = await moveClosedShipments(dir, names).catch(() => 0);
+  const back = await moveReopenedShipments(dir, (r.batches || []).filter(b => !b.closed).map(b => `${fsafe(b.name || b.manifestRef, 'Batch')}.greenlane`)).catch(() => 0);
+  alert(`Saved ${dir.name} › Shipments › Outstanding.csv (${OUTD.total} waybills).${moved ? ` Moved ${moved} finished shipment${moved === 1 ? '' : 's'} to Shipments › Closed.` : ''}${back ? ` Moved ${back} reopened shipment${back === 1 ? '' : 's'} back to Shipments › Open.` : ''}`);
+};
+
 // ---- a whole batch as one Green Lane file
 $('#bFile').onclick = async () => {
   if (!B || !B.houses.length) return;
@@ -1690,9 +1755,41 @@ $('#bFile').onclick = async () => {
   const j = { format: GLBATCH, version: 1, savedAt: new Date().toISOString(), company: WHO && WHO.orgName || undefined, batch: { ...B, id: undefined, houses: B.houses.map(({ sel, ...h }) => h) }, entries };
   const name = `${fsafe(B.name || B.manifestRef, 'Batch')}.greenlane`, text = JSON.stringify(j);
   download(name, text, 'application/json');
-  const dir = await folderDir(true); if (dir) try { await writeFiles(dir, ['Batches'], [{ name, text }]); } catch (e) {}
-  $('#bMsg').textContent = `Batch file saved: ${Object.keys(entries).length} entr${Object.keys(entries).length === 1 ? 'y' : 'ies'}${dir ? ` (a copy is in ${dir.name} › Batches)` : ''}.`;
+  const dir = await folderDir(true); let where = '';
+  if (dir) try { where = await fileShipment(dir, name, text, shipmentClosed(B)); } catch (e) {}
+  $('#bMsg').textContent = `Batch file saved: ${Object.keys(entries).length} entr${Object.keys(entries).length === 1 ? 'y' : 'ies'}${where ? ` (a copy is in ${dir.name} › ${where})` : ''}.`;
 };
+// ---- filing shipments: Shipments › Open while any waybill is outstanding, Shipments › Closed › month once all are finished
+const houseDone = h => (h.closed && h.closed.how) || (h.lane === 'noentry' ? !!(h.ne && h.ne.paid && h.ne.collected) : ['downloaded', 'relodged'].includes(h.status));
+const shipmentClosed = b => !!(b && b.houses && b.houses.length && b.houses.every(houseDone));
+async function dirAt(dir, path) { let d = dir; for (const p of path) d = await d.getDirectoryHandle(p, { create: true }); return d; }
+async function fileExists(d, name) { try { await d.getFileHandle(name); return true; } catch (e) { return false; } }
+async function fileShipment(dir, name, text, closed) {
+  const month = new Date().toISOString().slice(0, 7), to = closed ? ['Shipments', 'Closed', month] : ['Shipments', 'Open'];
+  await writeFiles(dir, to, [{ name, text }]);
+  if (closed) { try { const o = await dirAt(dir, ['Shipments', 'Open']); if (await fileExists(o, name)) await o.removeEntry(name); } catch (e) {} }
+  return to.join(' › ');
+}
+// a shipment that has closed since its file was saved: move its file from Open to Closed
+async function moveClosedShipments(dir, closedNames) {
+  let moved = 0; const o = await dirAt(dir, ['Shipments', 'Open']), month = new Date().toISOString().slice(0, 7);
+  for (const name of closedNames) {
+    if (!await fileExists(o, name)) continue;
+    const text = await (await (await o.getFileHandle(name)).getFile()).text();
+    await writeFiles(dir, ['Shipments', 'Closed', month], [{ name, text }]); await o.removeEntry(name); moved++;
+  }
+  return moved;
+}
+// a shipment reopened since it closed (a waybill reopened): bring its file back from Closed › month to Open
+async function moveReopenedShipments(dir, openNames) {
+  let moved = 0, c; try { c = await (await dir.getDirectoryHandle('Shipments')).getDirectoryHandle('Closed'); } catch (e) { return 0; }
+  const want = new Set(openNames);
+  for await (const [month, m] of c.entries()) { if (m.kind !== 'directory') continue;
+    for (const name of [...want]) { if (!await fileExists(m, name)) continue;
+      const text = await (await (await m.getFileHandle(name)).getFile()).text();
+      await writeFiles(dir, ['Shipments', 'Open'], [{ name, text }]); await m.removeEntry(name); want.delete(name); moved++; } }
+  return moved;
+}
 async function restoreBatch(j, file) {
   show('batch');
   B = { ...j.batch, id: null, houses: (j.batch.houses || []).map(h => ({ ...h, entryId: undefined })) };
@@ -2525,7 +2622,7 @@ async function loadBatches() {
       <span class="muted">${from}–${to} of ${hit.length}${words.length ? ' matching' : ''}</span><span class="sp"></span>${pages > 1 ? `<button class="btn sec sm" id="bListPrev" ${BL.page === 0 ? 'disabled' : ''}>‹ Previous${step}</button><span class="muted">Page ${BL.page + 1} of ${pages}</span><button class="btn sec sm" id="bListNext" ${BL.page >= pages - 1 ? 'disabled' : ''}>Next${step} ›</button>` : ''}` : '';
     if ($('#bListSize')) $('#bListSize').onchange = e => { const v = e.target.value; BL.size = v === 'all' ? 'all' : Number(v); try { localStorage.setItem('gl.bListPage', String(BL.size)); } catch (er) {} BL.page = 0; loadBatches(); };
     if ($('#bListPrev')) { $('#bListPrev').onclick = () => { BL.page--; loadBatches(); }; $('#bListNext').onclick = () => { BL.page++; loadBatches(); }; }
-    $('#bRows').innerHTML = hit.slice(BL.page * size, BL.page * size + size).map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">${BL.all.length ? 'Nothing matches.' : 'No batches yet.'}</td></tr>`;
+    $('#bRows').innerHTML = hit.slice(BL.page * size, BL.page * size + size).map(b => `<tr><td>${String(b.updated).slice(0, 16).replace('T', ' ')}</td><td>${esc2(b.name || '')}</td><td>${esc2(b.manifestRef || '')}</td><td class="r">${b.houses}</td><td class="r">${b.started}</td><td class="r">${b.ready}</td><td>${b.closed ? '<span class="msg ok" style="display:inline-block;padding:2px 8px;margin:0">Closed</span>' : b.open != null && b.houses ? `<span class="msg check" style="display:inline-block;padding:2px 8px;margin:0">Open · ${b.open} outstanding</span>` : ''}</td><td style="white-space:nowrap"><button class="btn sec sm" data-bopen="${b.id}">Open</button> <button class="btn sec sm" data-bdrop="${b.id}">Delete</button></td></tr>`).join('') || `<tr><td colspan="7" class="muted">${BL.all.length ? 'Nothing matches.' : 'No batches yet.'}</td></tr>`;
     $('#bRows').querySelectorAll('[data-bopen]').forEach(x => x.onclick = async () => { B = await api('batchGet', null, '&id=' + x.dataset.bopen); if (B.error) { alert(B.error); B = null; } if (B) loadBrokers().then(drawBatch); drawBatch(); });
     $('#bRows').querySelectorAll('[data-bdrop]').forEach(x => x.onclick = async () => { const id = x.dataset.bdrop, row = BL.all.find(r => r.id === id) || {}, n = row.started || 0;
       if (!await ask(n ? `Delete this batch and the ${n} entr${n === 1 ? 'y' : 'ies'} made from it? This can't be undone.` : 'Delete this batch? This can\'t be undone.', 'Delete')) return;
