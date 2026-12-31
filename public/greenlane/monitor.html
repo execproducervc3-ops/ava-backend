@@ -90,7 +90,7 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
 
 <section class="card">
   <h2>Companies</h2>
-  <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Company</th><th>Plan</th><th>Status</th><th class="r">People active</th><th class="r">Sign-ins</th><th class="r">Photos read</th><th class="r">Lines classified</th><th class="r">Entries saved</th><th class="r">Entry files (XML)</th><th>Last active</th><th title="How long Green Lane keeps working on a computer without the internet. Renewed each time it's online. 0 = no offline use.">Offline days</th><th title="Lets this company's warehouse staff check and seal barrels and load containers in Cargo Intake, like a shipper. Turn it on only for forwarders you trust to seal.">Receives barrels</th><th></th></tr></thead><tbody id="orgs"></tbody></table></div>
   <div id="addOrg" class="row hide" style="margin-top:12px"><button class="btn" id="oAdd">Add a company</button><span class="muted">Makes the company and its first login together.</span></div>
 </section>
 
@@ -227,6 +227,7 @@ async function load() {
     $('#orgs').innerHTML = mon.companies.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${owner && c.id !== 'main' ? `<select data-plan="${esc(c.id)}">${PLANS.map(([v, n]) => `<option value="${v}" ${c.plan === v ? 'selected' : ''}>${n}</option>`).join('')}</select>` : esc(planName(c.plan))}${c.plan === 'trial' && c.trialEnds ? `<div class="muted" style="font-size:11px">${Date.parse(c.trialEnds) < Date.now() ? 'ended' : 'ends'} ${new Date(c.trialEnds).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${owner ? ` <button class="btn sec sm" data-extend="${esc(c.id)}" title="Add 7 days, from today or from the current end if later">+7 days</button>` : ''}</div>` : ''}</td><td><span class="pill ${c.active ? 'on' : 'off'}">${c.active ? 'Active' : 'Suspended'}</span></td>
       <td class="r">${c.activeUsers}</td><td class="r">${c.signIns}</td><td class="r">${c.photosRead}</td><td class="r">${c.linesClassified}</td><td class="r">${c.entriesSaved}</td><td class="r"><b>${c.xmlExports}</b></td><td>${when(c.lastActive)}</td>
       <td>${!c.offlineAllowed ? '<span class="muted" title="Offline use comes with the Enterprise plans">Enterprise only</span>' : owner && c.id !== 'main' ? `<select data-offdays="${esc(c.id)}">${[0, 1, 2, 3, 5, 7, 14, 30].map(n => `<option value="${n}" ${Number(c.offlineDays) === n ? 'selected' : ''}>${n === 0 ? 'Off' : n + ' day' + (n === 1 ? '' : 's')}</option>`).join('')}</select>` : esc(c.offlineDays)}${c.lastOffline ? `<div class="muted" style="font-size:11px">offline work synced ${when(c.lastOffline)}</div>` : ''}</td>
+      <td>${c.id === 'main' ? '' : owner ? `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-barrels="${esc(c.id)}" ${c.receivesBarrels ? 'checked' : ''} aria-label="${esc(c.name)} receives barrels"> ${c.receivesBarrels ? 'On' : 'Off'}</label>` : (c.receivesBarrels ? 'On' : 'Off')}</td>
       <td class="row">${owner && c.id !== 'main' ? `<button class="btn sec sm" data-org="${esc(c.id)}" data-on="${c.active ? 0 : 1}">${c.active ? 'Suspend' : 'Reactivate'}</button><button class="btn sec sm" data-orgdel="${esc(c.id)}">Remove</button>` : ''}</td></tr>`).join('');
     const opts = mon.companies.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
     const f = $('#uFilter').value; $('#uFilter').innerHTML = `<option value="">All companies</option>` + opts; $('#uFilter').value = f;
@@ -449,10 +450,11 @@ function drawCost() {
 }
 $('#xcd').oninput = drawCost; $('#pricePer').oninput = drawCost;
 document.addEventListener('change', async ev => {
-  const sel = ev.target.closest('[data-offdays]'), pl = ev.target.closest('[data-plan]');
+  const sel = ev.target.closest('[data-offdays]'), pl = ev.target.closest('[data-plan]'), bar = ev.target.closest('[data-barrels]');
   try {
     if (sel) await api('adminOrgUpdate', { id: sel.dataset.offdays, offlineDays: Number(sel.value) });
     if (pl) { await api('adminOrgUpdate', { id: pl.dataset.plan, plan: pl.value }); PLANSET[pl.dataset.plan] = pl.value; load(); }
+    if (bar) { if (bar.checked && !confirm('Let this company check and seal barrels? A seal tells Customs the contents were checked.')) { bar.checked = false; return; } await api('adminOrgUpdate', { id: bar.dataset.barrels, receivesBarrels: bar.checked }); load(); }
   } catch (e) { fail(e); } });
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('button'); if (!b) return;

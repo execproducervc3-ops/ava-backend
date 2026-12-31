@@ -177,6 +177,23 @@ const sender = (over = {}) => ({ sender: { name: 'John Smith', phone: '+1 718 55
   const sec = await pg.query(`select relname, relrowsecurity from pg_class where relname in ('gl_package','gl_package_item','gl_sailing','gl_package_event')`);
   ok('row level security on every table', sec.rows.length === 4 && sec.rows.every(r => r.relrowsecurity), JSON.stringify(sec.rows) + rls.rows.length);
 
+  // ---- a forwarder approved to receive barrels (the owner's "Receives barrels" switch)
+  const fw = await call('pkgRegister', sender({ marks: 'FORWARDER TEST' }));
+  ok('forwarder without the switch cannot open a barrel by number', (await call('pkgGet', null, { ref: fw.number }, AG)).status === 403);
+  ok('forwarder without the switch cannot seal', (await call('pkgSeal', { ref: fw.number, lines: [] }, {}, AG)).status === 403);
+  ok("a company admin cannot turn the switch on for itself", (await call('adminOrgUpdate', { id: 'harbour-agency', receivesBarrels: true }, {}, AG)).status >= 400 || !(await st.get('auth/org/harbour-agency')).receivesBarrels);
+  ok('the owner turns it on', (await A.updateOrg(st, { role: 'owner' }, { id: 'harbour-agency', receivesBarrels: true })).ok && (await st.get('auth/org/harbour-agency')).receivesBarrels === true);
+  const fg = await call('pkgGet', null, { ref: fw.number }, AG);
+  ok('with the switch, the forwarder opens the barrel by number', fg.status === 200 && fg.package, JSON.stringify(fg).slice(0, 200));
+  const fs1 = await call('pkgSeal', { ref: fw.number, lines: fg.package.items.map(i => ({ n: i.n, seen: true, qty: i.qty })), weight: 80, seal: 'F-1', finish: true }, {}, AG);
+  ok('with the switch, the forwarder checks and seals', fs1.status === 200 && fs1.package && fs1.package.status === 'sealed', JSON.stringify(fs1).slice(0, 200));
+  ok('another shipper cannot re-check a barrel the forwarder sealed', (await call('pkgSeal', { ref: fw.number, lines: [] }, {}, SHIP)).status >= 400);
+  const fat = await call('pkgAttach', { ref: fw.number, waybill: 'FWD-0001' }, {}, AG);
+  ok('the forwarder still matches its batch waybills to barrels', fat.status === 200, JSON.stringify(fat).slice(0, 200));
+  await A.updateOrg(st, { role: 'owner' }, { id: 'harbour-agency', receivesBarrels: false });
+  const fw2 = await call('pkgRegister', sender({ marks: 'FORWARDER TWO' }));
+  ok('switched off again: no sealing', (await call('pkgSeal', { ref: fw2.number, lines: [] }, {}, AG)).status === 403);
+
   console.log(out.join('\n'));
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

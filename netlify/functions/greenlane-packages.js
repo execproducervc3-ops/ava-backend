@@ -39,6 +39,7 @@ function roleOf(who) {
   if (who.role === 'owner') return 'owner';
   if (who.plan === 'shipper') return 'shipper';
   if (who.plan === 'customs') return 'customs';
+  if (who.barrels) return 'shipper';   // a forwarder the owner approved to check and seal at its own warehouse
   return 'company';
 }
 
@@ -248,7 +249,7 @@ async function match(sql, who, houses) {
 // the agency attaches a matched package to its waybill (fixing the waybill on the package) and records the shed
 async function attach(sql, who, body) {
   const role = roleOf(who), id = parseId(body.ref);
-  if (role === 'public' || role === 'shipper') return { status: 403, error: 'Not available for this account' };
+  if (role === 'public' || (role === 'shipper' && !who.barrels)) return { status: 403, error: 'Not available for this account' };
   if (!id) return { status: 400, error: 'That isn\u2019t a Green Lane package number' };
   const bol = clean(body.waybill, 40), shed = clean(body.shed, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
   const p = (await sql(`select waybill from gl_package where id=$1`, [id]))[0];

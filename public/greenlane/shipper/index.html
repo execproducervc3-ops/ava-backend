@@ -220,7 +220,7 @@ $('siGo').onclick=async()=>{$('siErr').textContent='';
     start()
   }catch(e){$('siErr').textContent=e.message}};
 ['em','pw','np1','np2'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('siGo').click()}));
-async function start(){if(!SESS&&!PW)return signOut();try{const r=await api('login');if(!['shipper','owner'].includes(r.who.plan)&&r.who.role!=='owner'){signOut('This login isn\u2019t a shipper account.');return}signedIn(r.who)}catch(e){if(e.data&&e.data.mustChange){signOut('Sign in with your temporary password to choose your own.');return}if(SESS)signOut(e.message)}}
+async function start(){if(!SESS&&!PW)return signOut();try{const r=await api('login');if(!['shipper','owner'].includes(r.who.plan)&&r.who.role!=='owner'&&!r.who.barrels){signOut('This login isn\u2019t a shipper account.');return}signedIn(r.who)}catch(e){if(e.data&&e.data.mustChange){signOut('Sign in with your temporary password to choose your own.');return}if(SESS)signOut(e.message)}}
 
 // ---------- find, check, seal
 const shown=p=>p.number;

@@ -69,7 +69,7 @@ async function identify(event, st, gl) {
     const org = u ? u.org : p.o;
     const o = org === MAIN ? { name: 'Green Lane' } : await st.get('auth/org/' + org);
     if (o && o.active === false) return null;
-    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null, batchAssign: (o && o.batchAssign) || 'queue', customs: (o && o.customs) || {} };
+    return { email: p.e, name: u ? u.name : p.n, org, orgName: o ? o.name : org, role: u ? u.role : p.r, mustChange: u ? !!u.mustChange : false, barrels: !!(o && o.receivesBarrels), plan: org === MAIN ? 'owner' : (o && o.plan) || null, trialEnds: (o && o.trialEnds) || null, batchAssign: (o && o.batchAssign) || 'queue', customs: (o && o.customs) || {} };
   }
   if (await gl.authed(event)) return { email: 'owner', name: 'Green Lane admin', org: MAIN, orgName: 'Green Lane', role: 'owner' };
   return null;
@@ -242,7 +242,7 @@ async function createOrg(st, who, { name, plan, contact }) {
 // Trial companies: when the trial ends (14 days from being added; the owner can extend it)
 const TRIAL_DAYS = 14;
 const trialEndsFrom = (from, days) => new Date(from + days * 864e5).toISOString();
-async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDays }) {
+async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDays, receivesBarrels }) {
   if (who.role !== 'owner') return { error: 'Only the Green Lane owner can change companies' };
   const o = await st.get('auth/org/' + id); if (!o) return { error: 'No such company' };
   if (active !== undefined) o.active = !!active;
@@ -255,6 +255,8 @@ async function updateOrg(st, who, { id, active, plan, name, offlineDays, trialDa
     const n = Math.max(1, Math.min(60, Math.round(Number(trialDays) || 0)));
     o.trialEnds = trialEndsFrom(Math.max(Date.now(), Date.parse(o.trialEnds || 0) || 0), n); }
   if (name) o.name = String(name).slice(0, 80);
+  // a forwarder that checks and seals barrels at its own warehouse (shipper rights in the barrel register); only the owner turns it on
+  if (receivesBarrels !== undefined && receivesBarrels !== null) o.receivesBarrels = !!receivesBarrels;
   if (offlineDays !== undefined && offlineDays !== null && offlineDays !== '') o.offlineDays = Math.max(0, Math.min(30, Math.round(Number(offlineDays) || 0)));
   await st.set('auth/org/' + id, o);
   return { ok: true, org: o };
@@ -440,7 +442,7 @@ async function monitor(st, who, month) {
   const orgs = who.role === 'owner' ? await listOrgs(st) : [{ id: who.org, name: who.orgName }];
   return {
     month,
-    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.id === MAIN ? OFFLINE_DEFAULT_DAYS : offlineDaysFor(o), offlineAllowed: o.id === MAIN || OFFLINE_PLANS.includes(o.plan), lastOffline: p.lastOffline || null, trialEnds: o.plan === 'trial' ? o.trialEnds || null : null }; }),
+    companies: orgs.map((o) => { const p = per[o.id] || {}; return { id: o.id, name: o.name, plan: o.plan, active: o.active !== false, receivesBarrels: !!o.receivesBarrels, signIns: p.signIns || 0, photosRead: p.photosRead || 0, linesClassified: p.linesClassified || 0, entriesSaved: p.entriesSaved || 0, xmlExports: p.xmlExports || 0, activeUsers: p.users ? p.users.size : 0, lastActive: p.lastActive || null, offlineDays: o.id === MAIN ? OFFLINE_DEFAULT_DAYS : offlineDaysFor(o), offlineAllowed: o.id === MAIN || OFFLINE_PLANS.includes(o.plan), lastOffline: p.lastOffline || null, trialEnds: o.plan === 'trial' ? o.trialEnds || null : null }; }),
   };
 }
 
