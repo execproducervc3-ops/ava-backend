@@ -111,6 +111,19 @@ details.more[open]>summary{background:var(--gl);box-shadow:inset 0 2px 4px rgba(
   <div class="row" style="margin-top:10px"><button class="btn" id="ccSave">Save codes</button><span class="muted" id="ccMsg"></span></div>
 </section>
 
+<section class="card" id="akCard">
+  <div class="row"><h2 style="margin:0">Connection keys</h2><span style="flex:1"></span><select id="akOrg" aria-label="Company"></select></div>
+  <p class="muted" style="margin:6px 0 0">A key lets the company's own systems (such as Cargotrack, or Pickup Pal at the counter) send house manifests to Green Lane Entry, read how each waybill is moving, and mark waybills collected. The key is shown once, when you make it. Withdraw a key straight away if it may have been seen by someone else.</p>
+  <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Name</th><th>Key starts</th><th>Can</th><th>Made</th><th>By</th><th></th></tr></thead><tbody id="akRows"></tbody></table></div>
+  <div class="row" style="margin-top:10px">
+    <label class="muted" style="display:flex;flex-direction:column;gap:3px">Name<input id="akLabel" placeholder="e.g. Cargotrack" maxlength="60" autocomplete="off"></label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="akSend" checked> Send manifests</label>
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="akRead" checked> Read status</label>
+    <label style="display:flex;gap:6px;align-items:center" title="For a pickup counter such as Pickup Pal"><input type="checkbox" id="akCollect"> Mark collected</label>
+    <button class="btn" id="akAdd">Make a key</button><span class="muted" id="akMsg"></span>
+  </div>
+</section>
+
 <section class="card">
   <div class="row"><h2 style="margin:0">People</h2><span style="flex:1"></span><select id="uFilter"></select></div>
   <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Name</th><th>Email</th><th>Company</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
@@ -166,7 +179,7 @@ async function api(action, body, q = '') {
 }
 const when = t => t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
 // Recent activity: 15 at a time, newest first, filtered by company (owner)
-const ADMIN_WHAT = { OrgCreate: 'Added company', OrgUpdate: 'Changed company', OrgDelete: 'Removed company', UserCreate: 'Added person', UserUpdate: 'Changed person', UserDelete: 'Removed person' };
+const ADMIN_WHAT = { OrgCreate: 'Added company', OrgUpdate: 'Changed company', OrgDelete: 'Removed company', UserCreate: 'Added person', UserUpdate: 'Changed person', UserDelete: 'Removed person', ApiKeyCreate: 'Made a connection key', ApiKeyRevoke: 'Withdrew a connection key' };
 const CREDIT_KIND = { bank: 'bank transfer', owner: 'added by Green Lane', card: 'card' };
 function actDetail(r) {
   if (r.action === 'credits') return r.unlocked ? `Unlocked waybill ${r.unlocked}${r.company ? ' for ' + orgName(r.company) : ''}`
@@ -239,7 +252,7 @@ async function load() {
     $('#actOrg').innerHTML = '<option value="">All companies</option>' + ORGS.map(o => `<option value="${esc(o.id)}" ${ACTQ.org === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
     $('#actOrg').classList.toggle('hide', WHO.role !== 'owner');
     loadActivity(mon.month, 0);
-    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda(); loadDb(); setupCodes();
+    loadCost(mon); loadCredits(); loadEnquiries(); loadAsycuda(); loadDb(); setupCodes(); setupKeys();
     $('#err').classList.add('hide');
   } catch (e) { fail(e); }
 }
@@ -267,6 +280,43 @@ $('#ccSave').onclick = async () => {
   CC.forEach(k => codes[k] = $('#cc_' + k).value);
   try { const r = await api('adminCustomsCodesSet', { org, codes }); CC.forEach(k => $('#cc_' + k).value = r.codes[k] || ''); $('#ccMsg').textContent = 'Saved. Brokers get them the next time they sign in.'; }
   catch (e) { $('#ccMsg').textContent = e.message; }
+};
+// Entry API connection keys (owner: any company; company admin: their own)
+const SCOPE_NAME = { send: 'Send manifests', read: 'Read status', collect: 'Mark collected' };
+const akOrgNow = () => WHO.role === 'owner' ? $('#akOrg').value : WHO.org;
+async function loadKeys() {
+  const org = akOrgNow(); if (!org) return;
+  try { const r = await api('adminApiKeys', null, '&org=' + encodeURIComponent(org));
+    $('#akRows').innerHTML = r.keys.map(k => `<tr><td><b>${esc(k.label)}</b></td><td><code>${esc(k.prefix)}…</code></td><td>${k.scopes.map(s => esc(SCOPE_NAME[s] || s)).join(', ')}</td><td>${when(k.created)}</td><td>${esc(k.by)}</td><td><button class="btn sec sm" data-akdel="${esc(k.id)}" data-akname="${esc(k.label)}">Withdraw</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No keys yet.</td></tr>';
+    $('#akMsg').textContent = '';
+  } catch (e) { $('#akMsg').textContent = e.message; }
+}
+function setupKeys() {
+  const keep = $('#akOrg').value;
+  $('#akOrg').innerHTML = ORGS.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('');
+  $('#akOrg').classList.toggle('hide', WHO.role !== 'owner');
+  if (keep && ORGS.some(o => o.id === keep)) $('#akOrg').value = keep;
+  else { const first = ORGS.find(o => o.id !== 'main'); if (first) $('#akOrg').value = first.id; }
+  loadKeys();
+}
+$('#akOrg').onchange = loadKeys;
+$('#akAdd').onclick = async () => {
+  const scopes = [$('#akSend').checked && 'send', $('#akRead').checked && 'read', $('#akCollect').checked && 'collect'].filter(Boolean);
+  try {
+    const r = await api('adminApiKeyCreate', { org: akOrgNow(), label: $('#akLabel').value, scopes });
+    $('#akLabel').value = '';
+    const box = modal(`<h2 style="margin-top:0">Key made</h2><p style="margin-top:0">This is the only time the key is shown. Copy it into <b>${esc(r.label)}</b> now, or keep it somewhere safe. Don't send it by email or chat.</p>
+      <input id="akShow" readonly value="${esc(r.key)}" style="width:100%;font-family:monospace">
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn sec" id="akCopy">Copy key</button><button class="btn" id="akDone">Done</button></div>`);
+    box.querySelector('#akCopy').onclick = async () => { try { await navigator.clipboard.writeText(r.key); box.querySelector('#akCopy').textContent = 'Copied'; } catch (e) { box.querySelector('#akShow').select(); } };
+    box.querySelector('#akDone').onclick = () => box.remove();
+    loadKeys();
+  } catch (e) { $('#akMsg').textContent = e.message; }
+};
+$('#akRows').onclick = async (e) => {
+  const b = e.target.closest('[data-akdel]'); if (!b) return;
+  if (!confirm(`Withdraw the key "${b.dataset.akname}"? Anything still using it stops working straight away.`)) return;
+  try { await api('adminApiKeyRevoke', { org: akOrgNow(), id: b.dataset.akdel }); loadKeys(); } catch (err) { $('#akMsg').textContent = err.message; }
 };
 // ASYCUDA availability (owner only)
 async function loadAsycuda() {

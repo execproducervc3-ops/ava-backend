@@ -12,6 +12,7 @@ const P = require('./greenlane-packages');
 const IATA = require('./greenlane-iata');
 const M = require('./greenlane-miami');
 const OUT = require('./greenlane-outstanding');
+const KEYS = require('./greenlane-apikeys');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, x-gl-pass', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -316,6 +317,13 @@ async function handle(event) {
       else if (action === 'adminUserDelete') r = await A.deleteUser(st, who, b);
       else if (action === 'adminOrgDelete') r = await A.deleteOrg(st, who, b);
       else if (action === 'adminMonitor') r = await A.monitor(st, who, q.month);
+      // Entry API connection keys: the key itself is in the answer once and never again
+      else if (['adminApiKeys', 'adminApiKeyCreate', 'adminApiKeyRevoke'].includes(action)) {
+        const k = action === 'adminApiKeys' ? await KEYS.list(st, who, q.org) : action === 'adminApiKeyCreate' ? await KEYS.create(st, who, b) : await KEYS.revoke(st, who, b);
+        const { status, ...rest } = k;
+        if (k.ok && action !== 'adminApiKeys') await A.log(st, who, 'admin', { what: action === 'adminApiKeyCreate' ? 'ApiKeyCreate' : 'ApiKeyRevoke', target: k.org, key: k.id }).catch(() => {});
+        return out(status || 200, rest);
+      }
       else if (action === 'adminAccountSetup' || action === 'adminEnquirySetup') {   // owner: a company and its admin login in one step (from an enquiry, or typed in)
         const s = await A.setupAccount(st, who, b); const { status, ...rest } = s;
         if (s.ok) await A.log(st, who, 'admin', { what: 'OrgCreate', target: s.org.id, from: b.id ? 'enquiry' : 'monitor', person: s.user.email });
