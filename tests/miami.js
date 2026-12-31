@@ -92,6 +92,18 @@ const clerk = { email: 'clerk@test', role: 'broker', org: 'swiftpac' }, admin = 
   ok('package shows its house waybill and Bill of Sight', p4b.status === 'booked' && p4b.hawb === 'SPXT41903' && p4b.bos.on && p4b.bos.auto);
   ok('linked to the batch', (await M.linked(st, clerk, { batchId: 'b123', ids: bk.houses.map(h => h.miami.id) })).linked === 4 && (await M.get(st, clerk, p1.id)).pkg.batchId === 'b123');
 
+  // the booking and its manifest
+  ok('booking saved with the manifest totals', bk.bookingId && (await M.bookings(st, clerk)).rows[0].id === bk.bookingId);
+  const b0 = await M.booking(st, clerk, bk.bookingId, null);
+  ok('booking view: 4 houses, not yet checked against the master', b0.ok && b0.booking.houses.length === 4 && b0.check.level === 'none');
+  ok('wrong pieces against the master is flagged', (await M.bookingSet(st, clerk, { id: bk.bookingId, masterPieces: 9, masterKg: bk.totals.kg })).check.level === 'check');
+  ok('matching pieces and weight add up', (await M.bookingSet(st, clerk, { id: bk.bookingId, masterPieces: bk.totals.pieces, masterKg: bk.totals.kg + 0.2 })).check.level === 'ok');
+  // once linked, the manifest follows the broker's batch (a corrected weight shows)
+  await M.linked(st, clerk, { batchId: 'b123', ids: bk.houses.map(h => h.miami.id), bookingId: bk.bookingId });
+  const bstore = { get: async k => k === 'batches/b123' ? { houses: bk.houses.map((h, i) => i === 0 ? { ...h, gross_kg: 2.0 } : h) } : null };
+  const b1 = await M.booking(st, clerk, bk.bookingId, bstore);
+  ok("manifest follows the broker's batch", b1.booking.from === 'batch' && b1.booking.houses[0].gross_kg === 2.0 && b1.booking.totals.kg !== bk.totals.kg);
+  ok("another company can't open the booking", (await M.booking(st, other, bk.bookingId, null)).status === 404);
   // the booked waybills make a degroupage Customs' schema accepts, and XFZB files
   const x = MB.buildDegroupage({ office: 'VCAIA', voyage: bk.voyage, date: bk.date, reference: bk.master, loading: 'USMIA', unloading: 'VCAIA', shippingAgent: 'TESTIEF001' }, bk.houses);
   ok('degroupage builds from booked packages', x.ok, JSON.stringify(x.error || ''));

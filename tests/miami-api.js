@@ -35,9 +35,13 @@ const call = async (action, body, q = {}) => { const r = await handler({ httpMet
   ok('book through the API', bk.code === 200 && bk.j.houses[0].bol_reference === 'TEST00100', JSON.stringify(bk.j).slice(0, 200));
   const sv = await call('batchSave', { batch: { name: 'T1', houses: bk.j.houses } });
   ok('the booked waybills save as a batch', sv.code === 200 && sv.j.id);
-  const ln = await call('miamiLinked', { batchId: sv.j.id, ids: [r1.j.pkg.id] });
+  const ln = await call('miamiLinked', { batchId: sv.j.id, ids: [r1.j.pkg.id], bookingId: bk.j.bookingId });
   ok('linked back to the batch', ln.code === 200 && ln.j.linked === 1);
   const bg = await call('batchGet', null, { id: sv.j.id });
   ok('the batch holds the house waybill and its declared value', bg.code === 200 && bg.j.houses[0].value === 40 && bg.j.houses[0].miami.id === r1.j.pkg.id);
+  const bv = await call('miamiBooking', null, { id: bk.j.bookingId });
+  ok("the booking's manifest is read from the broker's batch", bv.code === 200 && bv.j.booking.from === 'batch' && bv.j.booking.houses.length === 1, JSON.stringify(bv.j).slice(0, 200));
+  const bl = await call('miamiBookings');
+  ok('bookings list through the API', bl.code === 200 && bl.j.rows[0].bt === sv.j.id);
   console.log(out.join('\n')); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

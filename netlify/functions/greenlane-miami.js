@@ -249,14 +249,49 @@ async function book(st, who, b) {
       value: p.value, value_currency: p.currency, office, miami: { id: p.id, valueSource: p.valueSource, check: p.check.level, bos: !!(p.bos && p.bos.on), tracking: p.tracking }, status: 'waiting' };
   });
   for (const p of pk) { await st.set(K(who, 'pkg/' + p.id), p); await casUpdate(st, K(who, 'pkgs'), putRow('pkg', pkgRow(p))); }
-  return { ok: true, mode, master, voyage, date, office, houses, bos: houses.filter(h => h.miami.bos).map(h => h.key),
+  // the booking: what the warehouse's manifest is made from
+  const totals = { houses: houses.length, pieces: pk.reduce((s, p) => s + p.pieces, 0), kg: Math.round(pk.reduce((s, p) => s + (p.kg || 0), 0) * 10) / 10 };
+  const bk = { id: 'K' + newId().slice(1), created: t, by: who.email || 'owner', mode, master, voyage, date, office, ids: pk.map(p => p.id), houses, totals, batchId: '', masterCheck: { pieces: null, kg: null }, carrier: '' };
+  await st.set(K(who, 'booking/' + bk.id), bk); await casUpdate(st, K(who, 'bookings'), putRow('bk', bookingRow(bk)));
+  return { ok: true, bookingId: bk.id, mode, master, voyage, date, office, houses, bos: houses.filter(h => h.miami.bos).map(h => h.key),
     totals: { houses: houses.length, pieces: pk.reduce((s, p) => s + p.pieces, 0), kg: Math.round(pk.reduce((s, p) => s + (p.kg || 0), 0) * 10) / 10 } };
 }
 // the batch the page saved: remember it on each package
 async function linked(st, who, b) {
   const bid = String(b.batchId || '').replace(/[^a-z0-9]/gi, ''); if (!bid) return { status: 400, error: 'No batch' };
+  if (b.bookingId) { const k = await st.get(K(who, 'booking/' + String(b.bookingId).replace(/[^A-Z0-9]/gi, ''))); if (k) { k.batchId = bid; await st.set(K(who, 'booking/' + k.id), k); await casUpdate(st, K(who, 'bookings'), putRow('bk', bookingRow(k))); } }
   let n = 0; for (const id of (b.ids || []).slice(0, 2000)) { const p = await st.get(K(who, 'pkg/' + String(id))); if (!p) continue; p.batchId = bid; p.updated = now(); await st.set(K(who, 'pkg/' + p.id), p); await casUpdate(st, K(who, 'pkgs'), putRow('pkg', pkgRow(p))); n++; }
   return { ok: true, linked: n };
 }
 
-module.exports = { receive, update, get, photo, prealert, search, book, linked, rulesGet, rulesSet, routeFor, applyBos, applyValue, cleanRules, parseRef, label, sig, newId };
+// ---------- bookings and their manifests ----------
+const bookingRow = k => ({ id: k.id, m: k.master, v: k.voyage, d: k.date, mode: k.mode, n: k.totals.houses, pcs: k.totals.pieces, kg: k.totals.kg, c: k.created, bt: k.batchId || '', chk: checkMaster(k).level });
+// the house waybills must add up to the master: pieces exactly, weight within 1% (at least 0.5 kg)
+function checkMaster(k) {
+  const m = k.masterCheck || {}, t = k.totals;
+  if (m.pieces == null && m.kg == null) return { level: 'none', notes: ["Enter the master's pieces and weight to check the house waybills add up"] };
+  const notes = [];
+  if (m.pieces != null && m.pieces !== t.pieces) notes.push(`House waybills have ${t.pieces} pieces; the master says ${m.pieces}`);
+  if (m.kg != null && Math.abs(m.kg - t.kg) > Math.max(0.5, m.kg * 0.01)) notes.push(`House waybills weigh ${t.kg} kg; the master says ${m.kg} kg`);
+  return notes.length ? { level: 'check', notes } : { level: 'ok', notes: ['The house waybills add up to the master'] };
+}
+async function bookings(st, who) { return { ok: true, rows: ((await st.get(K(who, 'bookings'))) || { rows: [] }).rows.slice(0, 200) }; }
+// one booking, with its waybills as they stand now: from the Green Lane batch if the broker has it, else as booked
+async function booking(st, who, id, os) {
+  const k = await st.get(K(who, 'booking/' + String(id || '').replace(/[^A-Z0-9]/gi, ''))); if (!k) return { status: 404, error: 'No such booking' };
+  let houses = k.houses, from = 'booking';
+  if (k.batchId && os) { const b = await os.get('batches/' + k.batchId).catch(() => null); if (b && Array.isArray(b.houses) && b.houses.length) { houses = b.houses.filter(h => k.houses.some(x => x.key === h.key)); from = 'batch'; } }
+  const totals = { houses: houses.length, pieces: houses.reduce((s, h) => s + (Number(h.packages) || 0), 0), kg: Math.round(houses.reduce((s, h) => s + (Number(h.gross_kg) || 0), 0) * 10) / 10 };
+  const view = { ...k, houses, totals, from };
+  return { ok: true, booking: view, check: checkMaster(view) };
+}
+async function bookingSet(st, who, b) {
+  const k = await st.get(K(who, 'booking/' + String(b.id || '').replace(/[^A-Z0-9]/gi, ''))); if (!k) return { status: 404, error: 'No such booking' };
+  if (b.masterPieces !== undefined) k.masterCheck.pieces = b.masterPieces === '' || b.masterPieces === null ? null : Math.round(num(b.masterPieces, 1e6));
+  if (b.masterKg !== undefined) k.masterCheck.kg = b.masterKg === '' || b.masterKg === null ? null : num(b.masterKg, 1e7);
+  if (b.carrier !== undefined) k.carrier = key(b.carrier).slice(0, 2);
+  k.updated = now(); await st.set(K(who, 'booking/' + k.id), k); await casUpdate(st, K(who, 'bookings'), putRow('bk', bookingRow(k)));
+  return { ok: true, check: checkMaster(k) };
+}
+
+module.exports = { bookings, booking, bookingSet, checkMaster, receive, update, get, photo, prealert, search, book, linked, rulesGet, rulesSet, routeFor, applyBos, applyValue, cleanRules, parseRef, label, sig, newId };

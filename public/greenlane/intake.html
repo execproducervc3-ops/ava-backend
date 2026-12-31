@@ -32,7 +32,7 @@ tr.pk{cursor:pointer}tr.pk:hover{background:#f0f6f3}
 .msg{border-radius:10px;padding:10px 12px;margin-top:10px}.msg.ok{font-weight:600}.msg.err{background:var(--redl);color:var(--red);font-weight:600}.msg.chk{font-weight:600}
 .lines td input{width:100%}.hide{display:none}.scroll{overflow-x:auto}
 details>summary{cursor:pointer;font-weight:650;color:var(--g)}
-#pane{position:fixed;inset:0;background:rgba(10,20,16,.45);display:flex;justify-content:flex-end;z-index:20}#pane.hide{display:none}
+#pane{position:fixed;inset:0;background:rgba(10,20,16,.45);display:flex;justify-content:flex-end;z-index:20}#pane.hide{display:none}.r{text-align:right}
 .kinds{display:grid;gap:12px;grid-template-columns:1fr 1fr}.kind{display:block;text-align:left;border:2px solid var(--line);border-radius:14px;padding:18px;background:#fff;color:var(--ink);text-decoration:none;font:inherit;cursor:pointer}.kind:hover,.kind:focus-visible{border-color:var(--g)}.kind b{display:block;font-size:20px;color:var(--g);margin-bottom:6px}.kind span{color:var(--mut);font-size:14px}
 @media (max-width:640px){.kinds{grid-template-columns:1fr}}
 #pane .in{background:#fff;width:min(560px,100%);height:100%;overflow:auto;padding:16px}
@@ -44,6 +44,8 @@ details>summary{cursor:pointer;font-weight:650;color:var(--g)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="/greenlane/value-check.js"></script>
+<script src="/greenlane/manifest-build.js"></script>
+<script src="/greenlane/xfzb.js"></script>
 </head>
 <body>
 <header><b>Green Lane Cargo Intake</b><span id="who"></span><span class="sp"></span><button class="btn sec sm hide" id="out" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">Sign out</button></header>
@@ -89,6 +91,13 @@ details>summary{cursor:pointer;font-weight:650;color:var(--g)}
     <div class="row" style="margin-top:10px"><button class="btn" id="bGo">Book and make the batch</button><span class="muted" id="bInfo"></span></div>
     <div id="bMsg"></div>
   </div>
+</section>
+
+<section class="card" id="manCard">
+  <h2>Manifests</h2>
+  <p class="muted">Each flight or sailing you booked: the house manifest, the degroupage for Customs, the XFZB files, and a check that the house waybills add up to the master.</p>
+  <div class="scroll"><table><thead><tr><th>Master</th><th>Flight or voyage</th><th>Date</th><th class="r">House waybills</th><th class="r">Pieces</th><th class="r">Kg</th><th>Against the master</th></tr></thead><tbody id="bkRows"></tbody></table></div>
+  <div id="bkView" class="hide" style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px"></div>
 </section>
 
 <section class="card">
@@ -237,10 +246,10 @@ $('#bGo').onclick = async () => {
     const r = await api('miamiBook', { ids, mode: $('#bMode').value, master: $('#bMaster').value, voyage: $('#bVoy').value, date: $('#bDate').value });
     const batch = { name: [r.voyage, r.master].filter(Boolean).join(' · '), manifestRef: '', flight: r.voyage, carrier: '', houses: r.houses, miami: { master: r.master, mode: r.mode, date: r.date } };
     const s = await api('batchSave', { batch });
-    await api('miamiLinked', { batchId: s.id, ids });
+    await api('miamiLinked', { batchId: s.id, ids, bookingId: r.bookingId });
     if (r.bos.length) await api('noEntry', { batchId: s.id, keys: r.bos, on: true }).catch(() => {});
     $('#bMsg').innerHTML = `<div class="msg ok">${r.totals.houses} house waybills under ${esc(r.master)}: ${esc(r.houses[0].bol_reference)} to ${esc(r.houses[r.houses.length - 1].bol_reference)}, ${r.totals.pieces} pieces, ${r.totals.kg} kg.${r.bos.length ? ` ${r.bos.length} set to Bill of Sight.` : ''} The batch is ready in Green Lane for the degroupage, XFZB files and entries.</div>`;
-    PICK.clear(); find();
+    PICK.clear(); find(); loadBookings(); openBooking(r.bookingId);
   } catch (e) { $('#bMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 };
 
@@ -324,6 +333,75 @@ function printLabel(p) {
   $('#printArea').classList.remove('hide'); setTimeout(() => { window.print(); $('#printArea').classList.add('hide'); }, 50);
 }
 
+// ---------- manifests ----------
+const MCHK = { ok: ['ok', 'Adds up'], check: ['chk', 'Does not add up'], none: ['none', 'Not checked'] };
+async function loadBookings() {
+  try { const r = await api('miamiBookings');
+    $('#bkRows').innerHTML = r.rows.map(k => { const [c, l] = MCHK[k.chk] || MCHK.none; return `<tr class="pk" data-bk="${k.id}"><td><b>${esc(k.m)}</b><div class="muted">${k.mode === 'sea' ? 'Sea' : 'Air'}</div></td><td>${esc(k.v || '')}</td><td>${esc(k.d || '')}</td><td class="r">${k.n}</td><td class="r">${k.pcs}</td><td class="r">${k.kg}</td><td><span class="pill ${c}">${l}</span></td></tr>`; }).join('')
+      || '<tr><td colspan="7" class="muted">Nothing booked yet. Tick packages above and book them onto a flight or sailing.</td></tr>';
+    $('#bkRows').querySelectorAll('[data-bk]').forEach(tr => tr.onclick = () => openBooking(tr.dataset.bk));
+  } catch (e) { $('#bkRows').innerHTML = `<tr><td colspan="7" class="muted">${esc(e.message)}</td></tr>`; }
+}
+let BK = null;
+const CC = () => (WHO && WHO.customs) || {};
+function degMaster(k) { const c = CC(), air = k.mode !== 'sea';
+  return { office: k.office || (air ? c.officeAir || 'VCAIA' : c.officeSea || 'VCKTN'), voyage: String(k.voyage || '').replace(/\s+/g, ''), date: k.date, reference: k.master,
+    loading: (k.houses[0] && k.houses[0].departure_code) || 'USMIA', unloading: air ? 'VCAIA' : (k.office || 'VCKTN'),
+    shippingAgent: c.consolidator || '', company: c.consolidator || '', declarant: c.declarant || '', location: (air ? c.shedAir : c.shedSea) || '' }; }
+function xfMaster(k) { const c = CC();
+  return { mawb: k.master, carrier: ($('#kAir') && $('#kAir').value.trim().toUpperCase()) || k.carrier || '', flight: String(k.voyage || '').replace(/\s+/g, ''), date: k.date, origin: c.originAir || 'MIA', destination: 'SVD',
+    loading: (k.houses[0] && k.houses[0].departure_code) || 'USMIA', unloading: 'VCAIA', sender: c.iataFiler || '', forwarder: { name: (WHO && WHO.orgName) || '' }, totalPieces: k.totals.pieces, totalKg: k.totals.kg }; }
+async function openBooking(id) {
+  let r; try { r = await api('miamiBooking', null, '&id=' + encodeURIComponent(id)); } catch (e) { alert(e.message); return; }
+  const k = BK = r.booking, [c, l] = MCHK[r.check.level] || MCHK.none, air = k.mode !== 'sea';
+  $('#bkView').innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${air ? 'Master air waybill' : 'Master bill of lading'} ${esc(k.master)} · ${esc(k.voyage || '')} ${esc(k.date || '')}</h3><button class="btn sec sm" id="kClose">Close</button></div>
+    <p class="muted">${k.totals.houses} house waybills · ${k.totals.pieces} pieces · ${k.totals.kg} kg${k.from === 'batch' ? ' · as they stand in the broker\u2019s batch now' : ''}</p>
+    <div class="grid"><label>Pieces on the master<input id="kPcs" type="number" min="0" value="${k.masterCheck.pieces ?? ''}"></label><label>Weight on the master (kg)<input id="kKg" type="number" min="0" step="0.1" value="${k.masterCheck.kg ?? ''}"></label>
+      ${air ? `<label>Airline code (XFZB)<input id="kAir" maxlength="2" placeholder="2 characters" value="${esc(k.carrier || '')}"></label>` : ''}<label>&nbsp;<button class="btn sec" id="kChk" style="width:100%">Check against the master</button></label></div>
+    <div id="kChkOut" class="msg" style="${r.check.level === 'ok' ? 'background:var(--gl);color:var(--g)' : r.check.level === 'check' ? 'background:var(--ambl);color:var(--amb)' : 'background:#eef1ef;color:var(--mut)'}"><span class="pill ${c}">${l}</span> ${r.check.notes.map(esc).join('<br>')}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="kPrint">House manifest (print or PDF)</button><button class="btn sec" id="kDeg">Degroupage for Customs (XML)</button>${air ? '<button class="btn sec" id="kXf">House air waybills (XFZB zip)</button>' : ''}</div>
+    <div id="kMsg" class="muted" style="margin-top:8px"></div>
+    <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Line</th><th>House waybill</th><th>Consignee</th><th class="r">Pcs</th><th class="r">Kg</th><th>Goods</th><th class="r">Value</th></tr></thead><tbody>${k.houses.map(h => `<tr><td>${h.line_number ?? ''}</td><td><b>${esc(h.bol_reference)}</b>${h.lane === 'noentry' || (h.miami && h.miami.bos) ? ' <span class="pill bos">Bill of Sight</span>' : ''}</td><td>${esc(h.consignee || '')}<div class="muted">${esc(h.account || '')}</div></td><td class="r">${h.packages ?? ''}</td><td class="r">${h.gross_kg ?? ''}</td><td>${esc(h.description || '')}</td><td class="r">${h.value != null ? money(h.value) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+  $('#bkView').classList.remove('hide'); $('#bkView').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#kClose').onclick = () => $('#bkView').classList.add('hide');
+  $('#kChk').onclick = async () => { try { await api('miamiBookingSet', { id: k.id, masterPieces: $('#kPcs').value, masterKg: $('#kKg').value, carrier: $('#kAir') ? $('#kAir').value : undefined }); loadBookings(); openBooking(k.id); } catch (e) { $('#kMsg').textContent = e.message; } };
+  $('#kDeg').onclick = () => { const x = ManifestBuild.buildDegroupage(degMaster(k), k.houses);
+    if (x.error) { $('#kMsg').innerHTML = `<span style="color:var(--red)">Can't build it yet:</span> ${esc(x.error.slice(0, 6).join('; '))}`; return; }
+    download(`degroupage-${fsafe(k.master)}.xml`, new Blob([x.xml], { type: 'application/xml' })); $('#kMsg').textContent = `Degroupage with ${x.count} house bills downloaded: lodge it in ASYCUDA.`; };
+  if ($('#kXf')) $('#kXf').onclick = async () => {
+    if ($('#kAir').value && $('#kAir').value !== k.carrier) await api('miamiBookingSet', { id: k.id, carrier: $('#kAir').value }).catch(() => {});
+    const x = Xfzb.buildAll(k.houses, xfMaster(k));
+    if (x.error) { $('#kMsg').innerHTML = `<span style="color:var(--red)">Can't build them yet:</span> ${esc(x.error.slice(0, 6).join('; '))}${x.error.some(e => /sender/i.test(e)) ? '. Your Green Lane admin adds the filer code under Customs codes in the Monitor.' : ''}`; return; }
+    download(`XFZB-${fsafe(k.master)}.zip`, zip(x.files.map(f => ({ name: f.name, text: f.xml })))); $('#kMsg').textContent = `${x.count} house air waybills downloaded${x.warnings.length ? ` · ${x.warnings.length} things Customs will likely want: ${x.warnings.slice(0, 3).join('; ')}` : ''}.`; };
+  $('#kPrint').onclick = () => printManifest(k, r.check);
+}
+const fsafe = v => String(v || 'manifest').replace(/[^A-Za-z0-9-]+/g, '-');
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+function printManifest(k, chk) {
+  const air = k.mode !== 'sea', org = (WHO && WHO.orgName) || '';
+  $('#printArea').innerHTML = `<div style="font:12px/1.35 -apple-system,Inter,sans-serif;color:#000;width:10in">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:6px"><div><div style="font-size:18px;font-weight:800">${esc(org)}</div><div>House manifest (consolidated cargo)</div></div>
+    <div style="text-align:right">${air ? 'Master air waybill' : 'Master bill of lading'} <b>${esc(k.master)}</b><br>${esc(k.voyage || '')} · ${esc(k.date || '')} · ${esc((k.houses[0] && k.houses[0].departure_code) || '')} to ${esc(air ? 'VCAIA' : k.office || 'VCKTN')}</div></div>
+    <table style="width:100%;border-collapse:collapse;margin-top:8px"><thead><tr>${['Line', 'House waybill', 'Shipper', 'Consignee', 'Code', 'Pcs', 'Pkg', 'Kg', 'Goods', 'Value US$'].map(x => `<th style="text-align:left;border-bottom:1px solid #000;padding:3px">${x}</th>`).join('')}</tr></thead>
+    <tbody>${k.houses.map(h => `<tr>${[h.line_number ?? '', h.bol_reference, h.exporter || '', h.consignee || '', h.consignee_code || '', h.packages ?? '', h.package_code || '', h.gross_kg ?? '', (h.description || '') + (h.lane === 'noentry' || (h.miami && h.miami.bos) ? ' (BILL OF SIGHT)' : ''), h.value != null ? Number(h.value).toFixed(2) : ''].map(v => `<td style="border-bottom:1px solid #ccc;padding:3px">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+    <tfoot><tr><td colspan="5" style="padding:4px;font-weight:700">TOTAL: ${k.totals.houses} house waybills</td><td style="padding:4px;font-weight:700">${k.totals.pieces}</td><td></td><td style="padding:4px;font-weight:700">${k.totals.kg}</td><td colspan="2" style="padding:4px">${chk.level === 'ok' ? 'Agrees with the master' : chk.level === 'check' ? esc(chk.notes.join('; ')) : ''}</td></tr></tfoot></table>
+    <div style="margin-top:6px;font-size:10px">Made with Green Lane on ${new Date().toLocaleDateString('en-GB')}</div></div>`;
+  $('#printArea').classList.remove('hide'); setTimeout(() => { window.print(); $('#printArea').classList.add('hide'); }, 50);
+}
+// zip (stored, no compression): enough for a set of XML files
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return b => { let c = 0xFFFFFFFF; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }; })();
+function zip(files) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  const u16 = n => [n & 255, (n >>> 8) & 255], u32 = n => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+  for (const f of files) { const name = enc.encode(f.name), data = enc.encode(f.text), crc = CRC(data);
+    const head = [...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0)];
+    parts.push(new Uint8Array(head), name, data);
+    dir.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), name);
+    off += head.length + name.length + data.length; }
+  const dsize = dir.reduce((s, x) => s + x.length, 0);
+  return new Blob([...parts, ...dir, new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(dsize), ...u32(off), ...u16(0)])], { type: 'application/zip' });
+}
+
 // ---------- rules ----------
 async function loadRules() {
   try { RULES = (await api('miamiRules')).rules; } catch (e) { return; }
@@ -358,7 +436,7 @@ $('#gGo').onclick = async () => { $('#gErr').textContent = '';
 };
 let PKG_LOADED = false;
 function showPackages() { $('#choose').classList.add('hide'); $('#app').classList.remove('hide'); if (location.hash !== '#packages') history.replaceState(null, '', location.pathname + '#packages');
-  if (!PKG_LOADED) { PKG_LOADED = true; loadRules(); } find(); $('#rTrack').focus(); }
+  if (!PKG_LOADED) { PKG_LOADED = true; loadRules(); } find(); loadBookings(); $('#rTrack').focus(); }
 $('#kPkg').onclick = showPackages;
 $('#kBack').onclick = () => { $('#app').classList.add('hide'); $('#choose').classList.remove('hide'); history.replaceState(null, '', location.pathname); };
 $('#gPw').onkeydown = e => { if (e.key === 'Enter') $('#gGo').click(); };

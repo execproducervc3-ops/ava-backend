@@ -294,6 +294,7 @@ async function handle(event) {
         : action === 'miamiGet' ? await M.get(st, who, q.id) : action === 'miamiPhoto' ? await M.photo(st, who, q.id)
         : action === 'miamiPrealert' ? await M.prealert(st, who, b) : action === 'miamiSearch' ? await M.search(st, who, q)
         : action === 'miamiBook' ? await M.book(st, who, b) : action === 'miamiLinked' ? await M.linked(st, who, b)
+        : action === 'miamiBookings' ? await M.bookings(st, who) : action === 'miamiBooking' ? await M.booking(st, who, q.id, os) : action === 'miamiBookingSet' ? await M.bookingSet(st, who, b)
         : action === 'miamiRules' ? { ok: true, rules: await M.rulesGet(st, who) } : action === 'miamiRulesSet' ? await M.rulesSet(st, who, b)
         : { status: 404, error: 'Unknown action' };
       if (r.ok && ['miamiReceive', 'miamiBook', 'miamiPrealert'].includes(action)) await A.log(st, who, action, { item: r.pkg ? r.pkg.id : r.prealert ? r.prealert.id : (r.houses || []).length + ' houses' }).catch(() => {});
