@@ -54,7 +54,6 @@ details>summary{cursor:pointer;font-weight:650;color:var(--g)}
   <h2>What are you receiving?</h2>
   <div class="kinds">
     <button class="kind" id="kPkg"><b>Packages</b><span>Courier parcels from online stores: scan the tracking number, weigh, match the pre-alert, print the label.</span></button>
-    <a class="kind" id="kBar" href="/greenlane/shipper/"><b>Barrels</b><span>Barrels, boxes, drums and crates packed by a sender: find the sender's list, check it, weigh and seal, load the container.</span></a>
   </div>
 </section>
 </div>
@@ -340,7 +339,8 @@ $('#ruGo').onclick = async () => {
   const go = () => { $('#choose').classList.add('hide'); $('#app').classList.remove('hide'); if (location.hash !== '#packages') history.replaceState(null, '', location.pathname + location.search + '#packages'); loadRules(); find(); $('#rTrack').focus(); };
   $('#kPkg').onclick = go;
   $('#kBack').onclick = () => { $('#app').classList.add('hide'); $('#choose').classList.remove('hide'); history.replaceState(null, '', location.pathname + location.search); };
-  if (location.hash === '#packages') go(); else $('#choose').classList.remove('hide');
+  // one cargo type so far: straight to packages (the choice returns when barrel intake is added)
+  go(); $('#kBack').classList.add('hide');
 })();
 </script>
 </body>

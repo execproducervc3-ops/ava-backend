@@ -186,7 +186,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const API='/.netlify/functions/greenlane';
 let SESS=null,WHO=null,cur=null,LIST=[],SAIL=null,PICK=new Set();
-let PW='';try{SESS=localStorage.getItem('gl-shipper-session')||localStorage.getItem('gl.session');PW=sessionStorage.getItem('glpw')||''}catch(e){}
+let PW='';try{SESS=localStorage.getItem('gl-shipper-session');PW=sessionStorage.getItem('gl-shipper-pw')||''}catch(e){}
 async function api(action,body,q=''){
   let r;try{r=await fetch(`${API}?action=${action}${q}`,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(SESS?{'x-gl-session':SESS}:PW?{'x-gl-pass':PW}:{})},body:body?JSON.stringify(body):undefined})}
   catch(e){throw new Error('No connection. Check the internet and try again.')}
@@ -202,7 +202,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 // ---------- sign in (and the first-time password change)
 let mustChange=false,tmpPw='';
 function signedIn(w){WHO=w;$('who').textContent=(w.orgName||'')+(w.name?' · '+w.name:'');$('out').style.display='';$('nav').classList.remove('hide');$('by').value=w.name||w.email;go('scan')}
-function signOut(msg){SESS=null;PW='';WHO=null;try{localStorage.removeItem('gl-shipper-session');sessionStorage.removeItem('glpw')}catch(e){}$('nav').classList.add('hide');$('out').style.display='none';$('who').textContent='';
+function signOut(msg){SESS=null;PW='';WHO=null;try{localStorage.removeItem('gl-shipper-session');sessionStorage.removeItem('gl-shipper-pw')}catch(e){}$('nav').classList.add('hide');$('out').style.display='none';$('who').textContent='';
   mustChange=false;$('siForm').style.display='';$('npForm').style.display='none';$('siT').textContent='Sign in';$('siGo').textContent='Sign in';$('siErr').textContent=msg||'';go('signin')}
 $('out').onclick=async()=>{try{await api('signout',{})}catch(e){}signOut()};
 $('siGo').onclick=async()=>{$('siErr').textContent='';
@@ -210,7 +210,7 @@ $('siGo').onclick=async()=>{$('siErr').textContent='';
     if(mustChange){const a=$('np1').value,b=$('np2').value;if(a.length<8){$('siErr').textContent='Choose a password of at least 8 characters.';return}if(a!==b){$('siErr').textContent='The two passwords don\u2019t match.';return}
       await api('password',{old:tmpPw,new:a});const r=await api('signin',{email:$('em').value.trim(),password:a});SESS=r.token;try{localStorage.setItem('gl-shipper-session',SESS)}catch(e){}tmpPw='';mustChange=false;return start()}
     // Green Lane's own admin: no email, the AVA admin password
-    if(!$('em').value.trim()){if(!$('pw').value){$('siErr').textContent='Enter your email and password.';return}SESS=null;PW=$('pw').value;try{sessionStorage.setItem('glpw',PW)}catch(e){}return start()}
+    if(!$('em').value.trim()){if(!$('pw').value){$('siErr').textContent='Enter your email and password.';return}SESS=null;PW=$('pw').value;try{sessionStorage.setItem('gl-shipper-pw',PW)}catch(e){}return start()}
     const r=await api('signin',{email:$('em').value.trim(),password:$('pw').value});
     SESS=r.token;try{localStorage.setItem('gl-shipper-session',SESS)}catch(e){}
     if(r.user&&r.user.mustChange){mustChange=true;tmpPw=$('pw').value;$('siForm').style.display='none';$('npForm').style.display='';$('siT').textContent='Choose your password';$('siGo').textContent='Save and continue';return}
