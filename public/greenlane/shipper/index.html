@@ -99,7 +99,7 @@ nav.hide{display:none}
 <section class="view on" id="v-signin">
   <div class="card signin">
     <h2 id="siT">Sign in</h2>
-    <p class="note" id="siNote" style="margin:-4px 0 10px">For shippers using Green Lane's barrel register. Your company's Green Lane admin gives you your login.</p>
+    <p class="note" id="siNote" style="margin:-4px 0 10px">For shippers using Green Lane's barrel register. Your company's Green Lane admin gives you your login. Green Lane's own admin: leave the email empty and use the AVA admin password.</p>
     <div id="siForm">
       <div class="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username"></div>
       <div class="f"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>
@@ -186,9 +186,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const API='/.netlify/functions/greenlane';
 let SESS=null,WHO=null,cur=null,LIST=[],SAIL=null,PICK=new Set();
-try{SESS=localStorage.getItem('gl-shipper-session')||localStorage.getItem('gl.session')}catch(e){}
+let PW='';try{SESS=localStorage.getItem('gl-shipper-session')||localStorage.getItem('gl.session');PW=sessionStorage.getItem('glpw')||''}catch(e){}
 async function api(action,body,q=''){
-  let r;try{r=await fetch(`${API}?action=${action}${q}`,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(SESS?{'x-gl-session':SESS}:{})},body:body?JSON.stringify(body):undefined})}
+  let r;try{r=await fetch(`${API}?action=${action}${q}`,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(SESS?{'x-gl-session':SESS}:PW?{'x-gl-pass':PW}:{})},body:body?JSON.stringify(body):undefined})}
   catch(e){throw new Error('No connection. Check the internet and try again.')}
   const j=await r.json().catch(()=>({error:'Something went wrong ('+r.status+')'}));
   if(r.status===401&&action!=='signin'){signOut(j.error||'Please sign in again.');throw new Error(j.error||'Please sign in again.')}
@@ -202,20 +202,22 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v)
 // ---------- sign in (and the first-time password change)
 let mustChange=false,tmpPw='';
 function signedIn(w){WHO=w;$('who').textContent=(w.orgName||'')+(w.name?' · '+w.name:'');$('out').style.display='';$('nav').classList.remove('hide');$('by').value=w.name||w.email;go('scan')}
-function signOut(msg){SESS=null;WHO=null;try{localStorage.removeItem('gl-shipper-session')}catch(e){}$('nav').classList.add('hide');$('out').style.display='none';$('who').textContent='';
+function signOut(msg){SESS=null;PW='';WHO=null;try{localStorage.removeItem('gl-shipper-session');sessionStorage.removeItem('glpw')}catch(e){}$('nav').classList.add('hide');$('out').style.display='none';$('who').textContent='';
   mustChange=false;$('siForm').style.display='';$('npForm').style.display='none';$('siT').textContent='Sign in';$('siGo').textContent='Sign in';$('siErr').textContent=msg||'';go('signin')}
 $('out').onclick=async()=>{try{await api('signout',{})}catch(e){}signOut()};
 $('siGo').onclick=async()=>{$('siErr').textContent='';
   try{
     if(mustChange){const a=$('np1').value,b=$('np2').value;if(a.length<8){$('siErr').textContent='Choose a password of at least 8 characters.';return}if(a!==b){$('siErr').textContent='The two passwords don\u2019t match.';return}
       await api('password',{old:tmpPw,new:a});const r=await api('signin',{email:$('em').value.trim(),password:a});SESS=r.token;try{localStorage.setItem('gl-shipper-session',SESS)}catch(e){}tmpPw='';mustChange=false;return start()}
+    // Green Lane's own admin: no email, the AVA admin password
+    if(!$('em').value.trim()){if(!$('pw').value){$('siErr').textContent='Enter your email and password.';return}SESS=null;PW=$('pw').value;try{sessionStorage.setItem('glpw',PW)}catch(e){}return start()}
     const r=await api('signin',{email:$('em').value.trim(),password:$('pw').value});
     SESS=r.token;try{localStorage.setItem('gl-shipper-session',SESS)}catch(e){}
     if(r.user&&r.user.mustChange){mustChange=true;tmpPw=$('pw').value;$('siForm').style.display='none';$('npForm').style.display='';$('siT').textContent='Choose your password';$('siGo').textContent='Save and continue';return}
     start()
   }catch(e){$('siErr').textContent=e.message}};
 ['em','pw','np1','np2'].forEach(id=>$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('siGo').click()}));
-async function start(){if(!SESS)return signOut();try{const r=await api('login');if(!['shipper','owner'].includes(r.who.plan)&&r.who.role!=='owner'){signOut('This login isn\u2019t a shipper account.');return}signedIn(r.who)}catch(e){if(e.data&&e.data.mustChange){signOut('Sign in with your temporary password to choose your own.');return}if(SESS)signOut(e.message)}}
+async function start(){if(!SESS&&!PW)return signOut();try{const r=await api('login');if(!['shipper','owner'].includes(r.who.plan)&&r.who.role!=='owner'){signOut('This login isn\u2019t a shipper account.');return}signedIn(r.who)}catch(e){if(e.data&&e.data.mustChange){signOut('Sign in with your temporary password to choose your own.');return}if(SESS)signOut(e.message)}}
 
 // ---------- find, check, seal
 const shown=p=>p.number;
