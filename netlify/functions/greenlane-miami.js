@@ -57,7 +57,7 @@ function cleanRules(r = {}) {
 }
 async function rulesGet(st, who) { const r = await st.get(K(who, 'rules')); return cleanRules(r || {}); }
 async function rulesSet(st, who, body) {
-  if (!['owner', 'admin'].includes(who.role)) return { status: 403, error: 'Only an owner or admin can change the Miami rules' };
+  if (!['owner', 'admin'].includes(who.role)) return { status: 403, error: 'Only an owner or admin can change the intake rules' };
   const cur = (await st.get(K(who, 'rules'))) || {};
   const next = cleanRules({ ...cur, ...(body.rules || {}) });
   await st.set(K(who, 'rules'), next); return { ok: true, rules: next };
@@ -127,7 +127,7 @@ async function receive(st, who, b) {
     clerk: { lines: cleanLines(b.lines), value: num(b.value), currency: 'USD' },
     route: ['air', 'sea'].includes(b.route) ? b.route : null, routeSet: !!b.route, routeWhy: b.route ? 'set by the clerk' : '',
     bos: b.bos === true ? { on: true, set: true, why: clean(b.bosWhy, 80) || 'set by the clerk' } : null,
-    status: 'received', history: [{ at: t, by: who.email || 'owner', what: 'Received in Miami' }], photo: false,
+    status: 'received', history: [{ at: t, by: who.email || 'owner', what: 'Received at intake' }], photo: false,
   };
   // a pre-alert waiting for this package: same tracking number, or the same suite with nothing else waiting for it
   const pres = ((await st.get(K(who, 'pres'))) || { rows: [] }).rows.filter(r => !r.pk);

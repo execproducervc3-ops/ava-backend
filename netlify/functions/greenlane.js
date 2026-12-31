@@ -286,9 +286,9 @@ async function handle(event) {
     // Batch processing is part of the Enterprise plans (and the trial's 2 batches)
     if (['batchSave', 'batchList', 'batchGet', 'batchDelete', 'batchXml', 'batchMatch', 'manifestPage', 'manifestPageGet', 'noEntry', 'noEntryMark', 'batchMode', 'batchBrokers', 'batchAssignSet', 'batchClaim', 'batchPull', 'batchRelease'].includes(action) && !A.batchAllowed(who))
       return out(403, { error: 'Batch processing is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
-    // Miami: the forwarder's package register at the origin warehouse (part of batch processing)
+    // Cargo intake: the forwarder's package register at the origin warehouse (part of batch processing)
     if (action.startsWith('miami')) {
-      if (!A.batchAllowed(who)) return out(403, { error: 'The Miami register is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
+      if (!A.batchAllowed(who)) return out(403, { error: 'Cargo intake is part of the Enterprise plans. Schedule a consultation to add it.', enterprise: true });
       let b = {}; try { b = event.body ? JSON.parse(event.body) : {}; } catch (e) { return out(400, { error: 'bad request' }); }
       const r = action === 'miamiReceive' ? await M.receive(st, who, b) : action === 'miamiUpdate' ? await M.update(st, who, b)
         : action === 'miamiGet' ? await M.get(st, who, q.id) : action === 'miamiPhoto' ? await M.photo(st, who, q.id)
