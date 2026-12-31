@@ -94,7 +94,8 @@ nav.hide{display:none}
 </head><body>
 <div class="bar"><div class="dot"></div><b>Green Lane</b><span class="pill">Shipper</span>
 <nav id="nav" class="hide"><button data-v="scan" class="on">Find</button><button data-v="barrels">Barrels</button><button data-v="manifest">Manifest</button></nav>
-<span class="who"><span id="who"></span><button class="out" id="out" style="display:none">Sign out</button></span></div>
+<span class="who"><a class="out" id="back" href="/greenlane/intake.html" style="display:none">Back to cargo intake</a><span id="who"></span><button class="out" id="out" style="display:none">Sign out</button></span></div>
+<script>if(new URLSearchParams(location.search).get('from')==='intake')document.getElementById('back').style.display=''</script>
 <main>
 <section class="view on" id="v-signin">
   <div class="card signin">
@@ -186,7 +187,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const API='/.netlify/functions/greenlane';
 let SESS=null,WHO=null,cur=null,LIST=[],SAIL=null,PICK=new Set();
-let PW='';try{SESS=localStorage.getItem('gl-shipper-session');PW=sessionStorage.getItem('gl-shipper-pw')||''}catch(e){}
+// opened from Cargo Intake (?from=intake): the warehouse's intake sign-in carries over, with a way back
+const FROM_INTAKE=new URLSearchParams(location.search).get('from')==='intake';
+let PW='';try{SESS=localStorage.getItem('gl-shipper-session')||(FROM_INTAKE?localStorage.getItem('gl-intake-session'):null);PW=sessionStorage.getItem('gl-shipper-pw')||(FROM_INTAKE?sessionStorage.getItem('gl-intake-pw'):'')||''}catch(e){}
 async function api(action,body,q=''){
   let r;try{r=await fetch(`${API}?action=${action}${q}`,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',...(SESS?{'x-gl-session':SESS}:PW?{'x-gl-pass':PW}:{})},body:body?JSON.stringify(body):undefined})}
   catch(e){throw new Error('No connection. Check the internet and try again.')}

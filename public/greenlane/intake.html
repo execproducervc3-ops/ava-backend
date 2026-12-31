@@ -46,14 +46,21 @@ details>summary{cursor:pointer;font-weight:650;color:var(--g)}
 <script src="/greenlane/value-check.js"></script>
 </head>
 <body>
-<header><b>Green Lane Cargo Intake</b><span id="who"></span><span class="sp"></span><a href="/greenlane/">Batches and entries</a></header>
+<header><b>Green Lane Cargo Intake</b><span id="who"></span><span class="sp"></span><button class="btn sec sm hide" id="out" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">Sign out</button></header>
 <main>
-<div id="gate" class="card hide"><b>Sign in first</b><p class="muted">Open <a href="/greenlane/">Green Lane</a>, sign in, then come back to this page.</p></div>
+<div id="gate" class="card hide" style="max-width:440px;margin:40px auto">
+  <h2 id="gT">Sign in</h2>
+  <p class="muted" id="gNote">For warehouse staff receiving cargo. Your company's Green Lane admin gives you your login. Green Lane's own admin: leave the email empty and use the AVA admin password.</p>
+  <div id="gForm"><label>Email<input id="gEm" type="email" autocomplete="username"></label><label style="margin-top:10px">Password<input id="gPw" type="password" autocomplete="current-password"></label></div>
+  <div id="gNew" class="hide"><label>New password<input id="gN1" type="password" autocomplete="new-password"></label><label style="margin-top:10px">Again<input id="gN2" type="password" autocomplete="new-password"></label></div>
+  <button class="btn" id="gGo" style="width:100%;margin-top:14px">Sign in</button><p class="muted" id="gErr" style="color:var(--red);font-weight:600"></p>
+</div>
 <div id="choose" class="hide">
 <section class="card">
   <h2>What are you receiving?</h2>
   <div class="kinds">
     <button class="kind" id="kPkg"><b>Packages</b><span>Courier parcels from online stores: scan the tracking number, weigh, match the pre-alert, print the label.</span></button>
+    <a class="kind" id="kBar" href="/greenlane/shipper/?from=intake"><b>Barrels, crates and boxes</b><span>Packed by a sender with a contents list: find the list, check it against the barrel, weigh and seal, load the container.</span></a>
   </div>
 </section>
 </div>
@@ -150,11 +157,11 @@ details>summary{cursor:pointer;font-weight:650;color:var(--g)}
 const API = '/.netlify/functions/greenlane';
 const $ = s => document.querySelector(s);
 const esc = x => String(x ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-let SESS = ''; try { SESS = localStorage.getItem('gl.session') || ''; } catch (e) {}
-const PW = sessionStorage.getItem('glpw') || '';
+// its own sign-in, apart from the Green Lane entry pages
+let SESS = '', PW = ''; try { SESS = localStorage.getItem('gl-intake-session') || ''; PW = sessionStorage.getItem('gl-intake-pw') || ''; } catch (e) {}
 let WHO = null, FILTER = 'received', ROWS = [], PICK = new Set(), PHOTO = null, RULES = null;
 async function api(action, body, q = '') {
-  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : { 'x-gl-pass': PW }) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(`${API}?action=${action}${q}`, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', ...(SESS ? { 'x-gl-session': SESS } : PW ? { 'x-gl-pass': PW } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({ error: 'bad reply ' + r.status })); if (!r.ok) throw Object.assign(new Error(j.error || 'error ' + r.status), { data: j }); return j;
 }
 const money = v => v == null ? '—' : 'US$' + Number(v).toFixed(2);
@@ -232,7 +239,7 @@ $('#bGo').onclick = async () => {
     const s = await api('batchSave', { batch });
     await api('miamiLinked', { batchId: s.id, ids });
     if (r.bos.length) await api('noEntry', { batchId: s.id, keys: r.bos, on: true }).catch(() => {});
-    $('#bMsg').innerHTML = `<div class="msg ok">${r.totals.houses} house waybills under ${esc(r.master)}: ${esc(r.houses[0].bol_reference)} to ${esc(r.houses[r.houses.length - 1].bol_reference)}, ${r.totals.pieces} pieces, ${r.totals.kg} kg.${r.bos.length ? ` ${r.bos.length} set to Bill of Sight.` : ''} <a href="/greenlane/?batch=${encodeURIComponent(s.id)}">Open the batch</a> for the degroupage, XFZB files and entries.</div>`;
+    $('#bMsg').innerHTML = `<div class="msg ok">${r.totals.houses} house waybills under ${esc(r.master)}: ${esc(r.houses[0].bol_reference)} to ${esc(r.houses[r.houses.length - 1].bol_reference)}, ${r.totals.pieces} pieces, ${r.totals.kg} kg.${r.bos.length ? ` ${r.bos.length} set to Bill of Sight.` : ''} The batch is ready in Green Lane for the degroupage, XFZB files and entries.</div>`;
     PICK.clear(); find();
   } catch (e) { $('#bMsg').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 };
@@ -276,7 +283,7 @@ async function open(id) {
   let p; try { p = (await api('miamiGet', null, '&id=' + encodeURIComponent(id))).pkg; } catch (e) { alert(e.message); return; }
   const [cc, cl] = CHK[p.check.level] || CHK.none, can = p.status === 'received';
   $('#paneIn').innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(pkgShown(p.id))}</h2><button class="btn sec sm" id="pClose">Close</button></div>
-    <p class="muted">${STAT[p.status] || esc(p.status)}${p.hawb ? ` · house waybill <b>${esc(p.hawb)}</b> under ${esc(p.master)}` : ''}${p.batchId ? ` · <a href="/greenlane/?batch=${encodeURIComponent(p.batchId)}">open the batch</a>` : ''}</p>
+    <p class="muted">${STAT[p.status] || esc(p.status)}${p.hawb ? ` · house waybill <b>${esc(p.hawb)}</b> under ${esc(p.master)}` : ''}${p.batchId ? ' · in a Green Lane batch' : ''}</p>
     <div class="row"><span class="pill ${p.route}">${p.route === 'sea' ? 'Sea' : 'Air'}</span><span class="muted">${esc(p.routeWhy)}</span>${p.bos && p.bos.on ? `<span class="pill bos">Bill of Sight</span><span class="muted">${esc(p.bos.why || '')}</span>` : ''}</div>
     <h3>Customer</h3>
     <div class="grid"><label>Suite<input id="pSuite" value="${esc(p.suite)}"></label><label>Name<input id="pName" value="${esc(p.customer.name)}"></label><label>Phone<input id="pPhone" value="${esc(p.customer.phone)}"></label><label>Customer code<input id="pCode" value="${esc(p.customer.code)}"></label></div>
@@ -331,17 +338,41 @@ $('#ruGo').onclick = async () => {
 };
 
 // ---------- start ----------
-(async () => {
-  if (!SESS && !PW) { $('#gate').classList.remove('hide'); return; }
-  try { const j = await api('login'); WHO = j.who; } catch (e) { $('#gate').classList.remove('hide'); $('#gate').querySelector('p').textContent = e.message; return; }
+let MUST = false, TMP = '';
+function gate(msg) { SESS = ''; PW = ''; try { localStorage.removeItem('gl-intake-session'); sessionStorage.removeItem('gl-intake-pw'); } catch (e) {}
+  $('#app').classList.add('hide'); $('#choose').classList.add('hide'); $('#out').classList.add('hide'); $('#who').textContent = '';
+  MUST = false; $('#gForm').classList.remove('hide'); $('#gNew').classList.add('hide'); $('#gT').textContent = 'Sign in'; $('#gGo').textContent = 'Sign in';
+  $('#gErr').textContent = msg || ''; $('#gate').classList.remove('hide'); $('#gEm').focus(); }
+$('#gGo').onclick = async () => { $('#gErr').textContent = '';
+  try {
+    if (MUST) { const a = $('#gN1').value; if (a.length < 8) { $('#gErr').textContent = 'Choose a password of at least 8 characters.'; return; } if (a !== $('#gN2').value) { $('#gErr').textContent = 'The two passwords don\u2019t match.'; return; }
+      await api('password', { old: TMP, new: a }); const r = await api('signin', { email: $('#gEm').value.trim(), password: a }); SESS = r.token; localStorage.setItem('gl-intake-session', SESS); TMP = ''; MUST = false; return start(); }
+    const em = $('#gEm').value.trim(), pw = $('#gPw').value; if (!pw) { $('#gErr').textContent = 'Enter your password.'; return; }
+    if (!em) { PW = pw; sessionStorage.setItem('gl-intake-pw', PW); return start(); }
+    const r = await api('signin', { email: em, password: pw });
+    if (r.owner) { PW = pw; sessionStorage.setItem('gl-intake-pw', PW); return start(); }
+    SESS = r.token; localStorage.setItem('gl-intake-session', SESS);
+    if (r.user && r.user.mustChange) { MUST = true; TMP = pw; $('#gForm').classList.add('hide'); $('#gNew').classList.remove('hide'); $('#gT').textContent = 'Choose your password'; $('#gGo').textContent = 'Save and continue'; return; }
+    start();
+  } catch (e) { $('#gErr').textContent = e.message; }
+};
+let PKG_LOADED = false;
+function showPackages() { $('#choose').classList.add('hide'); $('#app').classList.remove('hide'); if (location.hash !== '#packages') history.replaceState(null, '', location.pathname + '#packages');
+  if (!PKG_LOADED) { PKG_LOADED = true; loadRules(); } find(); $('#rTrack').focus(); }
+$('#kPkg').onclick = showPackages;
+$('#kBack').onclick = () => { $('#app').classList.add('hide'); $('#choose').classList.remove('hide'); history.replaceState(null, '', location.pathname); };
+$('#gPw').onkeydown = e => { if (e.key === 'Enter') $('#gGo').click(); };
+$('#out').onclick = async () => { try { if (SESS) await api('signout', {}); } catch (e) {} gate(); };
+async function start() {
+  if (!SESS && !PW) return gate();
+  try { const j = await api('login'); WHO = j.who; } catch (e) { return gate(/password|session|sign in/i.test(e.message) ? 'Wrong password, or your session has ended. Sign in again.' : e.message); }
+  if (WHO && WHO.mustChange) return gate('Sign in with your temporary password to choose your own.');
+  $('#gate').classList.add('hide'); $('#out').classList.remove('hide');
   $('#who').textContent = WHO ? `${WHO.name || ''} · ${WHO.orgName || ''}` : '';
-  // ask the cargo type first; #packages goes straight to packages (the page remembers it on reload)
-  const go = () => { $('#choose').classList.add('hide'); $('#app').classList.remove('hide'); if (location.hash !== '#packages') history.replaceState(null, '', location.pathname + location.search + '#packages'); loadRules(); find(); $('#rTrack').focus(); };
-  $('#kPkg').onclick = go;
-  $('#kBack').onclick = () => { $('#app').classList.add('hide'); $('#choose').classList.remove('hide'); history.replaceState(null, '', location.pathname + location.search); };
-  // one cargo type so far: straight to packages (the choice returns when barrel intake is added)
-  go(); $('#kBack').classList.add('hide');
-})();
+  // first, what is being received; #packages (set on choosing) keeps a reload on packages
+  if (location.hash === '#packages') showPackages(); else { $('#app').classList.add('hide'); $('#choose').classList.remove('hide'); }
+}
+start();
 </script>
 </body>
 </html>
