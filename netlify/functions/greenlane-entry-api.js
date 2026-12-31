@@ -5,6 +5,7 @@
 //   GET  /entry/v1/waybills/{waybill}            one house waybill: stage, what is owed, whether paid, collected (read)
 //   POST /entry/v1/waybills/{waybill}/collected  handed to the customer at the counter                           (collect)
 //   GET  /entry/v1/status?since={seq}            every Waybill Status after seq, oldest first                    (read)
+//   POST /entry/v1/webhooks  GET /entry/v1/webhooks  DELETE /entry/v1/webhooks/{id}   push addresses             (read)
 // Every call carries a connection key made in the Monitor (greenlane-apikeys.js): "Authorization: Bearer gl_live_...".
 // The key decides the company; nothing in the message can point at another company's data.
 const crypto = require('crypto');
@@ -15,6 +16,7 @@ const T = require('./greenlane-trial');
 const DB = require('./greenlane-db');
 const KEYS = require('./greenlane-apikeys');
 const STATUS = require('./greenlane-status');
+const HOOKS = require('./greenlane-hooks');
 
 const H = { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-GL-Key', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' };
 const out = (code, body) => ({ statusCode: code, headers: H, body: JSON.stringify(body) });
@@ -217,6 +219,15 @@ exports.handler = async (event) => {
       const no = need('collect'); if (no) return no;
       let body = {}; try { body = JSON.parse((event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : event.body) || '{}'); } catch (e) { return out(400, { error: 'The body is not valid JSON' }); }
       const { status, ...rest } = await markCollected(st, os, who, decodeURIComponent(mm[1]), body); return out(status, rest);
+    }
+    if (path === 'webhooks' || /^webhooks\/[^/]+$/.test(path)) {
+      const no = need('read'); if (no) return no;
+      let r;
+      if (path === 'webhooks' && method === 'POST') { let body = {}; try { body = JSON.parse((event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString('utf8') : event.body) || '{}'); } catch (e) { return out(400, { error: 'The body is not valid JSON' }); } r = await HOOKS.register(st, k, body); if (r.ok) await A.log(st, who, 'apiWebhook', { item: 'added ' + r.url }).catch(() => {}); }
+      else if (path === 'webhooks' && method === 'GET') r = await HOOKS.list(st, k);
+      else if (method === 'DELETE') { r = await HOOKS.remove(st, k, decodeURIComponent(path.split('/')[1])); if (r.ok) await A.log(st, who, 'apiWebhook', { item: 'removed ' + r.id }).catch(() => {}); }
+      else r = { status: 405, error: 'That method is not used here' };
+      const { status, ...rest } = r; return out(status, rest);
     }
     if (path === 'status' && method === 'GET') { const no = need('read'); if (no) return no; return out(200, await STATUS.feed(st, k.org, q.since, q.limit)); }
     if (['manifests', 'status', ''].includes(path) || /^(manifests|waybills)\//.test(path)) return out(405, { error: 'That method is not used here' });

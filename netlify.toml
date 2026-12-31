@@ -32,6 +32,10 @@
 [functions."ingest-news"]
   schedule = "@daily"
 
+# Green Lane Entry API push addresses: idle unless a company registered one.
+[functions."greenlane-hooks-deliver"]
+  schedule = "* * * * *"
+
 # Stock imports (any business's website): idles unless a source is running; ~2 pages a minute per site.
 [functions."stock-import-run"]
   schedule = "* * * * *"
