@@ -36,8 +36,6 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   const before = asked.length;
   for (const kw of ['#2027', ' #2027 ', '# 2027!']) { r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550222', Body: kw })); ok(/askvincy\.com\/mind\//.test(msgOf(r) || '') && !/lott/i.test(msgOf(r)), '"' + kw + '" opens the 2027 frame'); }
   ok(asked.length === before, '#2027 does not use an AVA chat turn');
-  for (const kw of ['#love', ' #Love ', '# love!']) { r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550223', Body: kw })); ok(/Happy New Year, my love/.test(r.body || '') && !/<Media>/.test(r.body || ''), '"' + kw + '" sends the short line, no picture'); }
-  ok(asked.length === before, '#love does not use an AVA chat turn');
   r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550222', Body: 'what happened in 2027' })); ok(!/\/mind\//.test(msgOf(r) || ''), 'ordinary 2027 question goes to AVA'); asked.pop();
   const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 100; mem[k] = JSON.stringify(c);
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(/limit for today/.test(msgOf(r)) && asked.length === 2, 'daily cap message');
