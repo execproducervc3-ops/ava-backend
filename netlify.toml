@@ -4,6 +4,13 @@
   # Skip a deploy when only the voice-over tool changed (it isn't part of the site); saves Netlify credits.
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)tools'"
 
+# Preview sites (one per pull request) and branch deploys are marked AVA_ENV=preview. In that mode AVA does not write to the live
+# health log or usage numbers and does not send through the live WhatsApp number, so a change can be tried and tested safely.
+[context.deploy-preview.environment]
+  AVA_ENV = "preview"
+[context.branch-deploy.environment]
+  AVA_ENV = "preview"
+
 # mcp-server.js is a CommonJS (v1) function, which doesn't support the
 # export const config = { path } mechanism the earlier .mjs version used —
 # this redirect provides the same clean /mcp URL instead.

@@ -159,7 +159,7 @@ exports.handler = async (event) => {
     if (!body) return twiml('');
     // try the API first (template fallback for trial numbers); if Twilio refuses it, hand the answer back
     // in the reply itself, which a registered WhatsApp sender delivers as a normal message
-    if (process.env.TWILIO_ACCOUNT_SID) {
+    if (process.env.TWILIO_ACCOUNT_SID && process.env.AVA_ENV !== 'preview') {   // a preview site never sends through the live Twilio number: the reply comes back in the response
       const ok = await send(to, from, body.slice(0, 1600), store, mediaUrl).catch(e => { console.error('WhatsApp: send threw', e && e.message); return false; });
       if (ok) { console.log('WhatsApp: reply sent by API'); return twiml(''); }
       console.log('WhatsApp: API send refused, replying in TwiML instead');

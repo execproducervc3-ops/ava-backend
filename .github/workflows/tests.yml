@@ -1,0 +1,15 @@
+# Every pull request: run all the offline tests. Nothing here touches the live site.
+name: Tests
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tests/run-all.js

@@ -12,7 +12,7 @@ function key(now, kind) { return `ev/${String(now).padStart(14, '0')}-${kind}-${
 function store(getStore) { try { return getStore(STORE); } catch (e) { return null; } }
 
 async function record(st, kind, detail, now = Date.now()) {
-  if (!st) return false;
+  if (!st || process.env.AVA_ENV === 'preview') return false;   // a preview site shares the live health log: its test noise must never reach the alerts
   try {
     const d = {}; for (const [k, v] of Object.entries(detail || {})) d[k] = typeof v === 'string' ? v.slice(0, 300) : v;
     await Promise.race([st.setJSON(key(now, kind), { at: now, kind, ...d }), new Promise((_, r) => setTimeout(() => r(new Error('slow')), 1200))]);

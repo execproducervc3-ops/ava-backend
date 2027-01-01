@@ -1,0 +1,65 @@
+# Asks AVA the whole question set (tools/qa/questions.json: the everyday questions plus the hard cases) on the pull request's
+# Netlify preview site, and compares with tools/qa/baseline.json. It fails only when a question that passed before now fails.
+# Needs one repository secret: ADMIN_SECRET (the same key the daily check uses). The preview runs in AVA_ENV=preview, so it
+# writes nothing to the live health log or usage numbers and sends nothing through the live WhatsApp number.
+#
+# First time: Actions tab > "Ask AVA" > Run workflow > tick "Save this run as the baseline". After that, it runs on pull requests.
+name: Ask AVA
+on:
+  pull_request:
+    paths: ['netlify/functions/**', 'netlify.toml']   # a change to tools/ alone makes no preview site (netlify.toml skips it)
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Site to ask (leave empty for the live site)'
+        required: false
+      save_baseline:
+        description: 'Save this run as the baseline'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  statuses: read
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Find the site to ask
+        id: site
+        env: { GH_TOKEN: '${{ github.token }}', INPUT_URL: '${{ inputs.url }}', SHA: '${{ github.event.pull_request.head.sha }}' }
+        run: |
+          if [ -n "$INPUT_URL" ]; then BASE="$INPUT_URL"
+          elif [ -n "$SHA" ]; then
+            # wait up to 12 minutes for Netlify to finish this pull request's preview
+            for i in $(seq 1 48); do
+              BASE=$(gh api "repos/${{ github.repository }}/commits/$SHA/status" --jq '[.statuses[]|select(.context|test("deploy-preview"))|select(.state=="success")][0].target_url // empty')
+              [ -n "$BASE" ] && break; sleep 15
+            done
+            [ -n "$BASE" ] || { echo "The preview site was not ready in time"; exit 1; }
+          else BASE="https://askvincy.com"; fi
+          echo "Asking $BASE"; echo "url=${BASE%/}/.netlify/functions/ava-chat" >> "$GITHUB_OUTPUT"
+      - name: Ask the questions
+        env: { ADMIN_SECRET: '${{ secrets.ADMIN_SECRET }}' }
+        run: |
+          [ -n "$ADMIN_SECRET" ] || { echo "Add the repository secret ADMIN_SECRET first."; exit 1; }
+          ARGS="--url ${{ steps.site.outputs.url }} --json report.json"
+          if [ "${{ inputs.save_baseline }}" = "true" ]; then ARGS="$ARGS --save-baseline tools/qa/baseline.json"
+          elif [ -f tools/qa/baseline.json ]; then ARGS="$ARGS --baseline tools/qa/baseline.json"; fi
+          node tools/qa/run.js $ARGS | tee run.txt
+          { echo '### Ask AVA'; echo '```'; tail -n 6 run.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ask-ava-report
+          path: |
+            report.json
+            run.txt
+      - name: Save the baseline
+        if: inputs.save_baseline == true
+        run: |
+          git config user.name "ava-qa"; git config user.email "ava-qa@users.noreply.github.com"
+          git add tools/qa/baseline.json; git commit -m "Ask AVA: save baseline"; git push

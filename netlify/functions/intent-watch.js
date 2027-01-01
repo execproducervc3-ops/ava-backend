@@ -48,7 +48,7 @@ async function classify(text, fetchFn = global.fetch, key = process.env.ANTHROPI
 // Counts one message. Never throws, never stores the text.
 async function watch({ text, store, day, fetchFn, key = process.env.ANTHROPIC_API_KEY }) {
   try {
-    if (!store || !text || !key) return null;   // no key: nothing is counted (an all-unknown tally would be noise)
+    if (!store || !text || !key || process.env.AVA_ENV === 'preview') return null;   // no key: nothing is counted (an all-unknown tally would be noise)
     const label = await classify(text, fetchFn, key);
     const k = 'day/' + day;
     let rec = null; try { rec = await store.get(k, { type: 'json' }); } catch (e) {}
