@@ -135,6 +135,10 @@ const LOTTERY = /\b(lott(o|ery|eries)|super\s?6|play\s?4|3d\s+(draw|game|results
 // "#2027" opens the "What's on your mind for 2027?" camera frame (public/mind). Exact keyword only, so ordinary questions are untouched.
 const FRAME_2027 = /^\s*#\s*2027\s*[.!]?\s*$/;
 const FRAME_2027_REPLY = "Happy New Year! 🦜 Tap this link on your phone: https://askvincy.com/mind/\n\nAllow the camera, shake your head to change what's on your mind for 2027, nod twice to choose it, then share your picture. Your camera stays on your phone and nothing is uploaded.";
+// "#love" is a private one-off: replies with a personal New Year picture (public/love/ny2027.jpg). Exact keyword only.
+const LOVE_KW = /^\s*#\s*love\s*[.!]?\s*$/i;
+const LOVE_REPLY = 'Happy New Year, my love. \uD83D\uDC9B';
+const LOVE_IMG = 'https://askvincy.com/love/ny2027.jpg';
 const LOTTERY_REPLY = 'Lottery results come from the National Lotteries Authority. Their website is nlasvg.net.';
 
 exports.handler = async (event) => {
@@ -176,6 +180,7 @@ exports.handler = async (event) => {
   if (!text && !photo) return twiml('');
   if (text && LOTTERY.test(text)) return answer(LOTTERY_REPLY);
   if (text && FRAME_2027.test(text)) return answer(FRAME_2027_REPLY);
+  if (text && LOVE_KW.test(text)) return answer(LOVE_REPLY, LOVE_IMG);
 
   // Lambda-style functions must hand Netlify's blob credentials over from the event first.
   // If storage still isn't available, AVA answers anyway, just without memory of earlier turns.
