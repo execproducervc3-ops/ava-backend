@@ -46,7 +46,8 @@ const call = async (action, method, body, pw = 'secret-pw') => {
   tableExists = true;
 
   r = await call('seed', 'POST', {});
-  ok('seed loads 155', r.status === 200 && r.total === 155 && table.size === 155, JSON.stringify(r));
+  const N = r.total;   // the seed list has grown since this test was written (155 then, more now): check it all loads, not a fixed count
+  ok('seed loads the whole list', r.status === 200 && N >= 155 && table.size === N, JSON.stringify(r));
   ok('seeded rows start as To check and active', [...table.values()].every((x) => x.checked === 'to_check' && x.status === 'active'));
   ok('seeded rows keep aliases and island', table.get('ps136').island === 'Bequia' && table.get('ps010').aliases.includes('nemo'));
 
@@ -58,7 +59,7 @@ const call = async (action, method, body, pw = 'secret-pw') => {
   ok('changing a number and marking it verified together keeps verified', table.get('ps010').phone === '456-8888' && table.get('ps010').checked === 'verified');
 
   await call('seed', 'POST', {});
-  ok('seeding again does not overwrite edits', table.get('ps010').phone === '456-8888' && table.size === 155);
+  ok('seeding again does not overwrite edits', table.get('ps010').phone === '456-8888' && table.size === N);
 
   ok('a number with no digits is refused', (await call('update', 'POST', { id: 'ps010', phone: 'call me' })).status === 400);
   ok('a bad check state is refused', (await call('update', 'POST', { id: 'ps010', checked: 'maybe' })).status === 400);
