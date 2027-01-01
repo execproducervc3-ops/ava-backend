@@ -577,6 +577,14 @@
   </div>
 
   <div class="panel">
+    <h2>Intents</h2>
+    <div class="empty-note" style="margin-bottom:10px;">What people ask AVA for on WhatsApp, counted by purpose. Watch only: it changes nothing AVA says. Only counts are kept, no message text and no phone numbers. "Unknown" means the check was slow or unsure.</div>
+    <div style="display:flex; gap:8px; margin-bottom:12px;"><button class="btn-secondary" id="intentsRefresh">Refresh</button></div>
+    <div class="empty-note" id="intentsMsg" style="display:none;"></div>
+    <div id="intentsBody"></div>
+  </div>
+
+  <div class="panel">
     <h2>Usage</h2>
     <div class="empty-note" style="margin-bottom:10px;">How much AVA chat is used. Visitors are anonymous device ids; no message text is stored. Cost is an estimate for chat only; the Anthropic Console has the real bill.</div>
     <div style="display:flex; gap:8px; margin-bottom:12px;"><button class="btn-secondary" id="usageRefresh">Refresh</button></div>
@@ -869,6 +877,7 @@ async function tryLogin(password, showErrors){
   loadLandmarks();
   loadJobs();
   loadUsage();
+  loadIntents();
   loadHealth();
   loadSubscribers();
   loadInterest();
@@ -3248,6 +3257,23 @@ document.getElementById('lmAddBtn').addEventListener('click', async () => {
   btn.disabled = false;
 });
 
+// -------------------------------------------------------------- Intents ---
+async function loadIntents(){
+  const body = document.getElementById('intentsBody'), msg = document.getElementById('intentsMsg');
+  msg.style.display = 'none';
+  try{
+    const res = await fetch('/.netlify/functions/admin-intents', { headers: { 'X-Admin-Secret': secret } });
+    const d = await res.json();
+    if(!res.ok) throw new Error(d.error || ('Error ' + res.status));
+    const names = Object.keys(d.month.counts).sort((a, b) => d.month.counts[b] - d.month.counts[a]);
+    const pct = (n, t) => t ? Math.round(n / t * 100) + '%' : '-';
+    let h = names.length ? `<table class="usagetable"><thead><tr><th>Intent</th><th>Today</th><th>7 days</th><th>30 days</th><th>Share</th></tr></thead><tbody>${names.map(n => `<tr><td>${escapeHtml(n.replace(/_/g, ' '))}${d.labels[n] ? `<div style="color:var(--soft); font-size:12px;">${escapeHtml(d.labels[n])}</div>` : ''}</td><td>${d.today.counts[n] || 0}</td><td>${d.week.counts[n] || 0}</td><td>${d.month.counts[n]}</td><td>${pct(d.month.counts[n], d.month.total)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty-note">Nothing counted yet. Counting starts with the next WhatsApp message.</div>';
+    h += `<div class="empty-note">${d.month.total} messages in 30 days.</div>`;
+    body.innerHTML = h;
+  }catch(err){ msg.textContent = err.message; msg.style.display = 'block'; }
+}
+document.getElementById('intentsRefresh').addEventListener('click', loadIntents);
+
 // -------------------------------------------------------------- Usage ---
 const USAGE_API = '/.netlify/functions/admin-usage';
 function fmtUsd(n){ return '$' + Number(n || 0).toFixed(2); }
@@ -3636,7 +3662,7 @@ const ADMIN_NAV = [
   ['Knowledge', ['What AVA knows','Import knowledge','Knowledge gaps','Source watch','Phone numbers','Direction landmarks','Street tours','Dialect']],
   ['Businesses and shops', ['Add a business','Businesses with no submissions','Vendor connections','Edit retail listings','Stock imports','Add product manually','Product interest','Top picks','Current top picks','Add a sponsor','Current placements']],
   ['Live and schedules', ['Events','Live streams','Port schedule']],
-  ['System', ['Usage','Health','Change password']],
+  ['System', ['Usage','Intents','Health','Change password']],
 ];
 let adminTabsReady = false, adminItems = [];
 function initAdminTabs(){

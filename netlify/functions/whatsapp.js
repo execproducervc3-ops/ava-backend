@@ -152,9 +152,10 @@ exports.handler = async (event) => {
   const from = params.From, to = params.To;            // "whatsapp:+1784…", "whatsapp:+14155238886"
   if (!from || !to) return { statusCode: 400, body: '' };
   const who = sha('ava-wa-salt:' + from);
-  let store = null;
+  let store = null, watchP = null;   // watchP: the intent tally (watch only); settled before the function returns
   // with the account SID set, replies go through Twilio's API (template fallback for the trial); otherwise in the TwiML reply
   const answer = async (body, mediaUrl) => {
+    if (watchP) await watchP;
     if (!body) return twiml('');
     // try the API first (template fallback for trial numbers); if Twilio refuses it, hand the answer back
     // in the reply itself, which a registered WhatsApp sender delivers as a normal message
@@ -192,6 +193,8 @@ exports.handler = async (event) => {
     return answer(first ? "That's my limit for today. Talk again tomorrow, or visit askvincy.com. 🦜" : '');
   }
   chat.count = (chat.count || 0) + 1;
+  // Watch only: count what this message is for (no text kept), alongside the normal reply. Never changes the reply.
+  if (text && !photo) { try { watchP = require('./intent-watch.js').watch({ text, store: getStore({ name: 'ava-intents' }), day }); } catch (e) {} }
 
   // Landed by picture: a photo or screenshot of an item with its price. One picture read, no chat turn; a reply that is only a weight redoes it.
   // A picture is not assumed to be something to price: with no caption saying what is wanted, AVA asks once, and keeps only the
