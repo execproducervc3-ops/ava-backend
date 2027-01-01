@@ -194,15 +194,28 @@ exports.handler = async (event) => {
   chat.count = (chat.count || 0) + 1;
 
   // Landed by picture: a photo or screenshot of an item with its price. One picture read, no chat turn; a reply that is only a weight redoes it.
+  // A picture is not assumed to be something to price: with no caption saying what is wanted, AVA asks once, and keeps only the
+  // picture's Twilio address (not the picture) for 30 minutes so the answer can be acted on.
   const LW = require('./landed-wa.js');
-  if (photo) {
-    if ((chat.photos || 0) >= LW.PHOTOS_PER_DAY) { chat.at = now; await save(chat); return answer("That's enough pictures for today. Type the item and price and I'll still estimate it. 🦜"); }
+  const runPhoto = async (url, type, note, vatAsk) => {
+    if ((chat.photos || 0) >= LW.PHOTOS_PER_DAY) { chat.at = now; await save(chat); return answer("That's enough pictures for today. Type the item and price and I'll still estimate it. \uD83E\uDD9C"); }
     chat.photos = (chat.photos || 0) + 1;
-    const vatAsk = /\bvat\b/i.test(text);
-    let ph; try { ph = await (vatAsk ? LW.fromPhotoVat : LW.fromPhoto)({ url: params.MediaUrl0, type: params.MediaContentType0, auth: twilioAuth(), read: require('./landed-read.js').readImages, note: text }); }
-    catch (e) { console.error('WhatsApp: picture failed', e && e.message); ph = { reply: "I couldn't read that picture. Type the item and price and I'll estimate it. 🦜" }; }
+    let ph; try { ph = await (vatAsk ? LW.fromPhotoVat : LW.fromPhoto)({ url, type, auth: twilioAuth(), read: require('./landed-read.js').readImages, note }); }
+    catch (e) { console.error('WhatsApp: picture failed', e && e.message); ph = { reply: "I couldn't read that picture. Type the item and price and I'll estimate it. \uD83E\uDD9C" }; }
     if (!vatAsk) chat.landed = ph.landed || null; chat.at = now; await save(chat);
     return answer(ph.reply);
+  };
+  if (photo) {
+    const want = LW.askedFor(text);
+    if (!want) { chat.pendingImg = { url: params.MediaUrl0, type: params.MediaContentType0, at: now }; chat.at = now; await save(chat); return answer(LW.ASK_PICTURE); }
+    chat.pendingImg = null;
+    return runPhoto(params.MediaUrl0, params.MediaContentType0, text, want === 'vat');
+  }
+  if (chat.pendingImg) {
+    const pi = chat.pendingImg; chat.pendingImg = null;
+    const want = now - (pi.at || 0) < LW.KEEP_MS ? LW.askedFor(text) : null;
+    if (want) return runPhoto(pi.url, pi.type, text, want === 'vat');
+    // anything else: the picture is forgotten and the message goes on to the normal chat
   }
   const wf = LW.weightFollowUp(chat.landed, text, now) || LW.vehicleFollowUp(chat.landed, text, now);
   if (wf) { chat.landed = null; chat.at = now; await save(chat); return answer(wf); }

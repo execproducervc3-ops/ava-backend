@@ -36,6 +36,13 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   const before = asked.length;
   for (const kw of ['#2027', ' #2027 ', '# 2027!']) { r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550222', Body: kw })); ok(/askvincy\.com\/mind\//.test(msgOf(r) || '') && !/lott/i.test(msgOf(r)), '"' + kw + '" opens the 2027 frame'); }
   ok(asked.length === before, '#2027 does not use an AVA chat turn');
+  // a picture alone is not assumed to be something to price: AVA asks what is wanted, then acts on the answer
+  const pic = { ...p, From: 'whatsapp:+17845550444', Body: '', NumMedia: '1', MediaContentType0: 'image/jpeg', MediaUrl0: 'https://api.twilio.com/2010/Media/ME1' };
+  r = await W.handler(ev(pic)); ok(/What would you like me to do with it/.test(msgOf(r) || ''), 'a picture with no caption: asks what to do');
+  r = await W.handler(ev({ ...pic, Body: 'look at my dog' })); ok(/What would you like me to do with it/.test(msgOf(r) || ''), 'an unrelated caption: asks too');
+  r = await W.handler(ev({ ...p, From: pic.From, Body: 'landed cost' })); ok(!/What would you like me to do with it/.test(msgOf(r) || '') && /picture|item/i.test(msgOf(r) || ''), 'the answer "landed cost" acts on the waiting picture');
+  const n0 = asked.length; r = await W.handler(ev({ ...p, From: pic.From, Body: 'where is the airport?' })); ok(asked.length === n0 + 1, 'a later ordinary question is not swallowed by the picture'); asked.pop();
+  r = await W.handler(ev({ ...pic, From: 'whatsapp:+17845550445', Body: 'VAT?' })); ok(!/What would you like me to do with it/.test(msgOf(r) || ''), 'a caption that says VAT goes straight through');
   r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550222', Body: 'what happened in 2027' })); ok(!/\/mind\//.test(msgOf(r) || ''), 'ordinary 2027 question goes to AVA'); asked.pop();
   const k = Object.keys(mem)[0], c = JSON.parse(mem[k]); c.count = 100; mem[k] = JSON.stringify(c);
   r = await W.handler(ev({ ...p, Body: 'again' })); ok(/limit for today/.test(msgOf(r)) && asked.length === 2, 'daily cap message');

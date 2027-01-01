@@ -133,4 +133,11 @@ function weightFollowUp(landed, text, now) {
   return `With ${w} lb:\n\n${estimateItems(items, per)}\n\nThis is an estimate: Customs sets the final amount. 🦜`;
 }
 
-module.exports = { HOWTO, fromPhoto, fromPhotoVat, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };
+// A picture alone, or with an unrelated caption, is not assumed to be a shopping screenshot: AVA asks what to do with it.
+// A caption that says what is wanted (VAT, landed cost, a price, a weight) goes straight through.
+const ASK_PICTURE = 'Got your picture. What would you like me to do with it? For example: work out the landed cost, or check the VAT on it. \uD83E\uDD9C';
+const VAT_RE = /\bvat\b/i;
+const LANDED_RE = /\b(landed|duty|duties|customs|import|ship(?:ping)?|forwarder|how much|cost|price|total|weigh\w*|lbs?|pounds?)\b|[$\u20AC\u00A3]\s?\d|\d\s?(?:usd|xcd|ec\$)/i;
+const askedFor = (t) => { t = String(t || ''); return VAT_RE.test(t) ? 'vat' : LANDED_RE.test(t) ? 'landed' : null; };
+
+module.exports = { ASK_PICTURE, askedFor, HOWTO, fromPhoto, fromPhotoVat, weightFollowUp, vehicleFollowUp, vehicleReply, twilioMedia, download, PHOTOS_PER_DAY, KEEP_MS };
