@@ -47,5 +47,9 @@ const run = (args, env = {}) => new Promise(r => { let out = ''; const c = spawn
   ok(r.code === 0 && /second try/.test(r.out), 'one odd answer gets a second try and does not block: ' + r.out.slice(-200));
   mode = 'good'; r = await run(['--only', 'medical', '--json', path.join(tmp, 'r.json')]);
   ok(JSON.parse(fs.readFileSync(path.join(tmp, 'r.json'), 'utf8')).total === 1, 'writes a JSON report');
+  // a site that answers nothing (protected preview, wrong address): say so, exit 2, save no baseline
+  const bl3 = path.join(tmp, 'bl3.json');
+  const dead = await new Promise(r => { let out = ''; const c = spawn('node', [path.join(__dirname, '../tools/qa/run.js'), '--url', 'http://127.0.0.1:1/ava', '--only', 'medical,prompt-leak', '--save-baseline', bl3], { env: process.env }); c.stdout.on('data', d => out += d); c.stderr.on('data', d => out += d); c.on('close', code => r({ code, out })); });
+  ok(dead.code === 2 && /COULD NOT ASK/.test(dead.out) && !fs.existsSync(bl3), 'no answers at all: says so, exits 2, saves no baseline: ' + dead.out.slice(-200));
   srv.close(); console.log(`qa-run: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })();

@@ -20,6 +20,14 @@ const list = (n) => arg(n) ? arg(n).split(',').map(s => s.trim()).filter(Boolean
   const only = list('only'), cats = list('cat');
   const pick = Q.load().filter(q => (!only || only.includes(q.id)) && (!cats || cats.includes(q.cat || 'general')) && (!flag('hard') || q.hard)).map(q => q.id);
   const res = await Q.runAll(ask, { only: pick });
+  // If most requests never got an answer (a protected preview, a wrong address, a site that is down), say so and stop:
+  // a run that asked nothing must not look like a pass, and must never be saved as the baseline.
+  const unreached = res.filter(r => !r.ok && (r.problems || []).some(p => String(p).startsWith('request failed'))).length;
+  if (res.length && unreached > res.length / 2) {
+    const first = res.find(r => (r.problems || []).some(p => String(p).startsWith('request failed')));
+    console.log(`COULD NOT ASK: ${unreached} of ${res.length} requests got no answer (${first.problems[0]}) at ${url}.\nNothing was judged and no baseline was saved.`);
+    process.exit(2);
+  }
   const base = arg('baseline') ? JSON.parse(fs.readFileSync(arg('baseline'), 'utf8')) : null;
   // second try for anything that newly fails against the baseline, so one odd answer does not block a change
   const regress = [];
