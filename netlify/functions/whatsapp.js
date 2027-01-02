@@ -196,6 +196,13 @@ exports.handler = async (event) => {
   // Watch only: count what this message is for (no text kept), alongside the normal reply. Never changes the reply.
   if (text && !photo) { try { watchP = require('./intent-watch.js').watch({ text, store: getStore({ name: 'ava-intents' }), day }); } catch (e) {} }
 
+  // Community reports: #report, #happening, #back, and a plain YES/BACK right after one. Only these messages are touched.
+  try {
+    const CR = require('./community-reports.js'); let crs = null; try { crs = getStore({ name: CR.STORE }); } catch (e) {}
+    const cr = text && !photo ? await CR.handle({ text, who, now, chat, day, store: crs }) : null;
+    if (cr) { chat.at = now; await save(chat); return answer(cr.reply); }
+  } catch (e) { console.error('WhatsApp: community reports failed', e && e.message); }
+
   // Landed by picture: a photo or screenshot of an item with its price. One picture read, no chat turn; a reply that is only a weight redoes it.
   // A picture is not assumed to be something to price: with no caption saying what is wanted, AVA asks once, and keeps only the
   // picture's Twilio address (not the picture) for 30 minutes so the answer can be acted on.

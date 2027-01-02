@@ -55,6 +55,13 @@ const ev = (p, sig) => ({ httpMethod: 'POST', rawUrl: url, headers: { 'x-twilio-
   r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550444', Body: '#dialect' })); ok(/isn't open to everyone/.test(msgOf(r) || '') && asked.length === nAsked, 'dialect: #dialect from anyone else is politely closed');
   r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550444', Body: '', NumMedia: '1', MediaContentType0: 'audio/ogg' })); ok(/typed messages/.test(msgOf(r) || ''), 'dialect: a stranger\'s voice note still gets the typed-only reply');
   ok(!JSON.stringify(mem).includes('7845550333') && !JSON.stringify([...dialectRows]).includes('7845550333'), 'dialect: the invited number is not stored either');
+  // community reports: keyword messages are handled without an AVA chat turn; everything else is untouched
+  const rp = { ...p, From: 'whatsapp:+17845550555' }; const a0 = asked.length;
+  r = await W.handler(ev({ ...rp, Body: '#report water Calliaqua' })); ok(/reported: No water in Calliaqua/.test(msgOf(r) || '') && /not official/.test(msgOf(r)), 'community reports: #report is taken');
+  r = await W.handler(ev({ ...rp, Body: '#happening Calliaqua' })); ok(/No water/.test(msgOf(r) || '') && /Reply YES/.test(msgOf(r)), 'community reports: #happening shows it');
+  r = await W.handler(ev({ ...rp, From: 'whatsapp:+17845550556', Body: '#happening Calliaqua' })); r = await W.handler(ev({ ...rp, From: 'whatsapp:+17845550556', Body: 'yes' })); ok(/now has 2 reports/.test(msgOf(r) || ''), 'community reports: YES right after adds a second person');
+  ok(asked.length === a0, 'community reports use no AVA chat turn');
+  r = await W.handler(ev({ ...rp, Body: 'I need to report a lost wallet' })); ok(!/community reports/.test(msgOf(r) || ''), 'community reports: a sentence with the word report goes to AVA'); asked.pop();
   const long = W._test.forWhatsApp('word '.repeat(600)); ok(long.length <= 1500 && /askvincy\.com$/.test(long), 'long answers trimmed');
   blobsDown = true; r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550199', Body: 'hi' })); ok(/Roti/.test(msgOf(r) || ''), 'still answers when storage is down');
   blobsDown = false; slow = true; const t0 = Date.now(); r = await W.handler(ev({ ...p, From: 'whatsapp:+17845550188', Body: 'slow one' }));

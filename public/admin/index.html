@@ -585,6 +585,14 @@
   </div>
 
   <div class="panel">
+    <h2>Reports</h2>
+    <div class="empty-note" style="margin-bottom:10px;">What people have reported to AVA on WhatsApp (no water, power out, road problems, things happening). Reports expire by themselves. Hide one to take it out of AVA's answers, or delete it. Reports are community information, not official. No phone numbers are kept.</div>
+    <div style="display:flex; gap:8px; margin-bottom:12px;"><button class="btn-secondary" id="reportsRefresh">Refresh</button></div>
+    <div class="empty-note" id="reportsMsg" style="display:none;"></div>
+    <div id="reportsBody"></div>
+  </div>
+
+  <div class="panel">
     <h2>Usage</h2>
     <div class="empty-note" style="margin-bottom:10px;">How much AVA chat is used. Visitors are anonymous device ids; no message text is stored. Cost is an estimate for chat only; the Anthropic Console has the real bill.</div>
     <div style="display:flex; gap:8px; margin-bottom:12px;"><button class="btn-secondary" id="usageRefresh">Refresh</button></div>
@@ -878,6 +886,7 @@ async function tryLogin(password, showErrors){
   loadJobs();
   loadUsage();
   loadIntents();
+  loadReports();
   loadHealth();
   loadSubscribers();
   loadInterest();
@@ -3257,6 +3266,27 @@ document.getElementById('lmAddBtn').addEventListener('click', async () => {
   btn.disabled = false;
 });
 
+// -------------------------------------------------------------- Reports ---
+async function reportsCall(method, body){
+  const res = await fetch('/.netlify/functions/admin-reports', { method, headers: { 'X-Admin-Secret': secret, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const d = await res.json(); if(!res.ok) throw new Error(d.error || ('Error ' + res.status)); return d;
+}
+async function loadReports(){
+  const body = document.getElementById('reportsBody'), msg = document.getElementById('reportsMsg');
+  msg.style.display = 'none';
+  try{
+    const d = await reportsCall('GET');
+    const ago = t => { const m = Math.max(1, Math.round((Date.now() - t) / 60000)); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
+    body.innerHTML = d.reports.length ? `<table class="usagetable"><thead><tr><th>Report</th><th>Place</th><th>Reports</th><th>First</th><th>Status</th><th></th></tr></thead><tbody>${d.reports.map(r => `<tr><td>${escapeHtml(r.label)}${r.text ? `<div style="color:var(--soft); font-size:12px;">${escapeHtml(r.text)}</div>` : ''}</td><td>${escapeHtml(r.place)}</td><td>${r.reports}${r.back ? ` (${r.back} back)` : ''}</td><td>${ago(r.at)}</td><td>${r.hidden ? 'Hidden' : r.live ? 'Live' : 'Expired'}</td><td><button class="btn-secondary" data-rid="${escapeHtml(r.id)}" data-act="${r.hidden ? 'unhide' : 'hide'}">${r.hidden ? 'Show' : 'Hide'}</button> <button class="btn-secondary" data-rid="${escapeHtml(r.id)}" data-act="delete">Delete</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty-note">No reports yet.</div>';
+  }catch(err){ msg.textContent = err.message; msg.style.display = 'block'; }
+}
+document.getElementById('reportsRefresh').addEventListener('click', loadReports);
+document.getElementById('reportsBody').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-rid]'); if(!b) return;
+  if(b.dataset.act === 'delete' && !confirm('Delete this report?')) return;
+  try{ await reportsCall('POST', { id: b.dataset.rid, action: b.dataset.act }); loadReports(); }catch(err){ const m = document.getElementById('reportsMsg'); m.textContent = err.message; m.style.display = 'block'; }
+});
+
 // -------------------------------------------------------------- Intents ---
 async function loadIntents(){
   const body = document.getElementById('intentsBody'), msg = document.getElementById('intentsMsg');
@@ -3662,7 +3692,7 @@ const ADMIN_NAV = [
   ['Knowledge', ['What AVA knows','Import knowledge','Knowledge gaps','Source watch','Phone numbers','Direction landmarks','Street tours','Dialect']],
   ['Businesses and shops', ['Add a business','Businesses with no submissions','Vendor connections','Edit retail listings','Stock imports','Add product manually','Product interest','Top picks','Current top picks','Add a sponsor','Current placements']],
   ['Live and schedules', ['Events','Live streams','Port schedule']],
-  ['System', ['Usage','Intents','Health','Change password']],
+  ['System', ['Usage','Intents','Reports','Health','Change password']],
 ];
 let adminTabsReady = false, adminItems = [];
 function initAdminTabs(){
