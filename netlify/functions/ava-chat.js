@@ -484,7 +484,7 @@ function noteShown(kind, ids){
 async function recordUsage(ok, errorText, startTime, deviceId, question){
   const r = REQ; REQ = null;
   if(!r) return;
-  if(r.skipLog) return;   // AVA's own daily quality check: not a real visitor, keep it out of the usage numbers
+  if(r.skipLog || process.env.AVA_ENV === 'preview') return;   // AVA's own daily quality check: not a real visitor, keep it out of the usage numbers
   try{
     const device = hashDeviceId(deviceId);
     if(r.webSearches > 0) r.tools.add('web_search');

@@ -1,0 +1,21 @@
+# Every pull request: run all the offline tests. Nothing here touches the live site.
+name: Tests
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'      # Mondays: the long fuzz tests too
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libxml2-utils   # xmllint, for the Customs schema tests
+      - run: npm ci
+      - run: npm install --no-save jsdom                                          # the admin-page navigation test
+      - name: Run the tests
+        env: { SUPABASE_URL: 'http://localhost', SUPABASE_SERVICE_ROLE_KEY: 'test' }
+        run: node tests/run-all.js ${{ github.event_name == 'schedule' && '--slow' || '' }}
